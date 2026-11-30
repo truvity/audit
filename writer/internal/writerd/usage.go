@@ -24,7 +24,7 @@ type usageEvent struct {
 	raw       []byte
 }
 
-// The members a usage event may hold, and those of its data: a closed set, so that no member carries what 0006 keeps out of a
+// The members a usage event may hold, and those of its data: a closed set, so that no member carries what record 0006 keeps out of a
 // usage event (personal data, free text).
 var (
 	usageMembers = []string{"data", "datacontenttype", "id", "source", "specversion", "subject", "time", "type"}

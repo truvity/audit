@@ -12,6 +12,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0
+	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.0
+	github.com/nats-io/nats-server/v2 v2.15.2
 	github.com/nats-io/nats.go v1.55.0
 	github.com/transparency-dev/formats v0.1.1
 	github.com/truvity/atoom/blob v0.12.0
@@ -25,6 +27,7 @@ require (
 	github.com/truvity/atoom/store/dynamodb v0.12.0
 	github.com/truvity/atoom/transport v0.12.0
 	github.com/truvity/atoom/transport/nats v0.12.0
+	github.com/truvity/atoom/transport/sqs v0.12.0
 	github.com/truvity/audit/config v0.22.0
 	github.com/truvity/audit/emitter v0.22.0
 	golang.org/x/mod v0.42.0
@@ -33,6 +36,7 @@ require (
 
 require (
 	filippo.io/mldsa v0.0.0-20260215214346-43d0283efc3e // indirect
+	github.com/antithesishq/antithesis-sdk-go v0.8.0-default-no-op // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9 // indirect
@@ -52,8 +56,11 @@ require (
 	github.com/cedar-policy/cedar-go v1.9.3 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
 	github.com/go-json-experiment/json v1.27.2 // indirect
+	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/gowebpki/jcs v1.0.2 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
+	github.com/minio/highwayhash v1.0.4 // indirect
+	github.com/nats-io/jwt/v2 v2.8.2 // indirect
 	github.com/nats-io/nkeys v0.4.16 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
@@ -65,4 +72,5 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/time v0.16.0 // indirect
 )

@@ -331,7 +331,7 @@ func TestAPinsFileThatIsNotOneIsAUsageError(t *testing.T) {
 // kind, outcomes and whether retired. A check passes on a metered catalogue and its Meter document, and no writer starts without a
 // Meter document.
 //
-// verifies: REQ-AUDIT-109
+// verifies: REQ-AUDIT-109, REQ-AUDIT-249
 func TestTheDocumentsCarryTheMetersOfEachAction(t *testing.T) {
 	d := newDocs(t)
 	d.put(t, "AuditLog", auditLogItem(), 1)

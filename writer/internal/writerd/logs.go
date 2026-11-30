@@ -14,7 +14,7 @@ import (
 	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
 )
 
-// A writer writes two logs, the audit log and the usage log (0008, "Tiled log"). Each has its own prefix, origin, checkpoints and
+// A writer writes two logs, the audit log and the usage log (record 0008, "Tiled log"). Each has its own prefix, origin, checkpoints and
 // pointer, and one log key signs both (REQ-AUDIT-167). The state registers the positions of both in one conditional put (REQ-AUDIT-166).
 
 // tlogW is one log the writer writes.

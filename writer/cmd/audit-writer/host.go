@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"os"
@@ -146,25 +147,7 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 		c := transportv1alpha1connect.NewTransportServiceClient(h.dial(f.transportSocket), "http://transport", call.ClientOptions()...)
 		return writerd.TransportClient(c), nil
 	}
-	opts := []natsgo.Option{natsgo.Name("audit-writer"), natsgo.MaxReconnects(-1)}
-	switch {
-	case f.natsCreds != "":
-		opts = append(opts, natsgo.UserCredentials(f.natsCreds))
-	case f.natsTokenFile != "":
-		// Read at every connect, so that a token the deployment renews is the current one.
-		path := f.natsTokenFile
-		opts = append(opts, natsgo.TokenHandler(func() string {
-			b, err := os.ReadFile(path) //nolint:gosec // the path is the operator's flag
-			if err != nil {
-				return ""
-			}
-			return strings.TrimSpace(string(b))
-		}))
-	}
-	if f.natsCA != "" {
-		opts = append(opts, natsgo.RootCAs(f.natsCA))
-	}
-	js, closeNATS, err := dialNATS(f.transportNATS, opts...)
+	js, closeNATS, err := dialNATS(f.transportNATS, natsOptions(f)...)
 	if err != nil {
 		return nil, fmt.Errorf("the NATS connection: %w", err)
 	}
@@ -184,6 +167,34 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 	hc, stop := socket.InProcess(svc.Handler())
 	h.closers = append(h.closers, stop)
 	return writerd.TransportClient(transportv1alpha1connect.NewTransportServiceClient(hc, "http://transport", call.ClientOptions()...)), nil
+}
+
+// natsOptions are the options of the NATS connection of the flags: the credentials, and TLS with the CA file and the name the server's
+// certificate must hold.
+func natsOptions(f flags) []natsgo.Option {
+	opts := []natsgo.Option{natsgo.Name("audit-writer"), natsgo.MaxReconnects(-1)}
+	switch {
+	case f.natsCreds != "":
+		opts = append(opts, natsgo.UserCredentials(f.natsCreds))
+	case f.natsTokenFile != "":
+		// Read at every connect, so that a token the deployment renews is the current one.
+		path := f.natsTokenFile
+		opts = append(opts, natsgo.TokenHandler(func() string {
+			b, err := os.ReadFile(path) //nolint:gosec // the path is the operator's flag
+			if err != nil {
+				return ""
+			}
+			return strings.TrimSpace(string(b))
+		}))
+	}
+	// The TLS configuration comes first, so that the CA file adds its pool to it.
+	if f.natsServerName != "" {
+		opts = append(opts, natsgo.Secure(&tls.Config{MinVersion: tls.VersionTLS12, ServerName: f.natsServerName}))
+	}
+	if f.natsCA != "" {
+		opts = append(opts, natsgo.RootCAs(f.natsCA))
+	}
+	return opts
 }
 
 // checkConsumer refuses a consumer that is not the one record 0020 asks for: durable, pulled (no deliver subject), with an explicit

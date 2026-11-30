@@ -1,21 +1,24 @@
 # The release candidate (docs/release.md, "The candidate"). A release is published from the bytes of a candidate: the files that this
-# workflow made once (the source archive of the commit and SHA256SUMS, tools/release/assemble.sh), unpacked, built and tested, Go and Rust,
-# on an amd64 and an arm64 hosted runner, and named by digest in a report of that smoke (evidence.json). The tag run (release.yaml) builds
-# nothing: it takes these artifacts, holds every file it will publish to the digests of the report, and publishes them. So the bytes that
-# were tested are the bytes that ship, and a failure of the smoke costs no version number: nothing is tagged until this workflow has passed
-# on the commit. Copied from atoom's candidate.yaml; audit releases libraries only (record 0016), so there are no executables, packages or
-# images to build.
+# workflow made once (the source archive of the commit, and every program of tools/release/binaries.tsv as tarballs, .deb and .rpm
+# packages, with SBOMs and sums; tools/release/build.sh and assemble.sh), smoked on an amd64 and an arm64 hosted runner (the source archive
+# built and tested, Go and Rust; the packages installed on Ubuntu 24.04, Rocky Linux 10 and Amazon Linux 2023 and run; every image built
+# from the tarballs and run), and named by digest in a report of that smoke (evidence.json). The tag run (release.yaml) builds nothing: it
+# takes these artifacts, holds every file it will publish to the digests of the report, and publishes them. So the bytes that were tested
+# are the bytes that ship, and a failure of the smoke costs no version number: nothing is tagged until this workflow has passed on the
+# commit. The images are the one thing the tag run makes: it puts the executables of the tarballs, byte for byte, into the images and
+# pushes them. Copied from atoom's candidate.yaml (records 0016 and 0020).
 #
 # When it runs. On a push to master that changes the first heading of CHANGELOG.md to a release version with no tag (the pull request that
 # `just release-prepare` makes; tools/release/candidate-scope.sh decides), with the version of that heading. And as a rehearsal: check.yaml
 # calls it (workflow_call, rehearsal: true) on every pull request and push to master that can affect the release, with the version 0.0.0
-# that no release is, so that the whole path (the archive, the smoke on both architectures, the evidence and the mutants of its gate) runs
-# before a candidate has to. A rehearsal keeps its artifacts for a day, a candidate for 30: the owner tags a candidate days later, and an
+# that no release is, so that the whole path (the archive, the programs' tarballs and packages, the smoke on both architectures, the images,
+# the evidence and the mutants of its gate, and the push of the images to a registry that the job starts and throws away) runs before a
+# candidate has to. A rehearsal keeps its artifacts for a day, a candidate for 30: the owner tags a candidate days later, and an
 # expired candidate is built again by a new commit that changes the first heading of CHANGELOG.md.
 #
 # Safety. Every job holds `contents: read` and nothing else, no id-token, and no job passes a token to a step that runs the code of a
 # dependency; it runs on GitHub-hosted runners only. The evidence is a defect gate and not a supply-chain control (tools/release/evidence.sh).
-# Nothing is pushed and nothing is signed here.
+# Nothing is pushed outside the runner and nothing is signed here.
 name: Candidate
 
 on:
@@ -79,6 +82,8 @@ jobs:
                 Justfile | devbox.json | devbox.lock | rust-toolchain.toml | Cargo.toml | Cargo.lock | go.work | go.work.sum) run=true ;;
                 */Cargo.toml | */go.mod | */go.sum | .cargo/*) run=true ;;
                 tools/release/* | CHANGELOG.md | LICENSE) run=true ;;
+                # The mains of the programs and their READMEs: every executable is a release artifact.
+                */cmd/* | seal/README.md | writer/README.md) run=true ;;
                 .github/workflows/check.yaml | .github/workflows/candidate.yaml | .github/workflows/release.yaml) run=true ;;
               esac
             done <<<"$changed"
@@ -90,9 +95,11 @@ jobs:
             echo "version=0.0.0" >>"$GITHUB_OUTPUT"
           fi
 
-  # The files of the release: the source archive of this commit and SHA256SUMS (tools/release/assemble.sh), held to what a release is.
+  # The files of the release (tools/release/build.sh, assemble.sh), held to what a release is: the source archive of this commit, and the
+  # executables of every program for both architectures (Go, CGO off, cross-compiled) in tarballs and .deb and .rpm packages, with SBOMs
+  # and sums. No token.
   assemble:
-    name: assemble (the source archive and its sums)
+    name: assemble (the source archive, the programs' tarballs and packages, SBOMs, sums; no credentials)
     needs: scope
     if: ${{ needs.scope.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
@@ -121,11 +128,12 @@ jobs:
           retention-days: ${{ inputs.rehearsal && 1 || 30 }}
           path: dist/release
 
-  # The smoke (tools/release/smoke.sh): the archive of the previous job, unpacked in a clean directory, built and tested, the Go modules and
-  # the Rust workspace, on a runner of each architecture; nothing is cross-compiled. No token: the build runs the build scripts and macros of
-  # every dependency.
+  # The smoke, on a runner of each architecture: the source archive of the previous job, unpacked in a clean directory, built and tested,
+  # the Go modules and the Rust workspace (tools/release/smoke.sh; nothing is cross-compiled); the packages installed from their files on
+  # three systems and run (tools/release/smoke-packages.sh); every image built from the executables of the tarballs and run
+  # (tools/release/images.sh smoke). No token: the build runs the build scripts and macros of every dependency.
   smoke:
-    name: 'smoke (${{ matrix.arch }}: the archive built and tested, Go and Rust)'
+    name: 'smoke (${{ matrix.arch }}: the archive built and tested; the packages on Ubuntu 24.04, Rocky Linux 10, Amazon Linux 2023; the images)'
     needs: [scope, assemble]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -153,7 +161,11 @@ jobs:
         run: tools/release/check-dist.sh dist/release "$VERSION"
       - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
       - name: The archive, built and tested
-        run: devbox run -- just release-smoke "$VERSION"
+        run: devbox run -- just rust-toolchain && devbox run -- tools/release/smoke.sh dist/release "$VERSION"
+      - name: The packages on three systems
+        run: tools/release/smoke-packages.sh dist/release "$VERSION"
+      - name: The images
+        run: tools/release/images.sh smoke dist/release "$VERSION"
       - name: The record of this smoke
         run: tools/release/evidence.sh record "${{ matrix.arch }}" "$VERSION" "$GITHUB_SHA" "smoke-${{ matrix.arch }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -167,13 +179,14 @@ jobs:
 
   # Joins the records of the two architectures into the evidence of the candidate, with the digest of every file of the release, and holds
   # the files to it with the gate of the tag run. Then the gate is shown to bite on these very bytes: a changed byte, a file added, a file
-  # taken away, another commit, a rehearsal's evidence, a missing architecture and a smoke left out must each be refused. It runs the
-  # scripts of this tree, from the checkout.
+  # taken away, another commit, a rehearsal's evidence, a missing architecture, and a smoke, a program, a system or the images left out must
+  # each be refused. It runs the scripts of this tree, from the checkout. It also rehearses the push of the images on a registry that it
+  # throws away.
   candidate:
     name: candidate (join the evidence, hold the files to it, break them)
     needs: [scope, assemble, smoke]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     env:
@@ -211,13 +224,19 @@ jobs:
           set -euo pipefail
           tools/release/check-dist.sh dist/release "$VERSION"
           tools/release/candidate-mutants.sh dist/release dist/candidate/evidence.json "$VERSION" "$GITHUB_SHA"
+      # The tag run pushes the images to ghcr.io for the first time on a real release: the same script pushes them here to a registry that
+      # this step starts and throws away (a multi-architecture manifest with a provenance attestation, pulled with no credential, kept by a
+      # second push, an SBOM for each, a tag of another commit refused). Nothing leaves the runner.
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - name: The push of the images, rehearsed on a throw-away registry
+        run: devbox run -- just release-images-rehearsal "$VERSION"
       - name: Summary
         run: |
           {
             echo "### Release candidate $VERSION"
             echo
             echo "Commit \`$GITHUB_SHA\`$([ "$REHEARSAL" = true ] && echo ', a rehearsal: it is not published.' || echo '.')"
-            echo "Evidence: $(jq '.files | length' dist/candidate/evidence.json) files by digest, smoke on $(jq -r '.smoke | keys | join(" and ")' dist/candidate/evidence.json): $(jq -r '.smoke.amd64.smokes | join(" and ")' dist/candidate/evidence.json)."
+            echo "Evidence: $(jq '.files | length' dist/candidate/evidence.json) files by digest, smoke on $(jq -r '.smoke | keys | join(" and ")' dist/candidate/evidence.json): the archive in $(jq -r '.smoke.amd64.smokes | join(" and ")' dist/candidate/evidence.json), $(jq -r '.smoke.amd64.binaries | join(", ")' dist/candidate/evidence.json) on $(jq -r '.smoke.amd64.systems | join(", ")' dist/candidate/evidence.json), and the images."
           } >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

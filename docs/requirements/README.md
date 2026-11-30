@@ -45,6 +45,8 @@ REQ-AUDIT-208 to 219 are new in audit ([0020](../decisions/0020-the-writer-moves
 
 REQ-AUDIT-220 to 223 are new in audit, with the move of the writer ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md), [0025](../decisions/0025-a-record-with-no-tenant.md)): the writer seals without a grant, starts only on the documents of its own scope and project, seals a record under the key of the tenant it names, and seals a record that names none under the scope's own key with no tenant in its entry. REQ-AUDIT-222 and 223 replace REQ-AUDIT-020 and 152, which routed every record to a tenant, the operator's when it named none, and are withdrawn. REQ-AUDIT-159, 181 and 182, the writer's grants of sluis's policy, stay sluis's: audit's writer asks no policy service.
 
+REQ-AUDIT-237 to 239 are new in audit ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#what-moves), [releasing](../release.md#packages-and-images)): a release publishes every program in every form from the bytes its candidate smoked, an image is distroless and runs as a user that is not root, and every pushed image carries a provenance attestation.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

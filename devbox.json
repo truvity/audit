@@ -12,7 +12,9 @@
     "protoc-gen-go": "1.36.12",
     "cargo-deny": "0.20.2",
     "golangci-lint": "2.15.0",
-    "govulncheck": "1.9.0"
+    "govulncheck": "1.9.0",
+    "syft": "1.55.0",
+    "nfpm": "2.48.0"
   },
   "env": {
     "RUSTUP_AUTO_INSTALL": "0"

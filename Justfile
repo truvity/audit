@@ -7,7 +7,7 @@ default:
 
 # Everything CI runs, in one go: the documentation check, format and lint, build and test, licences and advisories, and the rehearsals of
 # the release flow.
-check: docs lint test check-licenses check-advisories release-rehearsal release-candidate-test
+check: docs lint test check-licenses check-advisories release-rehearsal release-check-table release-candidate-test
 
 # Every YAML file parses, every relative markdown link and its anchor resolves, and the requirement rows are well formed.
 # It needs a Python 3 with PyYAML; the CI job installs PyYAML into a virtual environment of its own.
@@ -127,19 +127,38 @@ release-tag version *flags:
 release-rehearsal: rust-toolchain
     tools/release/rehearse.sh
 
-# The files of a release in dist/release (the source archive of HEAD and SHA256SUMS), checked. The version defaults to 0.0.0, which no
-# release is; the candidate workflow runs the same scripts.
+# The files of a release in dist/release, checked: the source archive of HEAD, and for every program of tools/release/binaries.tsv
+# (audit-seal; audit-writer once its main is merged) the executables of both architectures (into dist/bin), their tarballs, SBOMs and .deb and .rpm packages, and
+# the sums. The version defaults to 0.0.0, which no release is; the candidate workflow runs the same scripts.
 release-assemble version="0.0.0":
+    tools/release/build.sh {{ version }}
     tools/release/assemble.sh {{ version }}
     tools/release/check-dist.sh dist/release {{ version }}
 
-# The smoke of the candidate on this machine: the archive of dist/release unpacked in a clean directory, built and tested, Go and Rust.
-# Run `release-assemble` first.
+# The smoke of the candidate on this machine, for its architecture: the source archive of dist/release unpacked in a clean directory, built
+# and tested, Go and Rust; the packages installed on Ubuntu 24.04, Rocky Linux 10 and Amazon Linux 2023 and run; every image built and run.
+# Needs docker. Run `release-assemble` first.
 release-smoke version="0.0.0": rust-toolchain
     tools/release/smoke.sh dist/release {{ version }}
+    just release-smoke-packages {{ version }}
 
-# Tests of the candidate scripts on fixtures: the scope of a push, check-dist, the evidence gate and its mutants, and the publication
-# against a stand-in for `gh`.
+# The packages and the images of dist/release, smoked on this machine (needs docker): the second half of `release-smoke`, and what the
+# candidate runs on each architecture besides the source archive.
+release-smoke-packages version="0.0.0":
+    tools/release/smoke-packages.sh dist/release {{ version }}
+    tools/release/images.sh smoke dist/release {{ version }}
+
+# Pushes every image of dist/release to a throw-away registry on a loopback port and pulls, keeps, describes and refuses as the tag run
+# will do at ghcr.io (needs docker and syft; run `release-assemble` first).
+release-images-rehearsal version="0.0.0":
+    tools/release/rehearse-images.sh dist/release {{ version }}
+
+# The table of the programs (tools/release/binaries.tsv) against the tree: every main of a cmd/ directory is a row.
+release-check-table:
+    tools/release/check-table.sh
+
+# Tests of the candidate scripts on fixtures: the scope of a push, the build, the assembly and check-dist on a fixture program, the context
+# of the images, the table, the evidence gate and its mutants, and the publication against a stand-in for `gh`. Needs no docker.
 release-candidate-test:
     tools/release/test-candidate.sh
 

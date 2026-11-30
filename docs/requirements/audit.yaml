@@ -2220,3 +2220,33 @@ requirements:
   verification:
   - kind: integration-test
     ref: a record with no tenant is sealed with the seal scope empty at the address scope, -, kind, id, and its entry names no tenant; a quarantined message whose record names none is reported without one
+- id: REQ-AUDIT-237
+  area: AUDIT
+  statement: A release MUST publish each program of audit as a tarball, a deb and an rpm package and an OCI image, for linux/amd64 and linux/arm64, from the bytes that its candidate built and smoked.
+  rationale: The writer and its seal host run on hosts, in containers and as packages (records 0016 and 0020); a release that publishes other bytes than the ones it tested is a defect that no tag can undo.
+  level: MUST
+  status: partial
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the candidate rehearsal of every pull request builds every program of tools/release/binaries.tsv, checks the release directory against the table, installs the packages on three systems and runs the images on both architectures, and its evidence gate refuses a changed, extra or missing file and an incomplete smoke; the first release with images completes the row
+- id: REQ-AUDIT-238
+  area: AUDIT
+  statement: The OCI image of a program of audit MUST run as a user that is not root, on a distroless base with no shell.
+  rationale: Record 0020 ("The image"); a writer pod runs two containers, each under its own uid, and neither needs a shell or root.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the image smoke of the candidate builds every image from the tarballs, runs its --version and refuses an image whose user is not 65532:65532 or whose entrypoint is not the executable; the test of the candidate scripts refuses a Dockerfile whose base is not distroless static pinned by digest
+- id: REQ-AUDIT-239
+  area: AUDIT
+  statement: Every image that a release pushes MUST carry a build provenance attestation.
+  rationale: A consumer pulls an image by digest and must be able to see which workflow and commit built it (atoom's flow, adopted by record 0020).
+  level: MUST
+  status: partial
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the images rehearsal of the candidate pushes every image to a throw-away registry and refuses one without an attestation manifest or without both platforms; the first release with images completes the row

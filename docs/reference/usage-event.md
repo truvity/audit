@@ -1,6 +1,6 @@
 # Usage event
 
-The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
+The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
 
 ## Attributes
 
@@ -22,11 +22,11 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../dec
 | `unit` | The meter's unit, a lower-case word |
 | `amount` | A signed 64-bit integer. A count adds up. A gauge is an absolute sample. |
 | `request_id` | The request id, where there is one |
-| The identifier of the customer | **Required.** An opaque id, never personal data. |
-| The identifier of the product | **Required.** An opaque id, never personal data. |
-| The identifier of the organisation | **Optional.** An opaque id, never personal data. Carried when the emitting product knows the organisation, and left out otherwise. |
+| `customer_id` | The customer. **Required.** An opaque id, never personal data. |
+| `product_id` | The product. **Required.** An opaque id, never personal data. |
+| `organization_id` | The organisation. **Optional.** An opaque id, never personal data. Carried when the emitting product knows the organisation, and left out otherwise. |
 
-**Open: the member names of the three identifiers.** They are fixed with the first emitter.
+The member names are fixed by [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): `_id` like `request_id`, and the US spelling of OCSF, CloudEvents and OpenMeter in the name, while the prose says "organisation".
 
 A usage event has no pseudonym, subject, e-mail address or free text.
 
@@ -34,9 +34,9 @@ A usage event has no pseudonym, subject, e-mail address or free text.
 
 | Case | The writer |
 |---|---|
-| The customer or the product is missing | Refuses the event, and its whole message with it |
-| The organisation is missing | Accepts the event |
-| The organisation is present and empty | Refuses the event |
+| `customer_id` or `product_id` is missing | Refuses the event, and its whole message with it |
+| `organization_id` is missing | Accepts the event |
+| `organization_id` is present and empty | Refuses the event |
 
 An emitter that has no organisation leaves the member out. It sends no empty value and no placeholder. sluis has none to send ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)).
 

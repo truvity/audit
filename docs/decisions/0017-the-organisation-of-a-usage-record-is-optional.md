@@ -1,6 +1,6 @@
 # 0017. The organisation of a usage record is optional
 
-Status: accepted, 2026-11-22. Partly supersedes [0006](0006-the-usage-class.md).
+Status: accepted, 2026-11-22. Partly supersedes [0006](0006-the-usage-class.md). Partly superseded by [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): the open question on the names of the members is decided, `customer_id`, `product_id` and `organization_id`.
 
 ## Context
 

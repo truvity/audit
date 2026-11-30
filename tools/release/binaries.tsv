@@ -1,0 +1,11 @@
+# The programs that audit releases as executables: one row for each, and the one place that says which executables are built, archived,
+# packaged and put in an image (docs/release.md, "Packages and images"; record 0016 for the forms, record 0020 for the image). Copied from
+# atoom's tools/release/drivers.tsv, with fewer columns: every program of audit is Go, built static, for Linux. Columns, separated by a tab:
+#   id          the name of the executable (/usr/bin/<id>), of the package (<id>), of the tarball (<id>_<version>_linux_<arch>.tar.gz) and
+#               of the image (ghcr.io/truvity/<id>)
+#   dir         the Go module of the program in the repository; its README.md goes into the tarball and the package
+#   target      the main package, below dir
+#   summary     the one line of the package, the image and the tarball
+# `tools/release/check-table.sh` holds this file to the tree: a main of a cmd/ directory that is not a row fails the check.
+audit-seal	seal	./cmd/audit-seal	audit's host of atoom's seal block: the seal port on a UNIX socket, with audit's rules by the caller's uid
+audit-writer	writer	./cmd/audit-writer	The audit writer: reads a transport, seals each record through audit-seal and writes the tiled log of one project

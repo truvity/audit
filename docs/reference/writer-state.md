@@ -1,6 +1,6 @@
 # Writer state
 
-The decision is in [0008](../decisions/0008-the-log.md). The writer keeps one object, `state/writer-state`, in the project's bucket. A conditional put replaces it. It registers the sealed batches of both log kinds and the ids the writer has sealed, so that a message the transport delivers again is dropped.
+The decision is in [0008](../decisions/0008-the-log.md), and the order of the two logs in [0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md). The writer keeps one object, `state/writer-state`, in the project's bucket. A conditional put replaces it. It registers the sealed batches of both log kinds and the ids the writer has sealed, so that a message the transport delivers again is dropped.
 
 ## The problem
 
@@ -11,6 +11,7 @@ One object that holds every id of 14 days cannot last. At the top rate of the de
 | Part | Holds |
 |---|---|
 | Sealed batches | For each log kind, the batch that the latest checkpoint covers |
+| Held usage events | `usage_held`: the ids (`<uid>/<n>`) of usage events that a start adopted from the usage log while the audit log did not hold their record. The repeat of their message stores its record and skips them, and they leave the list in the same put; a held id is also forgotten with the window of the hot ids. Absent when empty ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)). |
 | Hot ids | The ids of the latest batches: at most 1,024, and the batch that crosses it (1,280 with a batch of 256). 39 bytes each in the JSON. When they pass 1,024, the writer spills all of them to segments. |
 | Segment references | For each segment: the hour, the count and the digest, about 63 bytes each |
 | `head` | The newest id time sealed on a trusted clock. It is evidence and not a ratchet: it can only make the writer forget less. |
@@ -24,7 +25,7 @@ One object that holds every id of 14 days cannot last. At the top rate of the de
 - **Created once.** The same ids give the same bytes and the same name, so a write repeated after a crash is the same write. An object that is there under the name with other bytes is not the writer's: the writer stops with an error that says so, and not with the fence's.
 - **Merging.** A spill merges, first, every hour that holds more than 8 segments of fewer than 131,072 ids. This is never skipped, and it is what bounds the state. Then it merges the oldest hours that ended more than an hour ago and still hold more than one small segment, at most 4 hours in a spill. A full segment is not read again.
 - **A check** loads the segments of the id's hour and no others: the hot ids first, then a binary search in each segment of the hour. A start loads no segment. The writer keeps up to 32 MiB of segments in memory, least recently used first.
-- **The order:** the writer creates the segments, then puts the state once on its entity tag, then signs the checkpoint. A crash leaves the old state or the new one and, at worst, a segment that nothing names. The entries of a crashed batch are adopted at the next start, and their ids join the hot ids.
+- **The order:** the writer writes the usage log's bundles and tiles, then the audit log's, creates the segments, then puts the state once on its entity tag, then signs each log's checkpoint. A crash leaves the old state or the new one and, at worst, a segment that nothing names. The entries of a crashed batch are adopted at the next start, in both logs and in one put of the state, and the ids of their records join the hot ids. A usage event adopted without its record is held, so that the repeat of its message does not write it again ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)).
 - **No id is lost or taken as new.** A segment that the state names and that is missing, or whose bytes are not the digest, stops the writer with a fatal error that names the segment. It is never counted as "not seen".
 - **The writer has no delete right.** A segment that the state no longer names is an expired object, and it goes with the expiry that the project's lifecycle declares.
 - **A damaged segment costs a stop,** not limited to its hour: the batch that needed it is not acknowledged and is delivered again, and a missing small segment also fails the merge of its hour. The ways back are a copy of the object (the bucket's backup, or its version history), or none. No tool rebuilds a segment from the log, whose entries carry their ids in the clear. That tool is a planned follow-up.
@@ -77,4 +78,4 @@ The state size is measured with the real JSON of the writer at that bound, and t
 
 ## Built
 
-All of this is built in the writer, which moved here from sluis with these rules unchanged ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)); sluis's frozen copy runs the same rules until sluis switches. The lease and its epoch are built in the writer's package and are audit's alone: sluis's writer has none. The segment-rebuild tool is planned.
+All of this is built in the writer, which moved here from sluis with these rules unchanged ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)); sluis's frozen copy runs the same rules until sluis switches, and writes no usage log. The usage log's position, the held usage events and the order of the two logs are built in audit's writer ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)). The lease and its epoch are built in the writer's package and are audit's alone: sluis's writer has none. The segment-rebuild tool is planned.

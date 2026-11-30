@@ -83,3 +83,5 @@ One item for each meter, whose id is its name.
 | `retired` | Whether it is retired | |
 
 A meter is a fixed document: a change is a new meter.
+
+The writer reads the `Meter` document with `AuditLog` and `AuditCatalogue`, and checks each usage event against it ([usage event](usage-event.md#what-the-writer-checks)). `audit-writer` does not start without one; a project that declares no meter publishes a `Meter` document with no item.

@@ -37,7 +37,7 @@ The decisions ask for more keys, which are **planned**:
 | Key | Holds |
 |---|---|
 | `emit` | The call an action uses: best effort, required, or wait without failing ([0005](../decisions/0005-the-security-class.md)). In sluis the component's code chooses it today. A table is the place where a reviewer sees it. |
-| `meters` | The meters an action may carry, with the outcomes they record ([0007](../decisions/0007-meters.md)) |
+| `meters` | The meters an action may carry, with the outcomes they record ([0007](../decisions/0007-meters.md)). The emitters take them in a row (`Row.Meters` in Go, `Row::meters` in Rust): name, unit, kind, the combination of a gauge, the outcomes and whether retired, as a `Meter` document declares them. The key of the table file is planned with the generator's move. |
 | `subject_path`, `target_path`, `request_id_path` | The paths that the index reads |
 | `filterable`, `facetable`, `searchable` | The fields the index may filter, count and search |
 

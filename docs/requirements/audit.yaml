@@ -993,11 +993,11 @@ requirements:
   statement: A usage event MUST be a CloudEvents 1.0 event in the structured JSON format, in RFC 8785 canonical form.
   rationale: A usage-event standard serves metering and billing readers without a security schema.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
-  - kind: integration-test
-    ref: usage event format test
+  - kind: test-vectors
+    ref: emitter/vectors/usage-vectors.json, built by the Go and Rust emitters to the same bytes
 - id: REQ-AUDIT-096
   area: AUDIT
   statement: The writer MUST ask every configured witness to cosign the checkpoints of the usage log as it does for the audit log.
@@ -1084,11 +1084,11 @@ requirements:
   statement: The emitter MUST build the audit record and the usage events of an action from one call, with one message id.
   rationale: One call cannot emit a usage event without its audit record or the audit record twice.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: single-call emit test
+    ref: one call builds the record and its usage events under one message id, in Go and Rust
 - id: REQ-AUDIT-109
   area: AUDIT
   statement: The writer MUST refuse a message whose usage part carries a meter that its action table entry does not declare.
@@ -1104,11 +1104,11 @@ requirements:
   statement: The `id` of a usage event MUST be the `metadata.uid` of the audit record of its message, a slash, and the position of the event in the message.
   rationale: The usage event deduplicates by source and id like the message, and joins to its audit record by the prefix.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
-  - kind: integration-test
-    ref: usage event id test
+  - kind: test-vectors
+    ref: the ids of emitter/vectors/usage-vectors.json, numbered among the events built
 - id: REQ-AUDIT-111
   area: AUDIT
   statement: Every audit record MUST be an OCSF event of a core class of the pinned OCSF version.
@@ -1331,11 +1331,13 @@ requirements:
   statement: A usage event MUST NOT carry a field that holds personal data.
   rationale: Usage facts outlive the tenant's personal data, so they must hold none.
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: test-vectors
     ref: a usage part with a pseudonym, a subject or free text is refused by the writer
+  - kind: test-vectors
+    ref: the emitter refuses an identifier, request id or key that is not an id or has the shape of an e-mail address (emitter/vectors/usage-vectors.json); the writer's refusal is planned
 - id: REQ-AUDIT-136
   area: AUDIT
   statement: The configuration check MUST refuse, in a production scope, a log retention below the floor of the compliance profile that the project declares in AuditLog, naming the profile.
@@ -1826,22 +1828,26 @@ requirements:
   statement: An operation that produces a usage record MUST fail when the transport does not accept the record durably.
   rationale: Billing needs exactly-once counting, so a usage record is never dropped and never counted as lost.
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
     ref: with the spool full, a security fact is lost and counted while the operation that produces a usage record fails and counts no loss
+  - kind: integration-test
+    ref: the emitter sends a message with usage blocking, fails the operation and counts no loss when the transport refuses it, and refuses a best-effort call that carries usage; the spool-full test with the writer is planned
 - id: REQ-AUDIT-190
   area: AUDIT
   split_from: REQ-AUDIT-189
   statement: Every usage record MUST carry an idempotency key made of its source and its id.
   rationale: A retry after an uncertain answer must neither lose nor double a record.
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
     ref: a usage record without the key is refused by the writer
+  - kind: test-vectors
+    ref: the emitter sets source and id on every usage event (emitter/vectors/usage-vectors.json); the writer's refusal of an event without them is planned
 - id: REQ-AUDIT-191
   area: AUDIT
   split_from: REQ-AUDIT-189

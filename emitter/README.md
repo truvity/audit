@@ -7,7 +7,7 @@ The audit emitter: the library inside each emitting process ([0002](../docs/deci
 | Rust | the crate `audit-emitter` (`audit_emitter`) in this directory | Built. Moved from sluis's `sluis-audit`, with the same bytes. |
 | Go | the module `github.com/truvity/audit/emitter`, package `emitter`, in this directory | Built. Moved from sluis's `kits/go/audit`, with the same bytes. |
 
-The usage part ([0006](../docs/decisions/0006-the-usage-class.md), [0017](../docs/decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) is planned in both.
+The usage part ([0006](../docs/decisions/0006-the-usage-class.md), [0007](../docs/decisions/0007-meters.md), [0017](../docs/decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) is built in both: the same call builds the record's [usage events](../docs/reference/usage-event.md) under its message id, and the message carries both in the [envelope](../docs/reference/emitters.md#the-message).
 
 ## Use it from Rust
 
@@ -62,6 +62,51 @@ err = e.Emit(ctx, emitter.Event{Action: action, Status: emitter.StatusSuccess})
 
 `emitter.BuildRecord` is the pure serialiser behind the emitter, for a product's generator of example records: it takes a `RecordInput` and depends on no clock and no `Mac`.
 
+## Usage
+
+A metered action's row names its meters, and its event carries the usage part. Only the required call carries one (`EmitRequired` or `EmitBlocking`, Rust `emit_required` or `emit_blocking`): the operation fails when the transport does not hold the message durably, and a best-effort call with a usage part is refused.
+
+```go
+row := emitter.Row{Name: "example.read", /* class, activities, outcomes */ Meters: []emitter.Meter{
+	{Name: "example.requests", Unit: "requests", Kind: emitter.MeterCount}, // records success
+}}
+err = e.EmitRequired(ctx, emitter.Event{
+	Action: action, Status: emitter.StatusSuccess, Tenant: "acme",
+	Usage: &emitter.Usage{
+		CustomerID: "cust-42", ProductID: "example", // required
+		OrganizationID: nil,                         // optional: nil when the product does not know it, never ""
+		Uses: []emitter.Use{{Meter: "example.requests", Amount: 1}},
+	},
+})
+```
+
+```rust
+emitter.emit_required(Event {
+    action,
+    status: Status::Success,
+    tenant: "acme".into(),
+    usage: Some(Usage {
+        customer_id: "cust-42".into(),
+        product_id: "example".into(),
+        organization_id: None, // optional: None when the product does not know it, never Some("")
+        uses: vec![Use { meter: "example.requests".into(), amount: 1 }],
+        ..Usage::default()
+    }),
+    ..Event::default()
+}).await?;
+```
+
+| Part | What it is |
+|---|---|
+| `Meter` in a `Row` | A meter the action may carry: name (the event `type`), unit, kind (`count` or `gauge`), the combination of a gauge (`avg`, `max`, `last`), the outcomes it records (success when none is listed) and whether it is retired. `NewTable` / `Table::new` refuse a meter no `Meter` document could declare, and one name declared two ways. |
+| `Usage` | `customer_id` and `product_id` (required), `organization_id` (optional), `request_id`, the aggregation key (the tenant when empty) and the uses. |
+| `Use` | A meter of the row and a signed amount within plus or minus (2^53 - 1). One usage event each, for an outcome the meter records. |
+| `BuildUsage` / `build_usage` | The pure builder of the events, for the vectors and a product's examples |
+| `EncodePayload`, `SplitPayload` / `encode_payload`, `split_payload` | The payload of a message: the bare record, or the envelope of the record and its events |
+| `Message` / `message` | The payload an event makes, without sending it |
+
+Adding the usage part adds the field `meters` to the Rust `Row` and `usage` to the Rust `Event`: a struct literal of either names it (`meters: &[]`, `..Event::default()`).
+
 ## What a product configures
 
 The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neutral-model.md)). A product maps its own words to it, in its own repository.
@@ -93,6 +138,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 | `jcs-differential.tsv` | The canonical text, or `!refused`, that both languages produce for the corpus and the records. A changed byte is a changed record hash and needs a decision, not a regeneration. |
 | `schema-policy-vectors.json` | The policy of the schema documents of a catalogue ([0004](../docs/decisions/0004-the-record-format.md)) |
 | `semver-vectors.json` | The releases a record may name |
+| `usage-vectors.json` | Usage events built from resolved inputs, with and without an organisation, several in one message and the outcomes a meter records; the refusals of a usage part; the payloads of the envelope and the payloads a reader refuses. The meters are the example meters `example.*`. |
 
 ## Run the tests
 

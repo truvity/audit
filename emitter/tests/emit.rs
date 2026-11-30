@@ -16,8 +16,9 @@ use atoom_transport::atoom::transport::v1alpha1::{
     TransportService, TransportServiceExt,
 };
 use audit_emitter::{
-    Action, Activity, Config, DEFS_NAME, Emitter, Event, Mac, MacFuture, MacRequest, Pseudonyms,
-    Row, Status, Subject, Table,
+    Action, Activity, Config, DEFS_NAME, ENVELOPE_VERSION, Emitter, Event, Mac, MacFuture,
+    MacRequest, Meter, MeterKind, Pseudonyms, Row, Status, Subject, Table, Usage, Use,
+    split_payload,
 };
 use connectrpc::error::ErrorCode;
 use connectrpc::{RequestContext, Response, Router, ServiceRequest, ServiceResult, ServiceStream};
@@ -180,6 +181,7 @@ fn open_table() -> Arc<Table> {
             name: "Sign",
         }],
         outcomes: &[1, 2],
+        meters: &[],
     }];
     static SCHEMAS: &[(&str, &str)] = &[
         (DEFS_NAME, "{}"),
@@ -200,6 +202,7 @@ fn closed_table() -> Arc<Table> {
             name: "Sign",
         }],
         outcomes: &[1],
+        meters: &[],
     }];
     static SCHEMAS: &[(&str, &str)] = &[
         (
@@ -1323,4 +1326,188 @@ async fn the_record_that_carries_the_note_of_lost_facts_validates() {
     let reqs = u.spool.reqs.lock().unwrap();
     let rec: Value = serde_json::from_slice(&reqs.last().unwrap().message.payload).unwrap();
     assert_eq!(rec["unmapped"]["example"]["lost"]["total"], 1, "{rec}");
+}
+
+/// The action of `open_table` with two meters: a count of success, and a count of success and failure.
+fn metered_table() -> Arc<Table> {
+    static ROWS: &[Row] = &[Row {
+        name: "key.sign",
+        component: "key",
+        class: 6003,
+        activities: &[Activity {
+            id: 99,
+            name: "Sign",
+        }],
+        outcomes: &[1, 2],
+        meters: &[
+            Meter {
+                name: "example.requests",
+                unit: "requests",
+                kind: MeterKind::Count,
+                combine: "",
+                outcomes: &[],
+                retired: false,
+            },
+            Meter {
+                name: "example.attempts",
+                unit: "requests",
+                kind: MeterKind::Count,
+                combine: "",
+                outcomes: &[1, 2],
+                retired: false,
+            },
+        ],
+    }];
+    static SCHEMAS: &[(&str, &str)] = &[
+        (DEFS_NAME, "{}"),
+        ("key.sign.schema.json", r#"{"type":"object"}"#),
+    ];
+    Arc::new(Table::new(ROWS, SCHEMAS).unwrap())
+}
+
+fn metered_event(status: Status, uses: &[(&str, i64)]) -> Event {
+    let mut ev = sign_event();
+    ev.status = status;
+    ev.tenant = "acme".into();
+    if status == Status::Failure {
+        ev.status_code = "refused".into();
+    }
+    ev.usage = Some(Usage {
+        customer_id: "cust-42".into(),
+        product_id: "example".into(),
+        organization_id: Some("org-7".into()),
+        uses: uses
+            .iter()
+            .map(|(m, a)| Use {
+                meter: (*m).into(),
+                amount: *a,
+            })
+            .collect(),
+        ..Usage::default()
+    });
+    ev
+}
+
+fn reason_and_path(e: &connectrpc::ConnectError) -> (String, String) {
+    let r = atoom_common::refusal::detail(e).expect("a Refusal detail");
+    (r.reason, r.field_path)
+}
+
+/// verifies: REQ-AUDIT-108, REQ-AUDIT-110, REQ-AUDIT-189
+#[tokio::test]
+async fn one_call_builds_the_record_and_its_usage_events_under_one_message_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, false, metered_table())).unwrap();
+    let ev = metered_event(
+        Status::Success,
+        &[("example.requests", 2), ("example.attempts", 1)],
+    );
+    e.emit_required(ev.clone()).await.unwrap();
+    e.emit_blocking(ev).await.unwrap();
+
+    let reqs = u.spool.reqs.lock().unwrap();
+    assert_eq!(reqs.len(), 2);
+    for r in reqs.iter() {
+        assert!(
+            r.blocking,
+            "a message with usage must wait until it is durable"
+        );
+        let m = &*r.message;
+        assert_eq!(m.payload.first(), Some(&ENVELOPE_VERSION));
+        let (rec, events) = split_payload(&m.payload).unwrap();
+        let rec: Value = serde_json::from_slice(rec).unwrap();
+        assert_eq!(rec["metadata"]["uid"], m.id.as_str());
+        assert_eq!(events.len(), 2);
+        for (i, raw) in events.iter().enumerate() {
+            let ev: Value = serde_json::from_slice(raw).unwrap();
+            assert_eq!(ev["id"], format!("{}/{i}", m.id));
+            assert_eq!(ev["source"], "key");
+            assert_eq!(ev["subject"], "acme");
+            assert_eq!(ev["time"], "2026-11-04T00:00:00.000Z");
+            assert_eq!(ev["data"]["customer_id"], "cust-42");
+            assert_eq!(ev["data"]["product_id"], "example");
+            assert_eq!(ev["data"]["organization_id"], "org-7");
+        }
+    }
+    assert_ne!(reqs[0].message.id, reqs[1].message.id);
+}
+
+/// A failure that no listed meter records writes its record and carries no usage (record 0007), so its
+/// message is the bare record, sent as the call sends it.
+#[tokio::test]
+async fn a_message_without_usage_events_is_the_bare_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, false, metered_table())).unwrap();
+    e.emit_required(metered_event(Status::Failure, &[("example.requests", 1)]))
+        .await
+        .unwrap();
+    e.emit_required(sign_event()).await.unwrap();
+    let (msg, _) = e.message(sign_event()).await.unwrap();
+    assert_eq!(msg.first(), Some(&b'{'));
+    let reqs = u.spool.reqs.lock().unwrap();
+    for r in reqs.iter() {
+        assert_eq!(r.message.payload.first(), Some(&b'{'));
+        assert!(!r.blocking);
+    }
+}
+
+/// verifies: REQ-AUDIT-189
+#[tokio::test]
+async fn a_best_effort_call_that_carries_usage_is_refused_not_downgraded() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, false, metered_table())).unwrap();
+    let ev = metered_event(Status::Success, &[("example.requests", 1)]);
+    for err in [
+        e.emit(ev.clone()).await.unwrap_err(),
+        e.emit_blocking_best_effort(ev.clone()).await.unwrap_err(),
+    ] {
+        assert_eq!(err.code, ErrorCode::FailedPrecondition);
+        assert_eq!(reason_and_path(&err), ("call".into(), "usage".into()));
+    }
+    assert!(u.spool.reqs.lock().unwrap().is_empty());
+    assert_eq!(e.lost(), 0, "a usage record is never counted as lost");
+}
+
+/// verifies: REQ-AUDIT-189
+#[tokio::test]
+async fn an_operation_whose_usage_the_transport_does_not_accept_fails_and_counts_no_loss() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, false, metered_table())).unwrap();
+    fail(&u, true);
+    e.emit_required(metered_event(Status::Success, &[("example.requests", 1)]))
+        .await
+        .unwrap_err();
+    assert_eq!(e.lost(), 0);
+    // A best-effort security fact under the same failure is lost and counted (record 0005).
+    e.emit(sign_event()).await.unwrap_err();
+    assert_eq!(e.lost(), 1);
+}
+
+#[tokio::test]
+async fn an_undeclared_meter_is_refused_before_anything_is_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let metered = Emitter::new(config(&u, false, metered_table())).unwrap();
+    let err = metered
+        .emit_required(metered_event(Status::Success, &[("example.unknown", 1)]))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        reason_and_path(&err),
+        ("meter".into(), "usage.uses[0].meter".into())
+    );
+    // An action whose row declares no meter carries none.
+    let err = emitter(&u, false)
+        .emit_required(metered_event(Status::Success, &[("example.requests", 1)]))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        reason_and_path(&err),
+        ("meter".into(), "usage.uses[0].meter".into())
+    );
+    assert!(u.spool.reqs.lock().unwrap().is_empty());
 }

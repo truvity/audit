@@ -1,0 +1,883 @@
+{
+ "comment": "Usage vectors for the audit emitter, read by the Rust crate and the Go package of emitter/ (records 0006, 0007, 0017 and 0021; docs/reference/usage-event.md and emitters.md, 'The message'). meters are the meters of the action's row. Each case builds the usage events of one usage part from resolved inputs (the component, the message id, the time of use in Unix milliseconds, the tenant and the outcome, 1 success and 2 failure); expected is the RFC 8785 text of each event, in order. refusals are usage parts the emitter refuses, with the reason and the path of the first refusal. envelopes are payloads from a record and its events, as hex; the record is the 'a minimal success' record of record-vectors.json. envelope_refusals are payloads a reader of the envelope refuses, with the reason envelope and the path. A changed byte is a changed payload and needs a decision, not a regeneration.",
+ "max_events": 64,
+ "meters": [
+  {
+   "name": "example.requests",
+   "unit": "requests",
+   "kind": "count"
+  },
+  {
+   "name": "example.stored",
+   "unit": "bytes",
+   "kind": "gauge",
+   "combine": "max"
+  },
+  {
+   "name": "example.attempts",
+   "unit": "requests",
+   "kind": "count",
+   "outcomes": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "example.retired",
+   "unit": "requests",
+   "kind": "count",
+   "retired": true
+  }
+ ],
+ "cases": [
+  {
+   "name": "one use with an organisation and a request id",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "organization_id": "org-7",
+    "request_id": "req-01",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"request_id\":\"req-01\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ]
+  },
+  {
+   "name": "one use without an organisation",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ]
+  },
+  {
+   "name": "several uses in order, a gauge among them",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "organization_id": "org-7",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 3
+     },
+     {
+      "meter": "example.stored",
+      "amount": 1048576
+     },
+     {
+      "meter": "example.attempts",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":3,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}",
+    "{\"data\":{\"amount\":1048576,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"unit\":\"bytes\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/1\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.stored\"}",
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/2\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.attempts\"}"
+   ]
+  },
+  {
+   "name": "a failure carries only the meters that list it, numbered from 0",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 2,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.attempts",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.attempts\"}"
+   ]
+  },
+  {
+   "name": "a failure that no meter records has no usage event",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 2,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": []
+  },
+  {
+   "name": "the key is the subject",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "key": "acme.project-9",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme.project-9\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ]
+  },
+  {
+   "name": "no tenant and no key: no subject",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ]
+  },
+  {
+   "name": "signed amounts at the bounds",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.stored",
+      "amount": -9007199254740991
+     },
+     {
+      "meter": "example.requests",
+      "amount": 9007199254740991
+     },
+     {
+      "meter": "example.requests",
+      "amount": 0
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":-9007199254740991,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"bytes\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.stored\"}",
+    "{\"data\":{\"amount\":9007199254740991,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/1\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}",
+    "{\"data\":{\"amount\":0,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/2\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ]
+  },
+  {
+   "name": "identifiers of 256 characters",
+   "component": "billing",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400123,
+   "tenant": "acme",
+   "status": 1,
+   "usage": {
+    "customer_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "product_id": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "organization_id": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "expected": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"organization_id\":\"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"product_id\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ]
+  }
+ ],
+ "refusals": [
+  {
+   "name": "no uses",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": []
+   },
+   "reason": "schema",
+   "path": "usage.uses"
+  },
+  {
+   "name": "more uses than a message carries",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "bound",
+   "path": "usage.uses"
+  },
+  {
+   "name": "no customer",
+   "status": 1,
+   "usage": {
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  },
+  {
+   "name": "no product",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.product_id"
+  },
+  {
+   "name": "an empty customer",
+   "status": 1,
+   "usage": {
+    "customer_id": "",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  },
+  {
+   "name": "an empty organisation",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "organization_id": "",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.organization_id"
+  },
+  {
+   "name": "a customer with the shape of an e-mail address",
+   "status": 1,
+   "usage": {
+    "customer_id": "a@b.co",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  },
+  {
+   "name": "an organisation with the shape of an e-mail address",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "organization_id": "first.last@example.com",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.organization_id"
+  },
+  {
+   "name": "a product that is free text",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "the example product",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.product_id"
+  },
+  {
+   "name": "a customer of 257 characters",
+   "status": 1,
+   "usage": {
+    "customer_id": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  },
+  {
+   "name": "a request id that is free text",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "request_id": "GET /x?y=z",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.request_id"
+  },
+  {
+   "name": "a key with the shape of an e-mail address",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "key": "a@b.co",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.key"
+  },
+  {
+   "name": "a meter the row does not declare",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.unknown",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "meter",
+   "path": "usage.uses[0].meter"
+  },
+  {
+   "name": "a retired meter",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     },
+     {
+      "meter": "example.retired",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "meter",
+   "path": "usage.uses[1].meter"
+  },
+  {
+   "name": "an undeclared meter is refused on an outcome it would not record",
+   "status": 2,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.unknown",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "meter",
+   "path": "usage.uses[0].meter"
+  },
+  {
+   "name": "an amount above the bound",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 9007199254740992
+     }
+    ]
+   },
+   "reason": "bound",
+   "path": "usage.uses[0].amount"
+  },
+  {
+   "name": "an amount below the bound",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.stored",
+      "amount": -9007199254740992
+     }
+    ]
+   },
+   "reason": "bound",
+   "path": "usage.uses[0].amount"
+  },
+  {
+   "name": "the first refusal is the customer's",
+   "status": 1,
+   "usage": {
+    "customer_id": "",
+    "product_id": "",
+    "uses": [
+     {
+      "meter": "example.unknown",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  }
+ ],
+ "envelopes": [
+  {
+   "name": "no usage event: the payload is the bare record",
+   "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}",
+   "events": [],
+   "payload_hex": "7b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d",
+   "sha384": "ff2291cf7f567ce555ae7a52cfdd8228dce0406884355d32cfdea54c9493163d53ab44dc9fcf13d4d0bbdf659c353dff"
+  },
+  {
+   "name": "one usage event",
+   "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}",
+   "events": [
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"request_id\":\"req-01\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+   ],
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d000000010000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d",
+   "sha384": "a162bbc1478db06dd672bcaedc2d637f9720ec299c64db4971a56103c514365131ceba8841134fad361c24028efcf927"
+  },
+  {
+   "name": "three usage events",
+   "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}",
+   "events": [
+    "{\"data\":{\"amount\":3,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}",
+    "{\"data\":{\"amount\":1048576,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"unit\":\"bytes\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/1\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.stored\"}",
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cust-42\",\"organization_id\":\"org-7\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/2\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.attempts\"}"
+   ],
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d00000003000001377b2264617461223a7b22616d6f756e74223a332c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d000001387b2264617461223a7b22616d6f756e74223a313034383537362c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22756e6974223a226279746573227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f31222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e73746f726564227d000001377b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f32222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e617474656d707473227d",
+   "sha384": "e7fb4a63ed26f93e8d0a8e32fc8596e4df83e19a8d224bf85d9e05b0ddbbc11585a976b05cca430b9c6a4b40d364fa6d"
+  }
+ ],
+ "envelope_refusals": [
+  {
+   "name": "an empty payload",
+   "payload_hex": "",
+   "path": "payload"
+  },
+  {
+   "name": "an unknown version",
+   "payload_hex": "02000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d000000010000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d",
+   "path": "version"
+  },
+  {
+   "name": "the record runs past the end",
+   "payload_hex": "01000001a57b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d",
+   "path": "record"
+  },
+  {
+   "name": "an empty record",
+   "payload_hex": "0100000000000000010000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d",
+   "path": "record"
+  },
+  {
+   "name": "no count",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d",
+   "path": "count"
+  },
+  {
+   "name": "a count of zero",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d00000000",
+   "path": "count"
+  },
+  {
+   "name": "a count above the bound",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d000000410000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d",
+   "path": "count"
+  },
+  {
+   "name": "a count of two with one event",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d000000020000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d",
+   "path": "events[1]"
+  },
+  {
+   "name": "an event that runs past the end",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d000000010000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e726571756573747322",
+   "path": "events[0]"
+  },
+  {
+   "name": "an event above the bound of a record",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d00000001000040017b",
+   "path": "events[0]"
+  },
+  {
+   "name": "a trailing byte",
+   "payload_hex": "01000001a47b2261637469766974795f6964223a39392c2261637469766974795f6e616d65223a225369676e222c226163746f72223a7b2275736572223a7b22747970655f6964223a332c22756964223a226b657940646576227d7d2c22617069223a7b226f7065726174696f6e223a225369676e227d2c2263617465676f72795f756964223a362c22636c6173735f756964223a363030332c226d65746164617461223a7b226576656e745f636f6465223a226b65792e7369676e222c226c6f675f6e616d65223a22646576222c2270726f64756374223a7b226e616d65223a226578616d706c65222c2276657273696f6e223a22302e302e302d74657374227d2c22756964223a2230313935303030302d303030302d373030302d383030302d303030303030303030303031222c2276657273696f6e223a22312e392e30227d2c2273657665726974795f6964223a312c227372635f656e64706f696e74223a7b226e616d65223a227369676e6572227d2c227374617475735f6964223a312c2274696d65223a313739333735303430303030302c22747970655f756964223a3630303339397d000000010000014d7b2264617461223a7b22616d6f756e74223a312c22637573746f6d65725f6964223a22637573742d3432222c226f7267616e697a6174696f6e5f6964223a226f72672d37222c2270726f647563745f6964223a226578616d706c65222c22726571756573745f6964223a227265712d3031222c22756e6974223a227265717565737473227d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c226964223a2230313935303030302d303030302d373030302d383030302d3030303030303030303030312f30222c22736f75726365223a2262696c6c696e67222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261636d65222c2274696d65223a22323032362d31312d30345430303a30303a30302e3132335a222c2274797065223a226578616d706c652e7265717565737473227d00",
+   "path": "trailing"
+  }
+ ]
+}

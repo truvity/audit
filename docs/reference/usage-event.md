@@ -8,10 +8,10 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../dec
 |---|---|
 | `specversion` | `1.0` |
 | `id` | `<message id>/<n>`: the security record's `metadata.uid` (UUIDv7) and the event's position in the usage part, from 0 |
-| `source` | The emitter: the component's name |
+| `source` | The emitter: the component's name, as in `Config` |
 | `type` | The meter, named by its `Meter` document |
-| `subject` | The aggregation key: the tenant, or a key of the product's own within the tenant. Never personal data. |
-| `time` | The time of use |
+| `subject` | The aggregation key: the tenant, or a key of the product's own within the tenant. Never personal data. Absent when the event has neither. |
+| `time` | The time of use: the record's `time`, as RFC 3339 in UTC with milliseconds (`2026-11-04T00:00:00.123Z`) |
 | `datacontenttype` | `application/json` |
 | `data` | See below |
 
@@ -85,4 +85,4 @@ A reader never merges two meters.
 
 ## Built and planned
 
-Planned. The writer's state and the log it would write to are built. The usage part of the emitter, the writer's registration of both kinds in one write, and the readers' period rule are not.
+Built: the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)). Planned: the writer's checks of a usage part, its registration of both kinds in one write, and the readers' period rule. The writer's state and the log it would write to are built.

@@ -4,6 +4,26 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## 0.22.0 - 2026-11-30
+
+One version for the whole repository: every library is tagged 0.22.0, changed or not.
+
+Libraries that changed since v0.21.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+**Breaking** in the Rust crate `audit-emitter`: `Row` gains `meters` and `Event` gains `usage`, so a struct literal of either must name them (`meters: &[]`, `..Event::default()`). Go only gains fields.
+
+### Added
+
+- **The usage part of the emitters**, Go and Rust ([0006](docs/decisions/0006-the-usage-class.md), [0007](docs/decisions/0007-meters.md), [0017](docs/decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](docs/decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md), [0022](docs/decisions/0022-the-usage-envelope.md)). One call builds the security record and its usage events under one message id. Each event is a CloudEvents 1.0 event in RFC 8785 form with `customer_id`, `product_id` and an optional `organization_id`. Meters are declared in the table row (`Row.Meters`). Usage rides only on the required call. A message with usage is sent in the versioned envelope (`EncodePayload`, `SplitPayload`), with 1 to 64 events. New shared vectors are in `emitter/vectors/usage-vectors.json`.
+- **`seal`**, a new Go module with the binary `audit-seal`: audit's host of atoom's `seal` block, with rules by the caller's uid ([0020](docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md), [0024](docs/decisions/0024-the-seal-host-of-audit-and-who-creates-a-pseudonym-key.md)).
+- **`config`**, a new Go module: the configuration kinds `audit.config.v1alpha1` (AuditLog, AuditCatalogue, AuditWitnesses, Meter) and the loader that reads them through atoom's source port and verifies them as signed documents ([0023](docs/decisions/0023-the-fields-of-the-configuration-kinds.md)).
+- **`writer`**, a new Go module: the audit writer, moved from sluis behind ports for documents, keys (the seal port), blob and transport ([0020](docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md), [0025](docs/decisions/0025-a-record-with-no-tenant.md)). This release has the library only. The `audit-writer` binary comes in a later release.
+
+
 ## 0.21.0 - 2026-11-26
 
 One version for the whole repository: every library is tagged 0.21.0, changed or not.

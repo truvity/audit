@@ -1340,7 +1340,7 @@ requirements:
   - kind: test-vectors
     ref: a usage part with a pseudonym, a subject or free text is refused by the writer
   - kind: test-vectors
-    ref: the emitter refuses an identifier, request id or key that is not an id or has the shape of an e-mail address (emitter/vectors/usage-vectors.json); the writer refuses a member that is not one of the event, and an identifier, subject or request id that is not an id or has the shape of an e-mail address or a pseudonym
+    ref: the emitter refuses an identifier, request id or key that is not an id or has the shape of an e-mail address or of a pseudonym (emitter/vectors/usage-vectors.json); the writer refuses a member that is not one of the event, and an identifier, subject or request id that is not an id or has the shape of an e-mail address or a pseudonym
 - id: REQ-AUDIT-136
   area: AUDIT
   statement: The configuration check MUST refuse, in a production scope, a log retention below the floor of the compliance profile that the project declares in AuditLog, naming the profile.

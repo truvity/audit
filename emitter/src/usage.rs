@@ -7,7 +7,6 @@ use connectrpc::error::ErrorCode;
 use serde_json::{Map, Value};
 
 use crate::canonical::{MAX_SAFE_INT, canonical, invalid};
-use crate::record::email_shaped;
 use crate::{RECORD_MAX, Result, Status};
 
 /// The most usage events one message carries (record 0022).
@@ -115,21 +114,31 @@ fn word(s: &str) -> bool {
 
 /// Whether s has the form of a pseudonym (record 0011, "Pseudonyms"): `p1.<YYYYMM>.<first 128 bits, base64url, no padding>`. A
 /// usage event carries no pseudonym (record 0006), so an identifier of this shape is refused, as the writer refuses it.
+/// The value may hold it anywhere, behind a prefix such as `x:` too.
 fn pseudonym_shaped(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("p1.") else {
-        return false;
-    };
-    let b = rest.as_bytes();
-    b.len() == 6 + 1 + 22
-        && b[..6].iter().all(u8::is_ascii_digit)
-        && b[6] == b'.'
-        && b[7..]
-            .iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    let b = s.as_bytes();
+    (0..b.len()).any(|i| {
+        let rest = &b[i..];
+        rest.len() >= 3 + 6 + 1 + 22
+            && rest.starts_with(b"p1.")
+            && rest[3..9].iter().all(u8::is_ascii_digit)
+            && rest[9] == b'.'
+            && rest[10..32]
+                .iter()
+                .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    })
+}
+
+/// Whether s holds an `@` between two non-empty parts, a dot after it or not: an address of a local domain is personal data too.
+/// A usage identifier is refused for it, as the writer refuses it; the records keep the e-mail shape of `email_shaped`.
+fn at_shaped(s: &str) -> bool {
+    let b = s.as_bytes();
+    let part = |c: u8| c != b'@' && !c.is_ascii_whitespace();
+    (1..b.len().saturating_sub(1)).any(|i| b[i] == b'@' && part(b[i - 1]) && part(b[i + 1]))
 }
 
 fn check_ident(s: &str, path: &str) -> Result<()> {
-    if !ident(s) || email_shaped(s) || pseudonym_shaped(s) {
+    if !ident(s) || at_shaped(s) || pseudonym_shaped(s) {
         return Err(invalid("schema", path));
     }
     Ok(())

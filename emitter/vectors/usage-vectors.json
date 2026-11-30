@@ -1,5 +1,5 @@
 {
- "comment": "Usage vectors for the audit emitter, read by the Rust crate and the Go package of emitter/ (records 0006, 0007, 0017 and 0021; docs/reference/usage-event.md and emitters.md, 'The message'). meters are the meters of the action's row. Each case builds the usage events of one usage part from resolved inputs (the component, the message id, the time of use in Unix milliseconds, the tenant and the outcome, 1 success and 2 failure); expected is the RFC 8785 text of each event, in order. refusals are usage parts the emitter refuses (an identifier, a request id or a key with the shape of an e-mail address or of a pseudonym, p1.<YYYYMM>.<22 base64url characters>, among them), with the reason and the path of the first refusal. envelopes are payloads from a record and its events, as hex; the record is the 'a minimal success' record of record-vectors.json. envelope_refusals are payloads a reader of the envelope refuses, with the reason envelope and the path. A changed byte is a changed payload and needs a decision, not a regeneration.",
+ "comment": "Usage vectors for the audit emitter, read by the Rust crate and the Go package of emitter/ (records 0006, 0007, 0017 and 0021; docs/reference/usage-event.md and emitters.md, 'The message'). meters are the meters of the action's row. Each case builds the usage events of one usage part from resolved inputs (the component, the message id, the time of use in Unix milliseconds, the tenant and the outcome, 1 success and 2 failure); expected is the RFC 8785 text of each event, in order. refusals are usage parts the emitter refuses (an identifier, a request id or a key with an @ between two non-empty parts, or with a pseudonym, p1.<YYYYMM>.<22 base64url characters>, anywhere in it, among them), with the reason and the path of the first refusal. envelopes are payloads from a record and its events, as hex; the record is the 'a minimal success' record of record-vectors.json. envelope_refusals are payloads a reader of the envelope refuses, with the reason envelope and the path. A changed byte is a changed payload and needs a decision, not a regeneration.",
  "max_events": 64,
  "meters": [
   {
@@ -750,6 +750,72 @@
     "customer_id": "cust-42",
     "product_id": "example",
     "key": "p1.202611.AAAAAAAAAAAAAAAAAAAAAA",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.key"
+  },
+  {
+   "name": "a customer with an @ and no dot after it",
+   "status": 1,
+   "usage": {
+    "customer_id": "someone@localhost",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  },
+  {
+   "name": "a request id with an @ and no dot after it",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "request_id": "req@host",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.request_id"
+  },
+  {
+   "name": "a customer with a pseudonym behind a prefix",
+   "status": 1,
+   "usage": {
+    "customer_id": "x:p1.202611.AAAAAAAAAAAAAAAAAAAAAA",
+    "product_id": "example",
+    "uses": [
+     {
+      "meter": "example.requests",
+      "amount": 1
+     }
+    ]
+   },
+   "reason": "schema",
+   "path": "usage.customer_id"
+  },
+  {
+   "name": "a key with a pseudonym behind a prefix",
+   "status": 1,
+   "usage": {
+    "customer_id": "cust-42",
+    "product_id": "example",
+    "key": "tenant/p1.202611.AAAAAAAAAAAAAAAAAAAAAA",
     "uses": [
      {
       "meter": "example.requests",

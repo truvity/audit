@@ -12,9 +12,9 @@
 // drivers take their region and credentials from the AWS SDK's own chain: the workload identity of the host.
 //
 // The rules are audit's (package github.com/truvity/audit/seal): each --caller gives a uid a role, the socket admits those uids and no
-// other, and the role of the caller's uid decides each call. The store must declare strict durability: a lossy store (store/memory) is
-// refused at the start, because a lost wrap is a record that never opens again. The exit status is 0 on success, 1 on a failure, 2 on
-// a usage error.
+// other, and the role of the caller's uid decides each call. No role may be given to root, the overflow uid or audit-seal's own uid.
+// The store must declare strict durability: a lossy store (store/memory) is refused at the start, because a lost wrap is a record that
+// never opens again. The exit status is 0 on success, 1 on a failure, 2 on a usage error.
 package main
 
 import (
@@ -82,8 +82,8 @@ var (
 	}
 )
 
-// selfUID is the uid this process runs as. Only a test replaces it (from _test.go), so that the end-to-end test can give the writer's
-// role to its own uid, which audit-seal refuses otherwise.
+// selfUID is the uid this process runs as. Only a test replaces it (from _test.go), so that the end-to-end test can give a role to its
+// own uid, which audit-seal refuses otherwise.
 var selfUID = func() uint32 { return uint32(os.Geteuid()) }
 
 func main() {
@@ -303,9 +303,9 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 			f.socket.Mode = os.FileMode(m)
 		}
 	}
-	if own := selfUID(); f.callers[own] == seal.RoleWriter {
-		add(fmt.Sprintf("--caller %d=writer: the writer may not run as audit-seal's own uid, or it could read the keys this process "+
-			"holds or trace it (records 0011 and 0020)", own))
+	if own := selfUID(); f.callers[own] != "" {
+		add(fmt.Sprintf("--caller %d=%s: no caller may run as audit-seal's own uid, or it could read the keys this process holds "+
+			"or trace it (records 0011 and 0020)", own, f.callers[own]))
 	}
 	if len(problems) > 0 {
 		return f, errors.New(strings.Join(problems, "; "))
@@ -334,9 +334,6 @@ func serve(ctx context.Context, f serveFlags) error {
 	stops = append(stops, stop)
 	if err := strictStore(ctx, items); err != nil {
 		return err
-	}
-	if own := selfUID(); f.callers[own] != "" {
-		slog.Warn("a caller runs as this process's uid: it could reach the keys this process holds", "uid", own, "role", string(f.callers[own]))
 	}
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(), Installation: f.installation,

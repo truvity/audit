@@ -134,7 +134,7 @@ func (c Callers) Rules() atoomseal.Rules {
 // Decide is audit's rule for one call of a caller of a role (record 0020, "The seal host"; record 0011):
 //
 //   - the writer may Sign and PublicKey under log, and Seal under evidence for any scope, making a missing key;
-//   - an emitter may Mac under pseudonym, making a missing key;
+//   - an emitter may Mac under pseudonym, making a missing key (record 0024);
 //   - every other call is refused: the writer's Open above all (record 0011), and every call of the indexer and the reader, which are
 //     planned.
 //

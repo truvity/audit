@@ -1,0 +1,215 @@
+// Command audit-writer is the audit writer of one project (record 0020): it takes the project's messages from the transport, seals them
+// into the project's logs in the bucket, and has the seal host sign a checkpoint for every batch. The library is
+// github.com/truvity/audit/writer/internal/writerd; this main reads the flags, builds the host's side of it and runs it.
+//
+//	audit-writer serve --project NAME --scope NAME [--instance NAME]
+//	                   (--transport-nats URL --nats-stream NAME --nats-consumer NAME [--nats-creds FILE | --nats-token-file FILE] [--nats-ca FILE]
+//	                    | --transport-socket PATH)
+//	                   (--blob-s3 BUCKET [--blob-s3-prefix PREFIX] [--blob-s3-path-style] | --blob-socket PATH)
+//	                   (--config-dir DIR | --source-appconfig APP/ENV)
+//	                   --seal-socket PATH --publisher-pins FILE
+//	audit-writer check  (the same flags: reads what a start reads, writes nothing)
+//	audit-writer version  (also --version)
+//
+// Each switch is exactly one: neither or both of a pair is a usage error. The start-up settings are flags and nothing else; the documents
+// come through the source port and are verified against the publisher pins. The region, the credentials and an endpoint of S3 and of
+// AppConfig come from the AWS SDK's own configuration chain. The exit status is 0 on success, 1 on a failure, 2 on a usage error, and 3
+// when check finds the writer could not start.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"syscall"
+)
+
+// version is stamped at build time (-ldflags "-X main.version=..."); a build without it reports the module version.
+var version = ""
+
+func main() {
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// The exit statuses.
+const (
+	exitOK      = 0
+	exitFailure = 1
+	exitUsage   = 2
+	exitRefused = 3
+)
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		_, _ = fmt.Fprintln(stderr, "usage: audit-writer serve|check|version")
+		return exitUsage
+	}
+	switch args[0] {
+	case "version", "--version":
+		_, _ = fmt.Fprintln(stdout, versionString())
+		return exitOK
+	case "serve", "check":
+	default:
+		_, _ = fmt.Fprintf(stderr, "audit-writer: unknown command %q (serve, check or version)\n", args[0])
+		return exitUsage
+	}
+	cmd := args[0]
+	f, err := parse(cmd, args[1:], stderr)
+	if err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprintf(stderr, "audit-writer %s: %v\n", cmd, err)
+		}
+		return exitUsage
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	h, err := build(ctx, f)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "audit-writer %s: %v\n", cmd, err)
+		if errors.Is(err, errUsage) {
+			return exitUsage
+		}
+		return exitFailure
+	}
+	defer h.close()
+	if cmd == "check" {
+		if err := h.server.Check(ctx); err != nil {
+			slog.Error("check failed", "err", err)
+			return exitRefused
+		}
+		return exitOK
+	}
+	if err := h.server.Run(ctx); err != nil {
+		_, _ = fmt.Fprintln(stderr, "audit-writer:", err)
+		return exitFailure
+	}
+	return exitOK
+}
+
+func versionString() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
+		return bi.Main.Version
+	}
+	return "(devel)"
+}
+
+// flags are the start-up settings of a writer.
+type flags struct {
+	project, scope, instance string
+
+	transportNATS, natsStream, natsConsumer, natsCreds, natsTokenFile, natsCA string
+	transportSocket                                                           string
+
+	blobS3, blobS3Prefix string
+	blobS3PathStyle      bool
+	blobSocket           string
+
+	configDir, sourceAppConfig string
+	appConfigApp, appConfigEnv string // the two halves of --source-appconfig
+
+	sealSocket, publisherPins string
+}
+
+// parse reads and checks the flags of serve and check. An error is a usage error.
+func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
+	var f flags
+	fs := flag.NewFlagSet("audit-writer "+cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&f.project, "project", "", "the project this writer serves (required); its AuditLog must name it")
+	fs.StringVar(&f.scope, "scope", "", "the scope this writer serves (required); its AuditLog must name it")
+	fs.StringVar(&f.instance, "instance", "", "the name of this writer in the entries it stamps: the replica's name; the host name by default")
+	fs.StringVar(&f.transportNATS, "transport-nats", "", "the NATS server or servers, comma separated: read the project's JetStream consumer in the process")
+	fs.StringVar(&f.natsStream, "nats-stream", "", "the JetStream stream of the project (with --transport-nats)")
+	fs.StringVar(&f.natsConsumer, "nats-consumer", "", "the writer's durable consumer, which the deployment made (with --transport-nats)")
+	fs.StringVar(&f.natsCreds, "nats-creds", "", "a NATS credentials file (user JWT and seed)")
+	fs.StringVar(&f.natsTokenFile, "nats-token-file", "", "a file holding the token to present, read at every connect")
+	fs.StringVar(&f.natsCA, "nats-ca", "", "a PEM file of the CAs that sign the server's certificate")
+	fs.StringVar(&f.transportSocket, "transport-socket", "", "the receive socket of a transport driver beside the process, such as the spool")
+	fs.StringVar(&f.blobS3, "blob-s3", "", "the project's bucket, written through atoom's blob/s3 in the process")
+	fs.StringVar(&f.blobS3Prefix, "blob-s3-prefix", "", "the key prefix in the bucket: empty, or path segments ending in /")
+	fs.BoolVar(&f.blobS3PathStyle, "blob-s3-path-style", false, "address the bucket in the path (a server of S3's protocol on one host)")
+	fs.StringVar(&f.blobSocket, "blob-socket", "", "the socket of a blob driver beside the process, such as blob/fs on a board")
+	fs.StringVar(&f.configDir, "config-dir", "", "the directory of the signed documents (source/file)")
+	fs.StringVar(&f.sourceAppConfig, "source-appconfig", "", "the AppConfig application and environment of the signed documents, as APP/ENV (source/appconfig)")
+	fs.StringVar(&f.sealSocket, "seal-socket", "", "the socket of the writer's seal host (required)")
+	fs.StringVar(&f.publisherPins, "publisher-pins", "", "the file of the publisher pins that the documents must verify against (required)")
+	if err := fs.Parse(args); err != nil {
+		return flags{}, err
+	}
+	if fs.NArg() != 0 {
+		return flags{}, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+	}
+	var missing []string
+	for name, v := range map[string]string{"--project": f.project, "--scope": f.scope, "--seal-socket": f.sealSocket, "--publisher-pins": f.publisherPins} {
+		if v == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+		return flags{}, fmt.Errorf("required: %s", strings.Join(missing, ", "))
+	}
+	if err := exactlyOne("--transport-nats", f.transportNATS, "--transport-socket", f.transportSocket); err != nil {
+		return flags{}, err
+	}
+	if f.transportNATS != "" {
+		if f.natsStream == "" || f.natsConsumer == "" {
+			return flags{}, errors.New("--transport-nats needs --nats-stream and --nats-consumer")
+		}
+		if f.natsCreds != "" && f.natsTokenFile != "" {
+			return flags{}, errors.New("--nats-creds and --nats-token-file are exclusive")
+		}
+	} else if f.natsStream != "" || f.natsConsumer != "" || f.natsCreds != "" || f.natsTokenFile != "" || f.natsCA != "" {
+		return flags{}, errors.New("the --nats-* flags go with --transport-nats")
+	}
+	if err := exactlyOne("--blob-s3", f.blobS3, "--blob-socket", f.blobSocket); err != nil {
+		return flags{}, err
+	}
+	if f.blobS3 == "" && (f.blobS3Prefix != "" || f.blobS3PathStyle) {
+		return flags{}, errors.New("the --blob-s3-* flags go with --blob-s3")
+	}
+	if err := exactlyOne("--config-dir", f.configDir, "--source-appconfig", f.sourceAppConfig); err != nil {
+		return flags{}, err
+	}
+	if f.sourceAppConfig != "" {
+		app, env, ok := strings.Cut(f.sourceAppConfig, "/")
+		if !ok || app == "" || env == "" || strings.Contains(env, "/") {
+			return flags{}, errors.New("--source-appconfig is APP/ENV")
+		}
+		f.appConfigApp, f.appConfigEnv = app, env
+	}
+	if f.instance == "" {
+		f.instance = hostname()
+	}
+	return f, nil
+}
+
+// exactlyOne refuses a pair of switches of which neither or both are set.
+func exactlyOne(a, av, b, bv string) error {
+	switch {
+	case av == "" && bv == "":
+		return fmt.Errorf("one of %s and %s is required", a, b)
+	case av != "" && bv != "":
+		return fmt.Errorf("%s and %s are exclusive", a, b)
+	}
+	return nil
+}
+
+func hostname() string {
+	h, err := os.Hostname()
+	if err != nil || h == "" {
+		return "writer"
+	}
+	return strings.ToLower(h)
+}

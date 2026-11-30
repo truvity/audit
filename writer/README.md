@@ -21,8 +21,9 @@ The writer serves nothing and knows no socket. Its host fills four ports (`inter
 |---|---|
 | The package and its tests | Built. Every test that moved from sluis passes here, except those of sluis's policy grant, which is gone ([0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). |
 | The go-writer fixture | Built: `internal/writerd/testdata/go-writer`, a log this writer made, for the interoperability test of sluis's Rust indexer. `TestExportFixture` makes it again. |
-| The binary `audit-writer`, its flags and its image | Planned |
-| The linking of `transport/nats`, `blob/s3` and the source port, the lease and its epoch | Planned |
+| The binary `audit-writer` (`serve`, `check`, `version`) and its flags | Built: `cmd/audit-writer`. Each switch of [0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#how-it-runs) is exactly one: `--transport-nats` (with `--nats-stream`, `--nats-consumer`, `--nats-creds` or `--nats-token-file`, `--nats-ca`) or `--transport-socket`; `--blob-s3` or `--blob-socket`; `--config-dir` or `--source-appconfig APP/ENV`. Then `--seal-socket` and `--publisher-pins`. `transport/nats`, `blob/s3`, `source/file` and `source/appconfig` are linked in the process. The documents go through a loader seam (`DocumentLoader`): until the adapter over the loader of audit's kinds exists, no writer starts. |
+| The image | Planned |
+| The lease and its epoch | Planned |
 | `audit-seal`, the host of the `seal` block | Planned |
 
 ## Run the tests

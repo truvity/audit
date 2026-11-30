@@ -37,6 +37,8 @@ REQ-AUDIT-193 to 195 are new in audit. They say which identifiers a usage event 
 
 REQ-AUDIT-196 to 203 are new in audit ([0019](../decisions/0019-floors-are-a-declared-switch.md), proposed). They replace REQ-AUDIT-058, 059, 060, 136, 137 and 172, which named a production scope and are withdrawn: the floors apply by a log's declared `floors`, `enforce` or `report`, `enforce` when absent, and no name is a switch.
 
+REQ-AUDIT-204 to 207 are new in audit ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). They are the rules of `audit-seal`, audit's host of the `seal` block: a strict store of wraps, no call from a uid without a role, and what the writer and an emitter may do.
+
 REQ-AUDIT-240 to 242 are new in audit ([0022](../decisions/0022-the-usage-envelope.md)). They fix the envelope of a message with usage events, the reader's refusals of a malformed one, and the bound of 64 events.
 
 ## Rows that stay in sluis

@@ -36,12 +36,21 @@ func (b blobIO) bound(ctx context.Context) (context.Context, context.CancelFunc)
 	return ctx, func() {}
 }
 
+// stopped says why a write failed when it reached the holder's stop point: the lease is lost to this replica, which becomes a
+// standby, and not a failure the writer must stop for.
+func stopped(parent, bounded context.Context, err error) error {
+	if err != nil && parent.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w: a write reached the holder's stop point: %w", errLeaseLost, err)
+	}
+	return err
+}
+
 // create writes an object that must not exist. errExists says it did.
 func (b blobIO) create(ctx context.Context, path string, data []byte) error {
-	ctx, cancel := b.bound(ctx)
+	bctx, cancel := b.bound(ctx)
 	defer cancel()
-	_, err := b.c.Create(ctx, connect.NewRequest(&blobv1alpha1.CreateRequest{Path: path, Data: data}))
-	return mapBlob("create", err)
+	_, err := b.c.Create(bctx, connect.NewRequest(&blobv1alpha1.CreateRequest{Path: path, Data: data}))
+	return stopped(ctx, bctx, mapBlob("create", err))
 }
 
 // createOnce writes an object that must not exist. An object that exists with the same bytes is the same write
@@ -64,11 +73,11 @@ func (b blobIO) createOnce(ctx context.Context, path string, data []byte) error 
 // put overwrites a pointer when its entity tag is ifMatch; an empty ifMatch means the pointer must be absent.
 // errStale says another writer got there first.
 func (b blobIO) put(ctx context.Context, path string, data []byte, ifMatch string) (string, error) {
-	ctx, cancel := b.bound(ctx)
+	bctx, cancel := b.bound(ctx)
 	defer cancel()
-	r, err := b.c.Put(ctx, connect.NewRequest(&blobv1alpha1.PutRequest{Path: path, Data: data, IfMatch: ifMatch}))
+	r, err := b.c.Put(bctx, connect.NewRequest(&blobv1alpha1.PutRequest{Path: path, Data: data, IfMatch: ifMatch}))
 	if err != nil {
-		return "", mapBlob("put", err)
+		return "", stopped(ctx, bctx, mapBlob("put", err))
 	}
 	return r.Msg.GetEtag(), nil
 }

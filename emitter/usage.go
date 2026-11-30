@@ -85,11 +85,15 @@ type Usage struct {
 // identRE is the form of the identifiers of a usage part, the value type ident of the action table: an id, never text.
 var identRE = regexp.MustCompile(`^[A-Za-z0-9._:/+=@~*-]{1,256}$`)
 
+// pseudonymShapeRE is the form of a pseudonym (record 0011, "Pseudonyms"): p1.<YYYYMM>.<first 128 bits, base64url, no padding>. A usage
+// event carries no pseudonym (record 0006), so an identifier of this shape is refused, as the writer refuses it.
+var pseudonymShapeRE = regexp.MustCompile(`^p1\.[0-9]{6}\.[A-Za-z0-9_-]{22}$`)
+
 // wordRE is the form of a meter's name and unit, the value type word of the action table.
 var wordRE = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 
 func checkIdent(s, path string) error {
-	if !identRE.MatchString(s) || emailShaped(s) {
+	if !identRE.MatchString(s) || emailShaped(s) || pseudonymShapeRE.MatchString(s) {
 		return refusal.New(connect.CodeInvalidArgument, "schema", path)
 	}
 	return nil

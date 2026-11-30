@@ -82,7 +82,7 @@ message Witness {
 }
 
 // AuditCatalogue is the kind AuditCatalogue: one document for each project, with the one item `default` (record 0004). The field
-// numbers are those of the catalogue that sluis signs.
+// numbers 1 to 4 are those of the catalogue that sluis signs; `action_meters` is record 0028's.
 message AuditCatalogue {
   // The newest release it covers: a semantic version without a `v`.
   string release = 1;
@@ -93,6 +93,18 @@ message AuditCatalogue {
   repeated AuditSchema schemas = 3;
   // The version of the schema policy the schemas were made to, at least 1. A reader refuses a version it does not know.
   uint32 policy = 4;
+  // The meters each metered action may carry (record 0028): one entry for each such action, each action once and one of `actions`.
+  // An action with no entry carries no usage. The action table fills it when its generator moves here.
+  repeated ActionMeters action_meters = 5 [json_name = "action_meters"];
+}
+
+// ActionMeters names the meters one action may carry (record 0028). The unit, the kind and whether a meter is retired are its Meter
+// document's.
+message ActionMeters {
+  // The action, one of the catalogue's `actions`.
+  string action = 1;
+  // The names of its meters, each the id of a Meter item: at least one, each once.
+  repeated string meters = 2;
 }
 
 // AuditSchema is one JSON Schema 2020-12 document of an AuditCatalogue.

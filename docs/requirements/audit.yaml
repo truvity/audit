@@ -2290,3 +2290,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: the owner rule for root, the process's own uid and another uid, and the mode read from the opened file
+- id: REQ-AUDIT-243
+  area: AUDIT
+  statement: The AuditCatalogue MUST name the meters of each metered action in `action_meters`, each action once and one of its actions, with at least one meter, each named once.
+  rationale: The writer refuses a meter that the action does not declare, and it reads only signed documents (record 0028).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the loader refuses action_meters of an action the catalogue lacks, an action twice, an action with no meter, a meter twice, a meter that is not a name and an unknown member, and reads a valid list

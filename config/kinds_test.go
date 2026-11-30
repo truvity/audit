@@ -135,7 +135,41 @@ func TestAuditCataloguePayloads(t *testing.T) {
 		{"a schema that is not JSON", func(p map[string]any) {
 			catOf(p)["schemas"].([]any)[1] = schema("example.thing.create.schema.json", "{")
 		}, "schemas[1].json"},
+		{"meters of an action the catalogue lacks", func(p map[string]any) {
+			catOf(p)["action_meters"] = []any{meters("example.thing.read", "example.api.requests")}
+		}, "action_meters[0].action"},
+		{"the meters of an action twice", func(p map[string]any) {
+			catOf(p)["action_meters"] = []any{meters("example.thing.create", "example.api.requests"), meters("example.thing.create", "example.storage.bytes")}
+		}, "action_meters[1].action"},
+		{"an action with no meter", func(p map[string]any) {
+			catOf(p)["action_meters"] = []any{meters("example.thing.create")}
+		}, "action_meters[0].meters"},
+		{"a meter twice", func(p map[string]any) {
+			catOf(p)["action_meters"] = []any{meters("example.thing.create", "example.api.requests", "example.api.requests")}
+		}, "action_meters[0].meters[1]"},
+		{"a meter that is no name", func(p map[string]any) {
+			catOf(p)["action_meters"] = []any{meters("example.thing.create", "example api")}
+		}, "action_meters[0].meters[0]"},
+		{"an unknown member of action_meters", func(p map[string]any) {
+			am := meters("example.thing.create", "example.api.requests")
+			am["unit"] = "requests"
+			catOf(p)["action_meters"] = []any{am}
+		}, ""},
 	})
+	item := catalogueItem()
+	item["action_meters"] = []any{meters("example.thing.create", "example.api.requests", "example.storage.bytes")}
+	v, err := decodeAuditCatalogue(mustJSON(t, one(item)))
+	if err != nil {
+		t.Fatalf("a catalogue with the meters of an action: %v", err)
+	}
+	if am := v.GetActionMeters(); len(am) != 1 || am[0].GetAction() != "example.thing.create" || len(am[0].GetMeters()) != 2 {
+		t.Fatalf("decoded %v", am)
+	}
+}
+
+// meters is one entry of action_meters.
+func meters(action string, names ...string) map[string]any {
+	return map[string]any{"action": action, "meters": append([]string{}, names...)}
 }
 
 func TestAuditWitnessesPayloads(t *testing.T) {

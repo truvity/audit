@@ -37,7 +37,7 @@ The decisions ask for more keys, which are **planned**:
 | Key | Holds |
 |---|---|
 | `emit` | The call an action uses: best effort, required, or wait without failing ([0005](../decisions/0005-the-security-class.md)). In sluis the component's code chooses it today. A table is the place where a reviewer sees it. |
-| `meters` | The meters an action may carry, with the outcomes they record ([0007](../decisions/0007-meters.md)). The emitters take them in a row (`Row.Meters` in Go, `Row::meters` in Rust): name, unit, kind, the combination of a gauge, the outcomes and whether retired, as a `Meter` document declares them. The key of the table file is planned with the generator's move. |
+| `meters` | The meters an action may carry, with the outcomes they record ([0007](../decisions/0007-meters.md)). The emitters take them in a row (`Row.Meters` in Go, `Row::meters` in Rust): name, unit, kind, the combination of a gauge, the outcomes and whether retired, as a `Meter` document declares them. The key of the table file is planned with the generator's move. Until then the signed catalogue names each action's meters in `action_meters` ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)). |
 | `subject_path`, `target_path`, `request_id_path` | The paths that the index reads |
 | `filterable`, `facetable`, `searchable` | The fields the index may filter, count and search |
 
@@ -105,7 +105,8 @@ The catalogue is the table with its generated schemas, signed as one item of the
 |---|---|
 | `release` | The newest release it covers |
 | `policy` | The version of the schema policy it was made to (1 today) |
-| `table` | The action table |
+| `table` | The action table (planned; [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md) signs the action names, `actions`, until its generator moves) |
+| `action_meters` | The meters of each metered action, by name ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)). The writer refuses a usage event whose meter its action does not name. |
 | `schemas` | One shared definitions document, and a slim schema for each action |
 
 **The policy of the schemas** keeps both validation engines in agreement. A schema may use only a closed list of keywords, `$ref` to the shared definitions only, one grammar for patterns, nesting of combinators at most three deep, and at most 4000 schema objects visited in the worst case for one record (the heaviest real record visits 885). A reader refuses a catalogue with a higher policy version.

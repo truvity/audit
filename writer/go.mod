@@ -14,7 +14,7 @@ require (
 	github.com/truvity/atoom/common v0.12.0
 	github.com/truvity/atoom/socket v0.12.0
 	github.com/truvity/atoom/transport v0.12.0
-	github.com/truvity/audit/emitter v0.21.0
+	github.com/truvity/audit/emitter v0.22.0
 	golang.org/x/mod v0.42.0
 	google.golang.org/protobuf v1.36.12
 )

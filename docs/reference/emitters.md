@@ -1,6 +1,6 @@
 # Emitters
 
-The decisions are in [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md) and [0004](../decisions/0004-the-record-format.md). The emitter is a library. There is one in Go and one in Rust. Both write the same bytes, and the shared vectors keep them so ([action table and catalogue](action-table-and-catalogue.md#conformance-vectors)).
+The decisions are in [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md), [0004](../decisions/0004-the-record-format.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0022](../decisions/0022-the-usage-envelope.md). The emitter is a library. There is one in Go and one in Rust. Both write the same bytes, and the shared vectors keep them so ([action table and catalogue](action-table-and-catalogue.md#conformance-vectors)).
 
 ## What one call does
 
@@ -24,7 +24,7 @@ The transport port's message is an id and an opaque payload, `Message { id, payl
 
 - **The id** is the message id (`metadata.uid`).
 - **A message without usage events** has the security record's canonical bytes alone as its payload, a bare record. A bare record is RFC 8785 JSON and begins with `{`. It is byte for byte the payload of a message emitted before the usage part was built.
-- **A message with usage events** has a payload in a versioned envelope, which a writer tells apart from a bare record by its first byte without guessing:
+- **A message with usage events** has a payload in a versioned envelope ([0022](../decisions/0022-the-usage-envelope.md)), which a writer tells apart from a bare record by its first byte without guessing:
 
 | Bytes | Holds |
 |---|---|
@@ -35,8 +35,6 @@ The transport port's message is an id and an opaque payload, `Message { id, payl
 | for each event: 4, then that length | The length of the event, big-endian, then the event ([usage event](usage-event.md)) |
 
 A reader refuses an unknown version, a length of zero or above 16 KiB, a length that runs past the end, a count of zero or above 64, a count that disagrees with the events, and trailing bytes. The Go function `EncodePayload` and the Rust function `encode_payload` make it, and `SplitPayload` and `split_payload` read it; the [usage vectors](../../emitter/README.md#the-vectors) fix its bytes.
-
-**Open: the framing of the envelope** (the width and the byte order of the lengths, the count, and the bound of 64 events) is the maintainer's to decide. The emitters build the form above until then, behind the one function in each language.
 
 ## The three calls
 

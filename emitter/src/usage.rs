@@ -10,7 +10,7 @@ use crate::canonical::{MAX_SAFE_INT, canonical, invalid};
 use crate::record::email_shaped;
 use crate::{RECORD_MAX, Result, Status};
 
-/// The most usage events one message carries.
+/// The most usage events one message carries (record 0022).
 pub const MAX_USAGE_EVENTS: usize = 64;
 /// The first byte of a payload that carries usage events: not `{`, so a writer tells it apart from a bare record without
 /// guessing (`docs/reference/emitters.md`, "The message").
@@ -250,7 +250,7 @@ pub(crate) fn rfc3339_ms(ms: i64) -> String {
 }
 
 /// The payload of a message: the bare record when there are no usage events, byte for byte the payload of a message
-/// without usage; otherwise the versioned envelope (`docs/reference/emitters.md`, "The message"): the version byte
+/// without usage; otherwise the versioned envelope of record 0022: the version byte
 /// `0x01`, the record's length and the record, the count of events, and each event's length and the event. Every length
 /// and the count are 4 bytes, big-endian.
 ///

@@ -47,6 +47,8 @@ Verify: you know whether `audit.emit.lost` moved, and since when. Roll back: non
 
 **The writer stopped with `ErrStateTooLarge`.** The writer has no trusted clock, and its state reached 3 MiB. It warned from 1.5 MiB. The fix is a time source (next section). Once the clock is trusted the next seal drops every hour older than the window, and the state shrinks.
 
+**A stale holder's bundle.** Under a lease the writer stopped with the fence's error "a stale holder's bundle; the log cannot go on; start a new log", which names a full bundle or hash tile. A replica that lost its lease created it after the takeover ([writer state](../reference/writer-state.md#the-lease-and-its-epoch)). The log cannot go past that index, and the object must not be deleted. Start a new log for the project: give the `AuditLog` a log with a new id and origin, and keep the old log for verification up to its last checkpoint. Verify: the new log's first checkpoint appears, and the old log verifies. Roll back: none.
+
 **A fence conflict.** A second writer believes it owns the log, or a restore ran twice. Stop one of them. The conflict is an error and not a fork, because every object is created only if absent. Then [verify the log](verify-a-log.md).
 
 ### The clock is not trusted

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,11 @@ import (
 // conditional write lost to another writer. The log has not been changed by it, and the writer stops (0029, "The
 // write-once fence"): a second writer that believes it owns the log cannot fork it, and neither can this one.
 var ErrFence = errors.New("writer: the log's write-once fence refused the write")
+
+// ErrStaleBundle is a full bundle or hash tile at the log's next index that is not the log's: a holder that lost its lease
+// created it after the takeover. A full tile has one path, so no batch can step over it: the log stops (audit's record 0020; the
+// known residual of the lease in docs/reference/writer-state.md).
+var ErrStaleBundle = errors.New("a stale holder's bundle; the log cannot go on; start a new log")
 
 const (
 	tileHeight = 8               // the height of every tlog-tiles tile (C2SP tlog-tiles)
@@ -202,7 +208,7 @@ func (t *logTree) extend(ctx context.Context, st treeState, entries [][]byte) (t
 		chunk := all[off:min(off+tileWidth, len(all))]
 		rel := tilePath(-1, (first+int64(off))/tileWidth, len(chunk))
 		if err := t.createOnce(ctx, rel, bundle(chunk)); err != nil {
-			return st, err
+			return st, staleFull(err, len(chunk))
 		}
 	}
 	for _, tile := range tlog.NewTiles(tileHeight, st.size, next.size) {
@@ -211,13 +217,39 @@ func (t *logTree) extend(ctx context.Context, st treeState, entries [][]byte) (t
 			return st, fmt.Errorf("make a hash tile: %w", err)
 		}
 		if err := t.createOnce(ctx, tilePath(tile.L, tile.N, tile.W), data); err != nil {
-			return st, err
+			return st, staleFull(err, tile.W)
 		}
 	}
 	if r := int(next.size % tileWidth); r != 0 {
 		next.tail = slices.Clone(all[len(all)-r:])
 	}
 	return next, nil
+}
+
+// staleFull names the refusal of the fence on a full tile as ErrStaleBundle.
+func staleFull(err error, width int) error {
+	if width == tileWidth && errors.Is(err, ErrFence) {
+		return fmt.Errorf("%w: %w", err, ErrStaleBundle)
+	}
+	return err
+}
+
+// occupied says whether the partial bundle that a batch ending at size end would create is there already: another writer's,
+// which a batch must not end on. A size at a tile boundary is never occupied: a full bundle has one path and cannot be stepped
+// over. The partial hash tile of level 0 has the same width and is created after the bundle, so the bundle answers for both.
+func (t *logTree) occupied(ctx context.Context, end int64) (bool, error) {
+	w := int(end % tileWidth)
+	if w == 0 {
+		return false, nil
+	}
+	_, _, err := t.blob.get(ctx, t.prefix+tilePath(-1, end/tileWidth, w))
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, errAbsent):
+		return false, nil
+	}
+	return false, err
 }
 
 // loadTail reads the entries of the last, incomplete bundle of a tree of the given size.
@@ -237,28 +269,26 @@ func (t *logTree) loadTail(ctx context.Context, size int64) ([][]byte, error) {
 	return es, nil
 }
 
-// orphans returns the entries that the blob holds beyond size and that no checkpoint covers: what a crash between
-// writing the bundles and writing the checkpoint left. The bundles come first in a batch, so they are the whole
-// record of such a batch. The returned entries are sealed and complete; the caller adopts them, because the same
-// bytes cannot be created again with other contents.
-//
-// tail is the committed entries of the incomplete bundle. A bundle that begins with other entries than the committed
-// ones is not a crash of this writer but another writer's, and is the fence's refusal.
+// orphans returns the entries beyond size that a crash left in the blob: the entries of the bundles, full or the widest
+// partial, past the log's last entry. A bundle beyond the log must begin with the log's entries (the tail of a tree of the
+// size). A partial one that does not is another writer's, a stale holder's under a lease: its width is skipped, and the widest
+// partial that continues the log is taken. A full one that does not is ErrStaleBundle.
 func (t *logTree) orphans(ctx context.Context, size int64, tail [][]byte) ([][]byte, error) {
 	var out [][]byte
 	have := size
 	for {
 		n := have / tileWidth
-		es, err := t.widestBundle(ctx, n)
+		skip := int(have - n*tileWidth)
+		var known [][]byte // the entries of bundle n that the log already holds
+		if have == size {
+			known = tail
+		}
+		es, err := t.widestBundle(ctx, n, known)
 		if err != nil {
 			return nil, err
 		}
-		skip := int(have - n*tileWidth)
 		if len(es) <= skip {
 			return out, nil
-		}
-		if have == size && !slices.EqualFunc(es[:skip], tail, bytes.Equal) {
-			return nil, fmt.Errorf("%w: a bundle beyond the log does not begin with the log's entries", ErrFence)
 		}
 		out = append(out, es[skip:]...)
 		have = n*tileWidth + int64(len(es))
@@ -268,12 +298,24 @@ func (t *logTree) orphans(ctx context.Context, size int64, tail [][]byte) ([][]b
 	}
 }
 
-// widestBundle returns the entries of bundle n: the full bundle if it exists, otherwise the widest partial one.
-func (t *logTree) widestBundle(ctx context.Context, n int64) ([][]byte, error) {
-	b, _, err := t.blob.get(ctx, t.prefix+tilePath(-1, n, tileWidth))
+// widestBundle returns the entries of bundle n that begin with known: the full bundle if it exists, otherwise the widest partial
+// one wider than known that begins with it. A partial that does not is skipped; a full one that does not is ErrStaleBundle.
+func (t *logTree) widestBundle(ctx context.Context, n int64, known [][]byte) ([][]byte, error) {
+	begins := func(es [][]byte) bool {
+		return len(es) >= len(known) && slices.EqualFunc(es[:len(known)], known, bytes.Equal)
+	}
+	full := t.prefix + tilePath(-1, n, tileWidth)
+	b, _, err := t.blob.get(ctx, full)
 	switch {
 	case err == nil:
-		return parseBundle(b)
+		es, err := parseBundle(b)
+		if err != nil {
+			return nil, err
+		}
+		if !begins(es) {
+			return nil, fmt.Errorf("%w: %s: %w", ErrFence, full, ErrStaleBundle)
+		}
+		return es, nil
 	case !errors.Is(err, errAbsent):
 		return nil, err
 	}
@@ -282,18 +324,27 @@ func (t *logTree) widestBundle(ctx context.Context, n int64) ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	widest := 0
+	var widths []int
 	for _, p := range paths {
-		if w, err := strconv.Atoi(strings.TrimPrefix(p, dir)); err == nil && w > widest && w < tileWidth {
-			widest = w
+		if w, err := strconv.Atoi(strings.TrimPrefix(p, dir)); err == nil && w > len(known) && w < tileWidth {
+			widths = append(widths, w)
 		}
 	}
-	if widest == 0 {
-		return nil, nil
+	slices.Sort(widths)
+	for i := len(widths) - 1; i >= 0; i-- {
+		path := t.prefix + tilePath(-1, n, widths[i])
+		b, _, err := t.blob.get(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		es, err := parseBundle(b)
+		if err != nil {
+			return nil, err
+		}
+		if begins(es) {
+			return es, nil
+		}
+		slog.Warn("a partial bundle beyond the log is another writer's; its width is skipped", "path", path)
 	}
-	b, _, err = t.blob.get(ctx, t.prefix+tilePath(-1, n, widest))
-	if err != nil {
-		return nil, err
-	}
-	return parseBundle(b)
+	return nil, nil
 }

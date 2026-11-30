@@ -34,7 +34,14 @@ The origin line of a checkpoint is `<host>/<scope>/<project>/<kind>/<log>`.
 
 A checkpoint is a C2SP [signed note](https://c2sp.org/signed-note) of signature type 0x02 (ECDSA over SHA-256, key curve P-256), whose text is a [tlog-checkpoint](https://c2sp.org/tlog-checkpoint): the origin line, the size and the root hash. A reader accepts the extension lines that the specification allows. A witness adds a [cosignature](https://c2sp.org/tlog-cosignature) line.
 
-**The epoch line.** A writer under a lease adds one extension line, `epoch <n>`: the epoch of its lease ([writer state](writer-state.md#the-lease-and-its-epoch)), in decimal with no leading zero. A writer without a lease writes no extension line, so its checkpoints are the bytes they were before the lease. The signature covers the line. A generic verifier skips it: `golang.org/x/mod/sumdb/note`, the reference verifier of the signed-note standard and the test verifier open such a checkpoint. The writer reads back its own epoch line and refuses any other extension. The epoch is never in a path: `checkpoints/<size>` keeps its name, so two writers of different epochs still collide on one name.
+**The epoch line.** A writer under a lease adds one extension line, `epoch <n>`: the epoch of its lease ([writer state](writer-state.md#the-lease-and-its-epoch)), in decimal with no leading zero. A writer without a lease writes no extension line, so its checkpoints are the bytes they were before the lease. The log's signature covers the line. Readers treat it as follows:
+
+- `golang.org/x/mod/sumdb/note`, the reference verifier of the signed-note standard and the test verifier open such a checkpoint.
+- The C2SP checkpoint parsers of `filippo.io/torchwood` and `github.com/transparency-dev/formats` accept it and return it as the extension.
+- `golang.org/x/mod/sumdb/tlog.ParseTree` is no checkpoint parser. It reads only the go.sum tree format, whose first line is fixed, so it refuses every checkpoint of audit, with or without the line, and ignores the lines after the hash.
+- A witness's cosignature differs by key. An Ed25519 cosignature (`cosignature/v1`) signs the whole checkpoint text, the epoch line included. torchwood's ML-DSA-44 cosigner (`subtree/v1`) refuses a checkpoint with an extension line, so it cannot cosign a log under a lease.
+
+**Open:** an ML-DSA-44 witness (torchwood) refuses checkpoints with extension lines, so a leased log is cosigned by Ed25519 witnesses until the subtree format accepts them; decided at plan step 5 ([plan](../plan.md#5-the-witness), [0009](../decisions/0009-witnesses-and-verification.md), the maintainer's choice of 2026-11-30). The writer reads back its own epoch line and refuses any other extension. The epoch is never in a path: `checkpoints/<size>` keeps its name, so two writers of different epochs still collide on one name.
 
 ```text
 example.com/dev/example-a/audit/main

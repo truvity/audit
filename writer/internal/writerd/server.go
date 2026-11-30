@@ -191,13 +191,14 @@ func New(cfg Config) (*Server, error) {
 		began := time.Now()
 		mono = func() time.Duration { return time.Since(began) }
 	}
-	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{cfg.Blob}, tr: cfg.Transport}
+	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{c: cfg.Blob}, tr: cfg.Transport}
 	if cfg.Lease != nil {
 		l, err := newLease(cfg.Lease, cfg.Scope, cfg.Project, cfg.Instance, now, mono, s.sleep)
 		if err != nil {
 			return nil, err
 		}
 		s.lease = l
+		s.blob.stop = l.stop
 	}
 	return s, nil
 }

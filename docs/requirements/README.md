@@ -37,6 +37,8 @@ REQ-AUDIT-193 to 195 are new in audit. They say which identifiers a usage event 
 
 REQ-AUDIT-196 to 203 are new in audit ([0019](../decisions/0019-floors-are-a-declared-switch.md), proposed). They replace REQ-AUDIT-058, 059, 060, 136, 137 and 172, which named a production scope and are withdrawn: the floors apply by a log's declared `floors`, `enforce` or `report`, `enforce` when absent, and no name is a switch.
 
+REQ-AUDIT-208 to 219 are new in audit ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-configuration-before-b7), [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md)). They are the rules of the configuration loader: one source, the signature and the sequence, the last good set, no start without a valid set, and the checks of each kind.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

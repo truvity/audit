@@ -1,0 +1,12 @@
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/truvity/audit/config/gen
+plugins:
+  # protoc-gen-go comes from devbox.
+  - local: protoc-gen-go
+    out: config/gen
+    opt: paths=source_relative

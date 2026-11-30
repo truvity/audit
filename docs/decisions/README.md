@@ -43,6 +43,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0019](0019-floors-are-a-declared-switch.md) | The floors are a declared switch | Each log declares `floors: enforce \| report`, `enforce` when absent; no scope or installation name is a switch. Partly supersedes 0010 and 0006. |
 | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | The writer moves here first and reads NATS JetStream | The writer leaves sluis before usage: a Go service in its own image, `transport/nats` and `blob/s3` in the process, two replicas with one active by a lease and fenced by its epoch, documents through the source port until B7, audit's own `seal` host; mimic's action table. Partly supersedes 0008, 0011 and 0015. |
 | [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) | The identifiers of a usage event are `customer_id`, `product_id` and `organization_id` | The member names of `data`: `customer_id` and `product_id` required, `organization_id` optional (absent valid, empty refused); `_id` like `request_id`, the US spelling in the name. Partly supersedes 0006 and 0017. |
+| [0023](0023-the-fields-of-the-configuration-kinds.md) | The fields of the configuration kinds | The fields, words and JSON form of `AuditLog`, `AuditWitnesses`, `AuditCatalogue` and `Meter`: a log's `id` and `origin`, the lock mode once on the bucket, the item `default` with `project`, `retention_days`, tiers in days, the action names until the table's generator moves. Partly supersedes 0015. |
 
 ## Records changed by a later record
 
@@ -57,6 +58,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0011](0011-evidence-encryption-and-pseudonyms.md) Evidence encryption and pseudonyms | [0018](0018-the-pseudonym-domain-label-is-the-products.md) | The open point on the domain label is decided: per product, configured by the product, no default. |
 | [0011](0011-evidence-encryption-and-pseudonyms.md) Evidence encryption and pseudonyms | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | The open point on the host of `seal` for audit alone is decided: audit ships `audit-seal`, beside each writer instance. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | Until a host runs the `state` block, the pieces read the same signed documents through the source port. |
+| [0015](0015-configuration-kinds.md) Configuration kinds | [0023](0023-the-fields-of-the-configuration-kinds.md) | The open question on the field names and schemas is decided; the lock mode is the bucket's, retention is in days, and the catalogue carries the action names until the table's generator moves. |
 
 ## What each record replaces
 

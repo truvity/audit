@@ -97,6 +97,13 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		acc = append(acc, accepted{d, info, info.tenant})
 	}
 
+	// Under a lease the state is read before the first object of the batch is written: a writer whose lease another replica
+	// has taken stops here, says why, and writes nothing (audit's record 0020).
+	if len(acc) > 0 || len(refused) > 0 {
+		if err := s.stateUnmoved(ctx); err != nil {
+			return &fatalError{err}
+		}
+	}
 	// A refusal is reported before anything is acknowledged: it is never silently dropped.
 	for _, r := range refused {
 		if err := s.quarantine(ctx, r, nowMS); err != nil {
@@ -119,7 +126,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 			ids[i] = a.info.uid
 		}
 		if err := s.write(ctx, entries, ids, nowMS, trust.ok); err != nil {
-			return &fatalError{err}
+			return &fatalError{s.explain(ctx, err)}
 		}
 	}
 	// An empty batch is never sealed, so an idle log signs nothing (0029).
@@ -217,7 +224,7 @@ func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts,
 		}
 		entries = append(entries, e)
 	}
-	seal, err := sealEntry(n, s.cfg.Instance, nowMS, s.clock())
+	seal, err := sealEntry(n, s.cfg.Instance, s.epoch, nowMS, s.clock())
 	if err != nil {
 		return nil, err
 	}
@@ -271,14 +278,22 @@ func payloadRecord(payload []byte) []byte {
 // write is the durable part of a batch, in the order of 0029: bundles and tiles, the state in one conditional put,
 // the checkpoint at checkpoints/<size>, and the pointer. The state comes before the seal port is asked to sign: a stale writer
 // loses the put and never signs, so it cannot leave a signed checkpoint of a fork behind. A crash after the state is
-// finished by the next start, which signs the missing checkpoint (recover).
+// finished by the next start, which signs the missing checkpoint (recover). Under a lease the state names the lease's epoch, and a
+// writer whose lease is lost or older writes nothing (fence).
 func (s *Server) write(ctx context.Context, entries [][]byte, ids []string, nowMS int64, trusted bool) error {
+	if err := s.fence(s.state.doc); err != nil {
+		return err
+	}
 	next, err := s.tree.extend(ctx, s.cur, entries)
 	if err != nil {
 		return err
 	}
 	doc, err := s.state.next(ctx, s.logName, next.size, next.root, ids, nowMS, trusted)
 	if err != nil {
+		return err
+	}
+	doc.Epoch = s.epoch
+	if err := s.fence(s.state.doc); err != nil {
 		return err
 	}
 	if err := s.state.commit(ctx, s.blob, doc); err != nil {

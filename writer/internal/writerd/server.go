@@ -114,6 +114,10 @@ type Config struct {
 	// Sleep waits d, or until ctx ends, before the stream is opened again; nil waits on the real clock. A test makes
 	// it a simulated wait.
 	Sleep func(ctx context.Context, d time.Duration)
+
+	// Lease, when set, makes the writer one of the replicas of its project, of which the one that holds the lease writes (record
+	// 0020, "One active replica by lease"; lease.go). Nil is a writer without a lease, such as one per node on a board.
+	Lease *Lease
 }
 
 // Server is the writer.
@@ -145,6 +149,10 @@ type Server struct {
 
 	mono func() time.Duration
 	gate clockGate
+
+	// The lease, nil for a writer without one, and the epoch this writer writes under: the lease's while it holds it, else 0.
+	lease *lease
+	epoch uint64
 }
 
 // fatalError marks a failure after which the writer must stop: a write of a batch was begun, or the fence refused.
@@ -182,7 +190,15 @@ func New(cfg Config) (*Server, error) {
 		began := time.Now()
 		mono = func() time.Duration { return time.Since(began) }
 	}
-	return &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{cfg.Blob}, tr: cfg.Transport}, nil
+	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{cfg.Blob}, tr: cfg.Transport}
+	if cfg.Lease != nil {
+		l, err := newLease(cfg.Lease, cfg.Scope, cfg.Project, cfg.Instance, now, mono, s.sleep)
+		if err != nil {
+			return nil, err
+		}
+		s.lease = l
+	}
+	return s, nil
 }
 
 // Init reads the documents the writer needs (AuditLog, AuditCatalogue) and the public half of the log key. A missing
@@ -294,10 +310,16 @@ func compileCatalogue(cat AuditCatalogue) (catalogue, string, *audit.Schemas, er
 	return actions, release, schemas, nil
 }
 
-// Check reads what a start reads, without writing anything: the documents, the log key and the writer's state.
+// Check reads what a start reads, without writing anything: the documents, the log key, the lease store's durability and the
+// writer's state.
 func (s *Server) Check(ctx context.Context) error {
 	if err := s.Init(ctx); err != nil {
 		return err
+	}
+	if s.lease != nil {
+		if err := s.lease.strict(ctx); err != nil {
+			return err
+		}
 	}
 	_, err := loadState(ctx, s.blob)
 	return err
@@ -306,11 +328,20 @@ func (s *Server) Check(ctx context.Context) error {
 // VerifierKey returns the verifier key of the log, which Init made.
 func (s *Server) VerifierKey() string { return s.key.verifierKey() }
 
-// Run starts the writer and consumes the transport until ctx ends or a failure the writer cannot go on after.
+// Run starts the writer and consumes the transport until ctx ends or a failure the writer cannot go on after. Under a lease it
+// writes only while it holds the lease (runLeased).
 func (s *Server) Run(ctx context.Context) error {
 	if err := s.Init(ctx); err != nil {
 		return err
 	}
+	if s.lease != nil {
+		return s.runLeased(ctx)
+	}
+	return s.serve(ctx)
+}
+
+// serve recovers the log and consumes the transport until ctx ends or a failure the writer cannot go on after.
+func (s *Server) serve(ctx context.Context) error {
 	if err := s.recover(ctx); err != nil {
 		return err
 	}
@@ -353,8 +384,12 @@ func (s *Server) sleep(ctx context.Context, d time.Duration) {
 // state's size (signing the one a crash left missing) and moves the pointer.
 func (s *Server) recover(ctx context.Context) error {
 	s.tree = newLogTree(s.blob, s.prefix)
+	s.pointerETag = ""
 	st, err := loadState(ctx, s.blob)
 	if err != nil {
+		return err
+	}
+	if err := s.fence(st.doc); err != nil {
 		return err
 	}
 	size, root, err := st.position(s.logName)
@@ -389,8 +424,9 @@ func (s *Server) recover(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		doc.Epoch = s.epoch
 		if err := st.commit(ctx, s.blob, doc); err != nil {
-			return err
+			return s.explain(ctx, err)
 		}
 		cur = adopted
 	}
@@ -465,7 +501,10 @@ func (s *Server) checkpointAt(ctx context.Context, size int64, root [32]byte) ([
 	} else if !errors.Is(err, errAbsent) {
 		return nil, fmt.Errorf("%w: the checkpoint at this size is not the writer's: %w", ErrFence, err)
 	}
-	body := checkpointBody(s.origin, size, root)
+	if err := s.fence(s.state.doc); err != nil {
+		return nil, err
+	}
+	body := checkpointBody(s.origin, size, root, s.epoch)
 	data, err := s.key.signedNote(body, func(body []byte) ([]byte, error) {
 		res, err := s.keys.Sign(ctx, connect.NewRequest(&sealv1alpha1.SignRequest{Purpose: logKeyPurpose, Content: body}))
 		if err != nil {
@@ -487,6 +526,9 @@ func (s *Server) checkpointAt(ctx context.Context, size int64, root [32]byte) ([
 // the pointer first: a pointer that is not the writer's, or is ahead of the log, is another writer's. A put that
 // loses means another writer moved the pointer, and is the fence.
 func (s *Server) movePointer(ctx context.Context, data []byte, size int64) error {
+	if err := s.fence(s.state.doc); err != nil {
+		return err
+	}
 	path := s.prefix + "checkpoint"
 	etag := s.pointerETag
 	if etag == "" {

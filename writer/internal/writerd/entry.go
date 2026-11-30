@@ -18,7 +18,7 @@ import (
 //
 // A seal entry ends every batch. It is in clear because it holds no tenant data: the number of records, of
 // duplicates and of refusals of the batch, the writer instance, its stamp and the observed clock offset
-// (REQ-AUDIT-017, REQ-AUDIT-036).
+// (REQ-AUDIT-017, REQ-AUDIT-036), and, for a writer under a lease, the lease's epoch (audit's record 0020).
 const (
 	entryRecord = "record"
 	entrySeal   = "seal"
@@ -67,8 +67,13 @@ type batchCounts struct {
 	timeChecks map[string]any
 }
 
-// sealEntry builds the seal entry of a batch.
-func sealEntry(n batchCounts, instance string, recordedMS int64, clock clockObservation) ([]byte, error) {
+// sealEntry builds the seal entry of a batch. A writer under a lease names its epoch in writer.epoch; one without a lease (epoch
+// 0) writes the entry it wrote before the lease.
+func sealEntry(n batchCounts, instance string, epoch uint64, recordedMS int64, clock clockObservation) ([]byte, error) {
+	writer := map[string]any{"instance": instance, "recorded_at": recordedMS}
+	if epoch > 0 {
+		writer["epoch"] = int64(epoch) //nolint:gosec // a version of the store, far below 2^63
+	}
 	m := map[string]any{
 		"entry":       entrySeal,
 		"records":     int64(n.records),
@@ -76,7 +81,7 @@ func sealEntry(n batchCounts, instance string, recordedMS int64, clock clockObse
 		"refused":     int64(n.refused),
 		"clock":       clock.value(),
 		"time_checks": n.timeChecks,
-		"writer":      map[string]any{"instance": instance, "recorded_at": recordedMS},
+		"writer":      writer,
 	}
 	if len(n.reasons) > 0 {
 		// Only a batch that refused something has it, so the seal entry of a batch that refused nothing is what it was.

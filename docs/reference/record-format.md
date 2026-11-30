@@ -62,7 +62,7 @@ The envelope leaves out `metadata.event_code`. Apart from the stamps, it is a pr
 
 The leaf of the tree is the hash of the whole entry, ciphertext included. **Open: the byte layout of an entry** (envelope, nonce, ciphertext) is defined by the writer's code in sluis today. It is written down here when the writer moves.
 
-A **seal entry** ends each batch. It is in clear and is not a tenant's record: the record count, the count of refused messages, and for each reason how many (`refused_by`), the writer instance, the observed clock offset, and `time_checks`: `{"run": true}`, or `{"run": false, "why": "unobserved" | "unsynchronised" | "stepped"}`.
+A **seal entry** ends each batch. It is in clear and is not a tenant's record: the record count, the count of refused messages, and for each reason how many (`refused_by`), the writer instance, the observed clock offset, and `time_checks`: `{"run": true}`, or `{"run": false, "why": "unobserved" | "unsynchronised" | "stepped"}`. A writer under a lease also names the epoch of its lease in `writer.epoch` ([writer state](writer-state.md#the-lease-and-its-epoch)).
 
 ## Pseudonyms
 

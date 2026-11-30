@@ -15,6 +15,7 @@ One object that holds every id of 14 days cannot last. At the top rate of the de
 | Segment references | For each segment: the hour, the count and the digest, about 63 bytes each |
 | `head` | The newest id time sealed on a trusted clock. It is evidence and not a ratchet: it can only make the writer forget less. |
 | Format | `format` 2. A state of the first format (every id listed) is read once into the hot ids, and the next commit spills them. A writer of the first format refuses a state of format 2. |
+| `epoch` | The epoch of the lease of the writer that put the state ([below](#the-lease-and-its-epoch)). Absent for a writer without a lease, so its state is the bytes it was before the lease. |
 
 ## Segments
 
@@ -40,6 +41,19 @@ One object that holds every id of 14 days cannot last. At the top rate of the de
 - **On a clock that is not trusted the writer accepts and remembers.** It neither refuses a message by its time nor forgets an id, and it does not stop. The seal entry of every batch says whether the checks by the clock ran: `time_checks` is `{"run": true}`, or `{"run": false, "why": ...}` with `unobserved` (the kernel did not answer), `unsynchronised` or `stepped`. The writer logs a warning when the clock stops being trusted, every 10 minutes while it lasts, and when it is trusted again.
 - **What this does not cover.** A clock that is wrong and reported synchronised when the writer starts, and stays wrong, is taken as right: the expiry may drop the ids of up to the size of the error (at most 14 days), and a repeat in that window is written twice. A node with no time source never has a trusted clock: nothing is forgotten, so the 14-day window does not bound the state. It grows by about two references an hour at the top rate and reaches the 3 MiB the writer puts after about 2.8 years (5.5 at the sizing volume). The writer warns from half of that and again at every tenth more, and stops with `ErrStateTooLarge` at the limit. The remedy is a time source: once the clock is trusted, the next seal drops every hour older than the window and the state shrinks at once.
 
+## The lease and its epoch
+
+The decision is [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#one-active-replica-by-lease). A project's writer may run as two replicas, of which the one that holds the lease writes. A writer without a lease, such as one per node on a board, works as before.
+
+- **The lease is one item of the store port** at `audit-writer/<scope>/<project>/lease`. Its bytes name the owner, which is the replica's name and a random part drawn at start, and the expiry in milliseconds of the holder's wall clock. The item's version is the store's. The item is never deleted and has no expiry in the store, so its version only grows.
+- **A conditional write under the version guard** creates it (the item must be absent) and renews or takes it (the item must be at the version the writer read or last wrote). A store that does not declare strict durability is refused at start.
+- **The figures:** a lease of 30 seconds, renewed every 10, with a clock margin of 5. A renewal period over a third of the lease is refused, and so are a lease or a period that is not positive and a negative margin.
+- **The holder stops at once** when no renewal has been confirmed for two thirds of the lease, counted on the clock that does not step from when the last confirmed write was sent, or when a renewal finds that another replica wrote the item. It stops taking deliveries, abandons its batch without acknowledging it, writes nothing more and closes its stream. It is then a standby.
+- **A standby** opens no stream of the transport and writes nothing. It reads the item and takes it over only when the expiry and the margin have passed on its own clock, by a conditional write on the version it read. The version that write makes is the **epoch** of its hold. A renewal raises the item's version and leaves the epoch as it is, so a later holder's epoch is above every version an earlier one wrote.
+- **The epoch is in the state, every checkpoint and every seal entry:** `epoch` in the state, the extension line `epoch <n>` of the checkpoint ([log layout](log-layout.md#a-checkpoint)), and `writer.epoch` in the seal entry. A writer without a lease writes none of the three.
+- **The fence of the epoch.** A writer refuses to put a state, sign a checkpoint or move a pointer when the state names a higher epoch than its own lease, and the refusal names both epochs. A writer without a lease is of epoch 0, so it refuses a log that a holder wrote. Under a lease the writer also reads the state before the first object of each batch, and stops there when another writer has put it since, so a stale writer writes nothing. The blob is still the fence ([0008](../decisions/0008-the-log.md#the-write-once-fence)); the epoch makes the refusal say why.
+- **A switch loses nothing.** A batch the old holder sealed but did not acknowledge is delivered again to the new holder and dropped as a repeat by its ids. A batch it half wrote is adopted by the new holder at its start, as after a crash.
+
 ## The arithmetic
 
 At the top rate of the design (51 messages a second, a batch of 256 every 5 seconds, 14 days):
@@ -63,4 +77,4 @@ The state size is measured with the real JSON of the writer at that bound, and t
 
 ## Built
 
-All of this is built in the writer, which moved here from sluis with these rules unchanged ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)); sluis's frozen copy runs the same rules until sluis switches. The segment-rebuild tool is planned.
+All of this is built in the writer, which moved here from sluis with these rules unchanged ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)); sluis's frozen copy runs the same rules until sluis switches. The lease and its epoch are built in the writer's package and are audit's alone: sluis's writer has none. The segment-rebuild tool is planned.

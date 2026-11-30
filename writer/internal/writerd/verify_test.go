@@ -71,6 +71,7 @@ type verifiedCheckpoint struct {
 	origin string
 	size   int64
 	root   tlog.Hash
+	ext    []string // the extension lines
 }
 
 // openCheckpointFile opens one checkpoint file with the verifier and reads its text.
@@ -90,8 +91,10 @@ func openCheckpointFile(path string, v *c2spECDSAVerifier) (verifiedCheckpoint, 
 			return verifiedCheckpoint{}, fmt.Errorf("%s.signature: a line of the log key does not verify", base)
 		}
 	}
+	// The origin, the size, the root and the extension lines that tlog-checkpoint allows, each not empty: a writer under a lease
+	// writes one, its epoch, and a verifier reads past it.
 	lines := strings.Split(n.Text, "\n")
-	if len(lines) != 4 || lines[0] == "" || lines[3] != "" {
+	if len(lines) < 4 || lines[0] == "" || lines[len(lines)-1] != "" || slices.Contains(lines[3:len(lines)-1], "") {
 		return verifiedCheckpoint{}, fmt.Errorf("%s.format: not a tlog-checkpoint", base)
 	}
 	size, err := strconv.ParseInt(lines[1], 10, 64)
@@ -104,7 +107,7 @@ func openCheckpointFile(path string, v *c2spECDSAVerifier) (verifiedCheckpoint, 
 	}
 	var root tlog.Hash
 	copy(root[:], h)
-	return verifiedCheckpoint{origin: lines[0], size: size, root: root}, nil
+	return verifiedCheckpoint{origin: lines[0], size: size, root: root, ext: lines[3 : len(lines)-1]}, nil
 }
 
 // verifyLog checks the log in dir with the verifier key vkey and returns a summary that is the same for the same log, or the

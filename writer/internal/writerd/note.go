@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"filippo.io/torchwood"
@@ -93,9 +94,31 @@ func (s keySigner) Sign(msg []byte) ([]byte, error) {
 }
 
 // checkpointBody is the body of a tlog-checkpoint (C2SP tlog-checkpoint): the origin line, the tree size in
-// decimal, the root hash in standard base64, and a newline after the last line. It is what key@ is given to sign.
-func checkpointBody(origin string, size int64, root tlog.Hash) []byte {
-	return []byte(torchwood.Checkpoint{Origin: origin, Tree: tlog.Tree{N: size, Hash: root}}.String())
+// decimal, the root hash in standard base64, and a newline after the last line. A writer under a lease adds one extension
+// line, "epoch <n>", the epoch of its lease in decimal (audit's record 0020); a generic verifier skips it. It is what key@ is
+// given to sign.
+func checkpointBody(origin string, size int64, root tlog.Hash, epoch uint64) []byte {
+	cp := torchwood.Checkpoint{Origin: origin, Tree: tlog.Tree{N: size, Hash: root}}
+	if epoch > 0 {
+		cp.Extension = epochLine(epoch)
+	}
+	return []byte(cp.String())
+}
+
+// epochLine is the extension line of a checkpoint that names the epoch of the writer's lease.
+func epochLine(epoch uint64) string { return "epoch " + strconv.FormatUint(epoch, 10) + "\n" }
+
+// checkpointEpoch reads the epoch of the extension of a checkpoint body: 0 for no extension, and false for any extension but
+// one epoch line in its strict decimal form.
+func checkpointEpoch(ext string) (uint64, bool) {
+	if ext == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimPrefix(ext, "epoch "), "\n"), 10, 64)
+	if err != nil || n == 0 || epochLine(n) != ext {
+		return 0, false
+	}
+	return n, true
 }
 
 // signedNote signs the body through sign (a call to key@) and returns the signed note: the body, a blank line and
@@ -136,12 +159,12 @@ func (k *logKey) everyLineVerifies(data []byte, text string) bool {
 	return true
 }
 
-// parseCheckpoint reads a checkpoint body: origin, size, root, and no extension line (the writer writes none). The
-// body must be the one checkpointBody writes, byte for byte, so that a body another encoder wrote is not taken for
-// the writer's own.
+// parseCheckpoint reads a checkpoint body: origin, size, root, and no extension line but the epoch line of a writer under a
+// lease. The body must be the one checkpointBody writes, byte for byte, so that a body another encoder wrote is not taken
+// for the writer's own.
 func parseCheckpoint(text string) (torchwood.Checkpoint, error) {
 	cp, err := torchwood.ParseCheckpoint(text)
-	if err != nil || cp.Origin == "" || cp.Extension != "" || cp.String() != text {
+	if _, ok := checkpointEpoch(cp.Extension); err != nil || cp.Origin == "" || !ok || cp.String() != text {
 		return torchwood.Checkpoint{}, errors.New("not a checkpoint")
 	}
 	return cp, nil

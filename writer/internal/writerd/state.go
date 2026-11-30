@@ -36,6 +36,10 @@ type stateDoc struct {
 	Head int64    `json:"head"`
 	Hot  []string `json:"hot"`
 	Segs []segRef `json:"segs"`
+	// Epoch is the epoch of the lease of the writer that wrote the state (audit's record 0020, "One active replica by lease"). A
+	// writer refuses to put a state, sign a checkpoint or move a pointer when it names a higher epoch than its own lease. A
+	// writer without a lease writes none, and its state reads as before.
+	Epoch uint64 `json:"epoch,omitempty"`
 	// Seen is the format 1 list of ids with the time the writer recorded each. It is read once, by loadState, which
 	// turns it into Hot; no document the writer writes holds it.
 	Seen []seenID `json:"seen,omitempty"`

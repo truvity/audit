@@ -474,7 +474,7 @@ type AuditCatalogue struct {
 	// The newest release it covers: a semantic version without a `v`.
 	Release string `protobuf:"bytes,1,opt,name=release,proto3" json:"release,omitempty"`
 	// The action names, `metadata.event_code` of every record the project may emit: two or more lower-case words joined by dots, each
-	// once. The action table itself is added when its generator moves here (record 0023).
+	// once. A word may hold single hyphens inside it, never at its start or end. The action table itself is added when its generator moves here (record 0023).
 	Actions []string `protobuf:"bytes,2,rep,name=actions,proto3" json:"actions,omitempty"`
 	// The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, and nothing else.
 	Schemas []*AuditSchema `protobuf:"bytes,3,rep,name=schemas,proto3" json:"schemas,omitempty"`

@@ -116,6 +116,11 @@ func TestAuditCataloguePayloads(t *testing.T) {
 		{"no policy", func(p map[string]any) { delete(catOf(p), "policy") }, "policy"},
 		{"no actions", func(p map[string]any) { catOf(p)["actions"] = []string{} }, "actions"},
 		{"a one-word action", func(p map[string]any) { catOf(p)["actions"] = []string{"create"} }, "actions[0]"},
+		{"an action with a hyphen at the start of a word", func(p map[string]any) { catOf(p)["actions"] = []string{"-url.link.create"} }, "actions[0]"},
+		{"an action with a hyphen at the end of a word", func(p map[string]any) { catOf(p)["actions"] = []string{"url-.link.create"} }, "actions[0]"},
+		{"an action with two hyphens", func(p map[string]any) { catOf(p)["actions"] = []string{"url--shortener.link.create"} }, "actions[0]"},
+		{"an action with a hyphen after a dot", func(p map[string]any) { catOf(p)["actions"] = []string{"url.-link.create"} }, "actions[0]"},
+		{"an action with an upper-case letter", func(p map[string]any) { catOf(p)["actions"] = []string{"Url-shortener.link.create"} }, "actions[0]"},
 		{"an action twice", func(p map[string]any) {
 			catOf(p)["actions"] = []string{"example.thing.create", "example.thing.create"}
 		}, "actions[1]"},
@@ -241,6 +246,22 @@ func TestAPayloadIsAnObjectOfItems(t *testing.T) {
 			t.Errorf("%s was accepted", p)
 		} else if strings.Contains(err.Error(), "x") && p == `"x"` {
 			t.Errorf("the error quotes the document: %v", err)
+		}
+	}
+}
+
+// An action of a product whose name has a hyphen fits, as the emitter's table accepts it, and so does a metered one.
+func TestAnActionMayHoldAHyphenInsideAWord(t *testing.T) {
+	for _, a := range []string{"url-shortener.link.create", "url-shortener.short-link.create", "a-b-c.d_e-f.g9"} {
+		cat := catalogueItem()
+		cat["actions"] = []string{a}
+		cat["schemas"] = []any{
+			map[string]any{"name": "defs.schema.json", "json": `{"$defs":{}}`},
+			map[string]any{"name": a + ".schema.json", "json": `{"type":"object"}`},
+		}
+		cat["action_meters"] = []any{map[string]any{"action": a, "meters": []string{"example.api.requests"}}}
+		if _, err := decodeAuditCatalogue(mustJSON(t, one(cat))); err != nil {
+			t.Errorf("%s: %v", a, err)
 		}
 	}
 }

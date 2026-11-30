@@ -87,7 +87,7 @@ message AuditCatalogue {
   // The newest release it covers: a semantic version without a `v`.
   string release = 1;
   // The action names, `metadata.event_code` of every record the project may emit: two or more lower-case words joined by dots, each
-  // once. The action table itself is added when its generator moves here (record 0023).
+  // once. A word may hold single hyphens inside it, never at its start or end. The action table itself is added when its generator moves here (record 0023).
   repeated string actions = 2;
   // The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, and nothing else.
   repeated AuditSchema schemas = 3;

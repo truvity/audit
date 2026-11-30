@@ -137,8 +137,9 @@ var (
 	storageClassRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	// hostRE: the host of an origin.
 	hostRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$`)
-	// actionRE: an action name, two or more lower-case words joined by dots (the catalogue that sluis signs).
-	actionRE = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`)
+	// actionRE: an action name, two or more words joined by dots. A word starts with a lower-case letter and holds lower-case
+	// letters, digits, "_" and single hyphens between them, so a product named with a hyphen (url-shortener.link.create) fits.
+	actionRE = regexp.MustCompile(`^[a-z][a-z0-9_]*(-[a-z0-9_]+)*(\.[a-z][a-z0-9_]*(-[a-z0-9_]+)*)+$`)
 	// releaseRE: a semantic version as semver.org writes it, without a "v" (the emitter's ValidRelease).
 	releaseRE = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
 		`(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?` +
@@ -275,7 +276,7 @@ func decodeAuditCatalogue(payload []byte) (*configv1alpha1.AuditCatalogue, error
 	if len(cat.GetActions()) == 0 {
 		c.fail("actions", "needs at least one action")
 	}
-	c.list("actions", cat.GetActions(), actionRE, "must be two or more lower-case words joined by dots")
+	c.list("actions", cat.GetActions(), actionRE, "must be two or more lower-case words joined by dots, with a hyphen only inside a word")
 	const defs = "defs.schema.json"
 	var names []string
 	for i, s := range cat.GetSchemas() {

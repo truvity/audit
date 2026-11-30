@@ -17,12 +17,23 @@ import (
 // the store of the lease, for a writer that runs under one. The writer knows no socket and no policy service. A host gives it the
 // documents of its project, the seal port of its own seal host, its blob driver, its transport and, under a lease, the store.
 
-// Documents is where the writer reads the two documents of its project: AuditLog and AuditCatalogue (record 0020, "The
-// configuration before B7"). The host verifies them as signed configuration before it gives them; the writer checks what it
-// needs of them and starts on nothing less. An error is no start.
+// Documents is where the writer reads the documents of its project: AuditLog, AuditCatalogue and the Meter documents (record
+// 0020, "The configuration before B7"; record 0007). The host verifies them as signed configuration before it gives them; the
+// writer checks what it needs of them and starts on nothing less. An error is no start.
 type Documents interface {
 	AuditLog(ctx context.Context) (AuditLog, error)
 	AuditCatalogue(ctx context.Context) (AuditCatalogue, error)
+	// Meters are the meters the Meter documents declare, by name. A project with no Meter document has none, and that is no
+	// error: the writer then refuses every usage event.
+	Meters(ctx context.Context) (map[string]MeterDecl, error)
+}
+
+// MeterDecl is what the writer reads of a Meter item (docs/reference/config-kinds.md, record 0007).
+type MeterDecl struct {
+	Unit     string   // a lower-case word
+	Kind     string   // count or gauge
+	Outcomes []string // the outcomes it records, success and failure; empty is success alone
+	Retired  bool     // no release emits a retired meter
 }
 
 // AuditLog is what the writer reads of the project's AuditLog (docs/reference/config-kinds.md).
@@ -54,6 +65,9 @@ type AuditCatalogue struct {
 	Actions []string // metadata.event_code of every record the project may emit
 	// Schemas are the documents by file name: defs.schema.json and <action>.schema.json for each action.
 	Schemas map[string]string
+	// ActionMeters are the names of the meters each metered action may carry (record 0028). An action that is not in it carries
+	// no usage.
+	ActionMeters map[string][]string
 }
 
 // Keys is the part of atoom's seal port that the writer calls (record 0020, "The seal host"): PublicKey and Sign under the

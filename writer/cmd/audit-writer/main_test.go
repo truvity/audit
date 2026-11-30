@@ -27,6 +27,7 @@ func base(t *testing.T) []string {
 	d := newDocs(t)
 	d.put(t, "AuditLog", auditLogItem(), 1)
 	d.put(t, "AuditCatalogue", catalogueItem(), 1)
+	d.putMeters(t, nil, 1)
 	return d.flags(t)
 }
 

@@ -72,9 +72,16 @@ func (e *events) index(prefix string, from int) int {
 
 // fakeDocs holds the project's documents as the host gives them, verified. A nil document is one the host does not have.
 type fakeDocs struct {
-	mu  sync.Mutex
-	log *AuditLog
-	cat *AuditCatalogue
+	mu     sync.Mutex
+	log    *AuditLog
+	cat    *AuditCatalogue
+	meters map[string]MeterDecl
+}
+
+func (f *fakeDocs) Meters(context.Context) (map[string]MeterDecl, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.meters), nil
 }
 
 func (f *fakeDocs) AuditLog(context.Context) (AuditLog, error) {
@@ -97,6 +104,7 @@ func (f *fakeDocs) AuditCatalogue(context.Context) (AuditCatalogue, error) {
 	c := *f.cat
 	c.Actions = slices.Clone(c.Actions)
 	c.Schemas = maps.Clone(c.Schemas)
+	c.ActionMeters = maps.Clone(c.ActionMeters)
 	return c, nil
 }
 

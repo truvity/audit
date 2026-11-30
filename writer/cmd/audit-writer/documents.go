@@ -11,9 +11,11 @@ import (
 	"github.com/truvity/audit/writer/internal/writerd"
 )
 
-// The writer's documents come from audit's configuration loader (github.com/truvity/audit/config, record 0023): it reads AuditLog and
-// AuditCatalogue through the source of the flags, verifies each as signed configuration against the publisher pins, refuses an
-// AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts without that set.
+// The writer's documents come from audit's configuration loader (github.com/truvity/audit/config, record 0023): it reads AuditLog,
+// AuditCatalogue and the Meter document through the source of the flags, verifies each as signed configuration against the publisher
+// pins, refuses an AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts
+// without that set. A project that declares no meter publishes a Meter document with no item (record 0020: the writer reads Meter
+// with usage).
 
 // checkSet is the writer's own check of a set before the loader applies it: the catalogue as a start reads it, and the bucket of the
 // AuditLog against the blob switch.
@@ -56,7 +58,8 @@ func (h *host) openDocuments(ctx context.Context, f flags) (writerd.Documents, e
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
 	}
 	h.closers = append(h.closers, stop)
-	l, err := config.New(ctx, config.Options{Source: src, Publishers: pins, Project: f.project, Scope: f.scope, Check: checkSet(f)})
+	l, err := config.New(ctx, config.Options{Source: src, Publishers: pins, Project: f.project, Scope: f.scope, Check: checkSet(f),
+		Kinds: []config.Kind{config.KindAuditLog, config.KindAuditCatalogue, config.KindMeter}})
 	if err != nil {
 		return nil, err
 	}
@@ -86,11 +89,28 @@ func (d loaded) AuditCatalogue(context.Context) (writerd.AuditCatalogue, error) 
 	return catalogueOf(c), nil
 }
 
-// catalogueOf is the writer's AuditCatalogue of the kind's message.
+func (d loaded) Meters(context.Context) (map[string]writerd.MeterDecl, error) {
+	return metersOf(d.l.Current().Meters()), nil
+}
+
+// catalogueOf is the writer's AuditCatalogue of the kind's message, with the meters of each action (record 0028).
 func catalogueOf(c *configv1alpha1.AuditCatalogue) writerd.AuditCatalogue {
-	out := writerd.AuditCatalogue{Release: c.GetRelease(), Policy: c.GetPolicy(), Actions: slices.Clone(c.GetActions()), Schemas: map[string]string{}}
+	out := writerd.AuditCatalogue{Release: c.GetRelease(), Policy: c.GetPolicy(), Actions: slices.Clone(c.GetActions()), Schemas: map[string]string{},
+		ActionMeters: map[string][]string{}}
 	for _, s := range c.GetSchemas() {
 		out.Schemas[s.GetName()] = s.GetJson()
+	}
+	for _, am := range c.GetActionMeters() {
+		out.ActionMeters[am.GetAction()] = slices.Clone(am.GetMeters())
+	}
+	return out
+}
+
+// metersOf is the writer's view of the Meter items in force, by name.
+func metersOf(ms map[string]*configv1alpha1.Meter) map[string]writerd.MeterDecl {
+	out := make(map[string]writerd.MeterDecl, len(ms))
+	for name, m := range ms {
+		out[name] = writerd.MeterDecl{Unit: m.GetUnit(), Kind: m.GetKind(), Outcomes: slices.Clone(m.GetOutcomes()), Retired: m.GetRetired()}
 	}
 	return out
 }

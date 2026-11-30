@@ -50,8 +50,8 @@ func TestABatchIsRegisteredInOneConditionalPutOfTheStateAndTheCursorMovesAfterIt
 		t.Fatalf("the state holds size %d, want 3 (two records and the seal entry)", pos.Size)
 	}
 	size, root, err := s.state.position("audit/main")
-	if err != nil || size != s.cur.size || root != s.cur.root {
-		t.Fatalf("the state's position (%d, %x, %v) is not the log's (%d, %x)", size, root, err, s.cur.size, s.cur.root)
+	if err != nil || size != s.audit.cur.size || root != s.audit.cur.root {
+		t.Fatalf("the state's position (%d, %x, %v) is not the log's (%d, %x)", size, root, err, s.audit.cur.size, s.audit.cur.root)
 	}
 	if got := strings.Join(doc.Hot, ","); got != a.uid+","+b.uid {
 		t.Fatalf("the state registers %q, want the two ids once each", got)

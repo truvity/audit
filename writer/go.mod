@@ -28,8 +28,8 @@ require (
 	github.com/truvity/atoom/transport v0.12.0
 	github.com/truvity/atoom/transport/nats v0.12.0
 	github.com/truvity/atoom/transport/sqs v0.12.0
-	github.com/truvity/audit/config v0.22.0
-	github.com/truvity/audit/emitter v0.22.0
+	github.com/truvity/audit/config v0.23.0
+	github.com/truvity/audit/emitter v0.23.0
 	golang.org/x/mod v0.42.0
 	google.golang.org/protobuf v1.36.12
 )

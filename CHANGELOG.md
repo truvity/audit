@@ -4,6 +4,36 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## 0.23.0 - 2026-11-30
+
+One version for the whole repository: every library is tagged 0.23.0, changed or not.
+
+Libraries that changed since v0.22.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+The first release with programs: `audit-writer` and `audit-seal` ship as images (`ghcr.io/truvity/audit-writer`, `ghcr.io/truvity/audit-seal`, linux/amd64 and linux/arm64), tarballs and `.deb`/`.rpm` packages ([docs/release.md](docs/release.md)).
+
+### Added
+
+- **`audit-writer`**, the writer's program ([0020](docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)). It has exactly one transport (in-process `transport/nats` or a socket), one blob (in-process `blob/s3` or a socket) and one document source (`--config-dir` or `--source-appconfig`). It reads its documents through the `config` loader, and its publisher pins in sluis's `publishers` shape ([0027](docs/decisions/0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md)). It refuses a consumer ack wait of 30 s or less ([0026](docs/decisions/0026-the-writers-batch-bound-and-the-ack-wait.md)). `--nats-tls-server-name` is for a broker whose certificate names another host.
+- **The lease:** two replicas, one active, through `--lease-store`. The epoch is in the state, in each checkpoint (the extension line `epoch <n>`) and in each seal entry. Failover hardening: a stop-point deadline on every holder write, takeover on the standby's own monotonic clock, and a stale partial bundle skipped by splitting the batch. A stale full bundle stops the log; this is the documented residual ([writer state](docs/reference/writer-state.md), [runbook](docs/runbooks/writer-or-witness-outage.md)).
+- **The usage path in the writer** ([0029](docs/decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md), [0030](docs/decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)). The writer splits the envelope and checks every event against `action_meters` ([0028](docs/decisions/0028-the-catalogue-names-the-meters-of-each-action.md)) and the `Meter` documents. It writes the usage log before the audit log, registers both in one state write, holds the events a crash split off, and voids those of a refused message. Redelivery is tested on the spool, NATS JetStream and SQS.
+- **`config`:** `AuditCatalogue.action_meters`. A `Meter` document is required only when the `AuditLog` declares a usage log. Action words may hold a hyphen (`url-shortener.link.create`).
+- **Packages and images** of both programs in the candidate and release runs, with SBOMs and provenance.
+
+### Changed
+
+- **`seal` (`audit-seal`)** refuses any role on its own uid, root and the overflow uid, and a socket mode open to the world.
+- **`emitter`, Go and Rust:** a usage identifier, request id or key is refused if it holds an `@` between two non-empty parts or a pseudonym anywhere in it.
+
+### Planned, decided
+
+- On Kubernetes, `audit-seal` runs as its own pod and the writer reaches it over TLS with a projected ServiceAccount token ([0031](docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). It waits for atoom's network listener (B16).
+
+
 ## 0.22.0 - 2026-11-30
 
 One version for the whole repository: every library is tagged 0.22.0, changed or not.

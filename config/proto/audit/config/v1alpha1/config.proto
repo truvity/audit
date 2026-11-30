@@ -1,0 +1,121 @@
+// The four configuration kinds of audit (records 0015, 0020 and 0023; docs/reference/config-kinds.md).
+//
+// A document of a kind is the signed config format that atoom's policy loader verifies: a JWS whose payload is a JSON object
+// that maps the id of each item to the item. The item is the JSON form of the message below, with the field names as they are
+// written here (snake_case). A closed set of words is a string, so that the JSON carries the word the records use.
+// github.com/truvity/audit/config loads and checks them; the words and bounds that it checks are written on each field.
+syntax = "proto3";
+
+package audit.config.v1alpha1;
+
+// AuditLog is the kind AuditLog: one document for each project, with the one item `default`.
+message AuditLog {
+  // The project. It must equal the writer's project, and it is a segment of each log's origin.
+  string project = 1;
+  // The scope's name. It must equal the writer's scope, and it is a segment of each log's origin.
+  string scope = 2;
+  // The project's bucket.
+  Bucket bucket = 3;
+  // The logs of the project: at least one, each kind and id once.
+  repeated Log logs = 4;
+  // The product names that the project's writer accepts in `metadata.product.name`: at least one, each once.
+  repeated string products = 5;
+}
+
+// Bucket is the project's blob destination (record 0010).
+message Bucket {
+  // The blob driver, a lower-case word such as `s3` or `fs`. Which drivers exist is atoom's.
+  string driver = 1;
+  // The bucket's name, as the driver knows it.
+  string name = 2;
+  // The lock mode: `none`, `removable` or `compliance`. Required. The backend sets it, and the configuration check compares them.
+  string lock_mode = 3 [json_name = "lock_mode"];
+  // `report` or `require`; `report` when absent (record 0010).
+  string bucket_guard = 4 [json_name = "bucket_guard"];
+  // The roles that may still bypass governance retention, delete a version or change the lock; each once.
+  repeated string breakglass_roles = 5 [json_name = "breakglass_roles"];
+}
+
+// Log is one log of the project.
+message Log {
+  // `audit` or `usage`.
+  string kind = 1;
+  // The log's id: its prefix in the bucket is `<kind>/<id>/`.
+  string id = 2;
+  // The origin line of its checkpoints, `<host>/<scope>/<project>/<kind>/<id>` (record 0008). The loader checks every segment after
+  // the host against the document.
+  string origin = 3;
+  // The retention in days. Zero means none is declared; the floor check refuses that under `floors: enforce` (record 0019).
+  uint32 retention_days = 4 [json_name = "retention_days"];
+  // `enforce` or `report`; `enforce` when absent (record 0019).
+  string floors = 5;
+  // The lifecycle tiers, in increasing age, each age once (record 0010).
+  repeated Tier tiers = 6;
+  // The compliance profiles the log keeps, by id (`profiles/<id>.yaml`); each once.
+  repeated string profiles = 7;
+}
+
+// Tier moves the cold objects of a log to another storage class after an age. A tier never touches retention.
+message Tier {
+  // The age in days, at least 1.
+  uint32 after_days = 1 [json_name = "after_days"];
+  // The storage class, in the driver's own words. The check that the driver has it is the configuration check's.
+  string storage_class = 2 [json_name = "storage_class"];
+}
+
+// AuditWitnesses is the kind AuditWitnesses: one item for each log, with the id `<kind>/<log id>` (record 0009).
+message AuditWitnesses {
+  // The witnesses of the log.
+  repeated Witness witnesses = 1;
+  // The number of cosignatures a verifier requires. At most the number of witnesses whose driver is not `none`.
+  uint32 required = 2;
+}
+
+// Witness is one witness of a log.
+message Witness {
+  // `none`, `peer` or `external`.
+  string driver = 1;
+  // The witness's verifier key, as C2SP signed-note verifier key text: `<name>+<hex key id>+<base64 key>`. Empty for `none`.
+  string verifier_key = 2 [json_name = "verifier_key"];
+  // The witness's address, an `https` or `http` URL. Empty for `none`.
+  string address = 3;
+}
+
+// AuditCatalogue is the kind AuditCatalogue: one document for each project, with the one item `default` (record 0004). The field
+// numbers are those of the catalogue that sluis signs.
+message AuditCatalogue {
+  // The newest release it covers: a semantic version without a `v`.
+  string release = 1;
+  // The action names, `metadata.event_code` of every record the project may emit: two or more lower-case words joined by dots, each
+  // once. The action table itself is added when its generator moves here (record 0023).
+  repeated string actions = 2;
+  // The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, and nothing else.
+  repeated AuditSchema schemas = 3;
+  // The version of the schema policy the schemas were made to, at least 1. A reader refuses a version it does not know.
+  uint32 policy = 4;
+}
+
+// AuditSchema is one JSON Schema 2020-12 document of an AuditCatalogue.
+message AuditSchema {
+  // The file name, which the documents reference one another by.
+  string name = 1;
+  // The document, as JSON text.
+  string json = 2;
+}
+
+// Meter is the kind Meter: one item for each meter, whose id is its name (record 0007). A meter never changes; a change is a new
+// meter, and the old one is retired.
+message Meter {
+  // The CloudEvents `type` of its events. It equals the item's id.
+  string name = 1;
+  // A lower-case word such as `requests` or `bytes`.
+  string unit = 2;
+  // `count` or `gauge`.
+  string kind = 3;
+  // For a gauge: `avg`, `max` or `last`. Empty for a count.
+  string combine = 4;
+  // The outcomes it records: `success`, `failure`; each once. Absent means `success` alone.
+  repeated string outcomes = 5;
+  // Whether it is retired: it can be read from old events, and no release emits it.
+  bool retired = 6;
+}

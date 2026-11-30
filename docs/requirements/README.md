@@ -39,6 +39,8 @@ REQ-AUDIT-196 to 203 are new in audit ([0019](../decisions/0019-floors-are-a-dec
 
 REQ-AUDIT-240 to 242 are new in audit ([0022](../decisions/0022-the-usage-envelope.md)). They fix the envelope of a message with usage events, the reader's refusals of a malformed one, and the bound of 64 events.
 
+REQ-AUDIT-208 to 219 are new in audit ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-configuration-before-b7), [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md)). They are the rules of the configuration loader: one source, the signature and the sequence, the last good set, no start without a valid set, and the checks of each kind.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

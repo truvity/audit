@@ -2014,3 +2014,123 @@ requirements:
   verification:
   - kind: test-vectors
     ref: the refusal of 65 uses in emitter/vectors/usage-vectors.json, in Go and Rust
+- id: REQ-AUDIT-208
+  area: AUDIT
+  statement: A piece that runs without the `state` block MUST read its configuration documents through exactly one source of atoom's source port, a directory (`--config-dir`) or AppConfig (`--source-appconfig`), and refuse to start with neither or both.
+  rationale: One source keeps one view of the signed documents (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: config TestTheSourceIsExactlyOne
+- id: REQ-AUDIT-209
+  area: AUDIT
+  statement: The loader MUST refuse a configuration document that atoom's signed document verifier refuses for its kind under the installation's publisher pins.
+  rationale: A document is reviewed and signed before use, and a document of one kind cannot be served as another's (records 0015, 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: config TestABadSignatureIsRefused, TestADocumentOfTheWrongKindIsRefused
+- id: REQ-AUDIT-210
+  area: AUDIT
+  statement: The loader MUST refuse a configuration document whose seq is lower than the one in force, or equal to it with another payload.
+  rationale: An older document must not come back, and two documents must not share a number (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: config TestTheSequenceMustNotGoBack
+- id: REQ-AUDIT-211
+  area: AUDIT
+  statement: The loader MUST keep the set in force when a reload is refused or the source is unavailable, and apply the changed documents of a pass together or not at all.
+  rationale: A failed reload must not leave a piece without configuration or with half of a change (records 0015, 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: config TestAFailedReloadKeepsTheLastGoodSet, TestAnUnavailableSourceKeepsTheLastGoodSet
+- id: REQ-AUDIT-212
+  area: AUDIT
+  statement: A piece MUST NOT start without a valid set of the configuration documents it needs.
+  rationale: A piece starts only with a valid set (record 0015).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: config TestColdStartRefusesWithoutAValidSet
+- id: REQ-AUDIT-213
+  area: AUDIT
+  statement: The loader MUST refuse a configuration document whose payload does not fit its kind, including a member the kind does not have and a word outside a field's closed set.
+  rationale: A kind's schema is part of the registry (record 0015); the fields are those of record 0023.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: config TestAuditLogPayloads, TestAuditCataloguePayloads, TestAuditWitnessesPayloads, TestMeterPayloads
+- id: REQ-AUDIT-214
+  area: AUDIT
+  statement: The loader MUST refuse an AuditLog whose project or scope is not the piece's own.
+  rationale: A writer must not write a project's or scope's log from another's document (records 0020, 0023).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: config TestTheDocumentMustNameTheHostsProjectAndScope
+- id: REQ-AUDIT-215
+  area: AUDIT
+  statement: The loader MUST refuse an AuditLog with a log whose origin does not end with the scope, the project, the kind and the id of that log after a host.
+  rationale: The origin line is `<host>/<scope>/<project>/<kind>/<log>` (records 0008, 0023).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: config TestAuditLogPayloads, the origin cases
+- id: REQ-AUDIT-216
+  area: AUDIT
+  statement: The loader MUST refuse an AuditCatalogue with an action that has no schema, a schema that names no action and is not the shared definitions, or no shared definitions.
+  rationale: The table and its schemas move together as one item (record 0015).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: config TestAuditCataloguePayloads
+- id: REQ-AUDIT-217
+  area: AUDIT
+  statement: The loader MUST refuse an AuditWitnesses item whose required cosignatures are more than its witnesses that cosign, or whose id names no log of the AuditLog.
+  rationale: A verifier must be able to get the cosignatures it requires, from witnesses of a declared log (records 0009, 0023).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: config TestAuditWitnessesPayloads, TestWitnessesMustNameALogOfTheAuditLog
+- id: REQ-AUDIT-218
+  area: AUDIT
+  statement: The loader MUST refuse a Meter that is a gauge without a combine of avg, max or last, or a count with one.
+  rationale: The meter declares how the samples of a gauge combine, and a count has nothing to combine (record 0007).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: config TestMeterPayloads
+- id: REQ-AUDIT-219
+  area: AUDIT
+  statement: The loader MUST treat a Meter that lists no outcomes as recording success alone.
+  rationale: The default outcome of a meter is success (record 0007).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: config TestAllFourKinds

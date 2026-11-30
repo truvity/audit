@@ -209,7 +209,7 @@ func data(ev map[string]any) map[string]any { return ev["data"].(map[string]any)
 // tenant's evidence key at its own address; the usage log's seal entry counts the usage entries. One log key signs both logs, and a
 // checkpoint of one log does not verify as one of the other. A batch without usage leaves the usage log as it is.
 //
-// verifies: REQ-AUDIT-093, REQ-AUDIT-126, REQ-AUDIT-166, REQ-AUDIT-167, REQ-AUDIT-168, REQ-AUDIT-110, REQ-AUDIT-190
+// verifies: REQ-AUDIT-093, REQ-AUDIT-126, REQ-AUDIT-166, REQ-AUDIT-167, REQ-AUDIT-168, REQ-AUDIT-110, REQ-AUDIT-190, REQ-AUDIT-248
 func TestAMessageWithUsageIsWrittenToBothLogsInOneWriteOfTheState(t *testing.T) {
 	e := newEnv(t)
 	e.metered()
@@ -296,7 +296,7 @@ func TestAMessageWithUsageIsWrittenToBothLogsInOneWriteOfTheState(t *testing.T) 
 // events, is refused with the reason usage, and its whole message with it: the record is not in the audit log, and the message is
 // kept whole in the quarantine. A usage event without an organisation, and one with an organisation, are stored.
 //
-// verifies: REQ-AUDIT-109, REQ-AUDIT-132, REQ-AUDIT-190, REQ-AUDIT-193, REQ-AUDIT-194, REQ-AUDIT-195, REQ-AUDIT-241
+// verifies: REQ-AUDIT-109, REQ-AUDIT-132, REQ-AUDIT-190, REQ-AUDIT-193, REQ-AUDIT-194, REQ-AUDIT-195, REQ-AUDIT-241, REQ-AUDIT-246, REQ-AUDIT-247
 func TestTheWriterRefusesAndAcceptsTheUsageCasesOf0017And0022(t *testing.T) {
 	org := "org-1"
 	empty := ""
@@ -488,7 +488,7 @@ func storedOnce(t *testing.T, e *env, m message, events int) {
 // since their record is not in the audit log, holds them in the state. The transport delivers the message again: its record is
 // stored, its usage events are not written again, and the held ids are done. Exactly one usage record of each event.
 //
-// verifies: REQ-AUDIT-166, REQ-AUDIT-191, REQ-AUDIT-014
+// verifies: REQ-AUDIT-166, REQ-AUDIT-191, REQ-AUDIT-014, REQ-AUDIT-244, REQ-AUDIT-245, REQ-AUDIT-248
 func TestACrashBetweenTheUsageLogAndTheAuditLogStoresTheUsageOnce(t *testing.T) {
 	e := newEnv(t)
 	e.metered()
@@ -515,7 +515,7 @@ func TestACrashBetweenTheUsageLogAndTheAuditLogStoresTheUsageOnce(t *testing.T) 
 // A crash after both logs are written and before the state is put: the next start adopts the entries of both logs in one put of the
 // state, and the repeat of the message is dropped.
 //
-// verifies: REQ-AUDIT-166, REQ-AUDIT-191
+// verifies: REQ-AUDIT-166, REQ-AUDIT-191, REQ-AUDIT-244
 func TestACrashBetweenTheLogsAndTheStateAdoptsBoth(t *testing.T) {
 	e := newEnv(t)
 	e.metered()
@@ -532,7 +532,7 @@ func TestACrashBetweenTheLogsAndTheStateAdoptsBoth(t *testing.T) {
 
 // A crash after the state and before the checkpoints: the next start signs the checkpoints of both logs, and the repeat is dropped.
 //
-// verifies: REQ-AUDIT-166, REQ-AUDIT-167
+// verifies: REQ-AUDIT-166, REQ-AUDIT-167, REQ-AUDIT-244
 func TestACrashBetweenTheStateAndTheCheckpointsIsFinishedForBothLogs(t *testing.T) {
 	e := newEnv(t)
 	e.metered()

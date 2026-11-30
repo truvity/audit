@@ -200,13 +200,18 @@ func TestARedeliveryOnSQSStoresTheUsageOnce(t *testing.T) {
 	q := &memQueue{}
 	testRedelivery(t, backend{open: func(t *testing.T) (driver, func()) {
 		t.Helper()
-		d, err := atoomsqs.New(atoomsqs.Options{SQS: q, QueueURL: "https://queue.example.com/audit.fifo", Emitter: "key@" + testScope,
-			ShortPoll: true, VisibilityTimeout: time.Second})
+		d, err := sqsDriver(q)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d, func() {}
 	}})
+}
+
+// sqsDriver is a new instance of atoom's transport/sqs on the queue, with a visibility timeout of a second.
+func sqsDriver(q *memQueue) (*atoomsqs.Service, error) {
+	return atoomsqs.New(atoomsqs.Options{SQS: q, QueueURL: "https://queue.example.com/audit.fifo", Emitter: "key@" + testScope,
+		ShortPoll: true, VisibilityTimeout: time.Second})
 }
 
 // memQueue is a FIFO queue of SQS in memory, the part atoom's driver calls (atoomsqs.API): a send deduplicated by its id, a receive

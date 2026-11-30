@@ -165,14 +165,18 @@ func TestTheHostBuildsTheWriterOnTheSwitchesItIsGiven(t *testing.T) {
 	}
 }
 
-// A consumer whose ack wait a batch can outlast is refused at the start (record 0020).
-func TestAnAckWaitShorterThanABatchIsRefused(t *testing.T) {
-	for _, d := range []time.Duration{0, time.Second, writerd.DefaultBatchWindow} {
+// A consumer whose ack wait is 30 seconds or less is refused at the start; the 60 seconds of a deployment are taken (record 0026).
+//
+// verifies: REQ-AUDIT-224
+func TestAnAckWaitOfTheBatchBoundOrLessIsRefused(t *testing.T) {
+	for _, d := range []time.Duration{0, time.Second, writerd.DefaultBatchWindow, 30 * time.Second} {
 		if checkAckWait(d) == nil {
 			t.Errorf("an ack wait of %s was taken", d)
 		}
 	}
-	if err := checkAckWait(30 * time.Second); err != nil {
-		t.Errorf("an ack wait of 30 s: %v", err)
+	for _, d := range []time.Duration{30*time.Second + time.Millisecond, 60 * time.Second} {
+		if err := checkAckWait(d); err != nil {
+			t.Errorf("an ack wait of %s: %v", d, err)
+		}
 	}
 }

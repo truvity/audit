@@ -55,8 +55,8 @@ A log entry is an envelope in clear plus the sealed record.
 
 | Part | Holds |
 |---|---|
-| Envelope | The id (`metadata.uid`), the time, the tenant, `class_uid`, `activity_id`, `status_id`, `actor.user.type_id`, and the writer's stamps: the time it recorded the entry and its own instance |
-| Sealed record | The canonical record, sealed under the tenant's `evidence` key, bound to the scope, the tenant, the project, the log and the record id |
+| Envelope | The id (`metadata.uid`), the time, the tenant (`metadata.tenant_uid`, absent when the record names none, [0025](../decisions/0025-a-record-with-no-tenant.md)), `class_uid`, `activity_id`, `status_id`, `actor.user.type_id`, and the writer's stamps: the time it recorded the entry and its own instance |
+| Sealed record | The canonical record, sealed under the tenant's `evidence` key (the scope's own key, seal scope `""`, when it names none), bound to the address `[scope, tenant or "-", "audit-entry", "<project>/audit/<log>/<record id>"]` |
 
 The envelope leaves out `metadata.event_code`. Apart from the stamps, it is a projection of the record that the writer computes before sealing. A component that opens an entry checks that the two agree. A usage entry has the same form with the event `type` in clear.
 

@@ -13,7 +13,7 @@ One bucket for each project, one prefix for each log kind.
 | `billing/` | The product's billing log, if it keeps one there | The product. No audit piece writes it. |
 | `state/writer-state` | The writer's state: a pointer, replaced by a conditional put | The writer |
 | `state/seen/<hour>-<digest>` | Write-once segments of remembered record ids ([writer state](writer-state.md)) | The writer |
-| `quarantine/<sha384>` | A message the writer refused, kept whole, sealed under the evidence key of its tenant | The writer |
+| `quarantine/<sha384>` | A message the writer refused, kept whole, sealed under the evidence key of its tenant (the scope's own when its record names none or cannot be read, and then the report names no tenant, [0025](../decisions/0025-a-record-with-no-tenant.md)) | The writer |
 
 `<log>` names one writer instance's log: a cluster keeps one log per node.
 

@@ -1,6 +1,6 @@
 # Usage event
 
-The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md), [0022](../decisions/0022-the-usage-envelope.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
+The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md), [0022](../decisions/0022-the-usage-envelope.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
 
 ## Attributes
 
@@ -56,7 +56,7 @@ The writer reads the envelope with the emitter module's `SplitPayload` ([0022](.
 - the meter is one that the catalogue's `action_meters` names for the record's action ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)) and a `Meter` document declares, not retired, recording the record's outcome, with the event's unit;
 - the amount is an integer within plus or minus (2^53 - 1);
 - the customer and the product are present, and the organisation, if present, is not empty;
-- no field holds personal data: each identifier, the `subject` and the request id have the form of an id (the type `ident` of [the action table](action-table-and-catalogue.md#value-types)), and none has the shape of an e-mail address or of a pseudonym.
+- no field holds personal data: each identifier, the `subject` and the request id have the form of an id (the type `ident` of [the action table](action-table-and-catalogue.md#value-types)), and none holds an `@` between two non-empty parts, with or without a dot after it, or a pseudonym anywhere in it ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)).
 
 A message that fails any of these fails whole, security part included. It is refused with the reason `usage`, and the path names the member at fault (`usage[<n>].data.customer_id`), never a value. An envelope that `SplitPayload` refuses, and any envelope when the `AuditLog` declares no usage log, is refused with the path `usage`.
 
@@ -75,6 +75,8 @@ The usage log is a log of its own, with the same layout as the security log ([lo
 | `writer.instance`, `writer.recorded_at` | The writer's stamps: its instance and the time it recorded the entry, in milliseconds |
 
 The usage log takes a batch only when the batch took a usage event, and the batch ends with a seal entry of the audit log's shape whose `records` counts the usage entries. Refusals are counted once, in the audit log's seal entry.
+
+**A seal entry of the usage log may void events.** After a crash between the two logs, a usage event can be in the usage log while its record is not yet in the audit log; it is held until its message comes again. When that message is refused instead, the usage log's seal entry of that batch lists the event ids in `void`, sorted, even if the batch took no other usage event. **Every reader of the usage log subtracts the voided events** from its totals, counts and exports ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)). A reader that reads in order holds back what it reports until it has read the seal entries after an event, or corrects it.
 
 ## The time of a fact
 

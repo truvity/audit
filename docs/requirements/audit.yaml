@@ -1340,7 +1340,7 @@ requirements:
   - kind: test-vectors
     ref: a usage part with a pseudonym, a subject or free text is refused by the writer
   - kind: test-vectors
-    ref: the emitter refuses an identifier, request id or key that is not an id or has the shape of an e-mail address or of a pseudonym (emitter/vectors/usage-vectors.json); the writer refuses a member that is not one of the event, and an identifier, subject or request id that is not an id or has the shape of an e-mail address or a pseudonym
+    ref: the emitter refuses an identifier, request id or key that is not an id or holds an @ between two non-empty parts or a pseudonym anywhere (emitter/vectors/usage-vectors.json); the writer refuses a member that is not one of the event, and an identifier, subject or request id that is not an id or holds an @ between two non-empty parts or a pseudonym anywhere
 - id: REQ-AUDIT-136
   area: AUDIT
   statement: The configuration check MUST refuse, in a production scope, a log retention below the floor of the compliance profile that the project declares in AuditLog, naming the profile.
@@ -2524,3 +2524,43 @@ requirements:
     ref: audit-writer passes the catalogue's action_meters and the Meter items to the writer; its check passes without a Meter document when no usage log is declared, and fails without one when a usage log is declared
   - kind: integration-test
     ref: the loader leaves an optional kind that is not served out of the set, and keeps one in force that goes missing
+- id: REQ-AUDIT-257
+  area: AUDIT
+  statement: The writer MUST list in the usage log's seal entry, as `void`, the held usage events of a message it refuses when the message comes again, and forget them in the same write of its state.
+  rationale: Such an event will never have its record, and a reader must be able to tell it apart from a use the audit log records (record 0030).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a crash between the logs holds two events; the repeat refused under a catalogue without its action seals the usage log with a seal entry of no record that voids both ids, and the state holds none
+- id: REQ-AUDIT-258
+  area: AUDIT
+  statement: A reader of the usage log MUST subtract the usage events that a seal entry of the usage log voids.
+  rationale: A voided event is in the usage log without a record, and counting it would bill a use the audit log never records (record 0030).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a total of the usage log with a voided event leaves it out (planned with the reader, plan step 3)
+- id: REQ-AUDIT-259
+  area: AUDIT
+  statement: A start of the writer MUST clear the held usage events of a record that it adopts.
+  rationale: The record is then in the audit log, so its events are complete and no longer held (record 0030).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: events held after a crash between the logs, then a repeat that crashes before the state; the next start adopts the record and holds no event
+- id: REQ-AUDIT-260
+  area: AUDIT
+  statement: A writer under a lease MUST check its lease between writing the usage log and the audit log of a batch, and write nothing to the audit log once the lease is lost.
+  rationale: The replica that takes over adopts the usage events and holds them, so the usage is stored once (record 0030).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a lease lost while the usage log is written leaves the audit log untouched; the replica that takes over holds the events and stores the record and each event once

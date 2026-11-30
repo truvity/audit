@@ -15,7 +15,7 @@ One bucket for each project, one prefix for each log kind.
 | `state/seen/<hour>-<digest>` | Write-once segments of remembered record ids ([writer state](writer-state.md)) | The writer |
 | `quarantine/<sha384>` | A message the writer refused, kept whole, sealed under the evidence key of its tenant (the scope's own when its record names none or cannot be read, and then the report names no tenant, [0025](../decisions/0025-a-record-with-no-tenant.md)) | The writer |
 
-`<log>` names one writer instance's log: a cluster keeps one log per node.
+`<log>` names one log. A writer without a lease, such as one per node on a board, keeps one log per instance. Under a lease the replicas of a project write one log, one at a time ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#one-active-replica-by-lease)), and the paths do not change.
 
 ## Inside a log prefix
 
@@ -32,7 +32,16 @@ The origin line of a checkpoint is `<host>/<scope>/<project>/<kind>/<log>`.
 
 ## A checkpoint
 
-A checkpoint is a C2SP [signed note](https://c2sp.org/signed-note) of signature type 0x02 (ECDSA over SHA-256, key curve P-256), whose text is a [tlog-checkpoint](https://c2sp.org/tlog-checkpoint): the origin line, the size and the root hash. The writer writes no extension line. A reader accepts the extension lines that the specification allows. A witness adds a [cosignature](https://c2sp.org/tlog-cosignature) line.
+A checkpoint is a C2SP [signed note](https://c2sp.org/signed-note) of signature type 0x02 (ECDSA over SHA-256, key curve P-256), whose text is a [tlog-checkpoint](https://c2sp.org/tlog-checkpoint): the origin line, the size and the root hash. A reader accepts the extension lines that the specification allows. A witness adds a [cosignature](https://c2sp.org/tlog-cosignature) line.
+
+**The epoch line.** A writer under a lease adds one extension line, `epoch <n>`: the epoch of its lease ([writer state](writer-state.md#the-lease-and-its-epoch)), in decimal with no leading zero. A writer without a lease writes no extension line, so its checkpoints are the bytes they were before the lease. The signature covers the line. A generic verifier skips it: `golang.org/x/mod/sumdb/note`, the reference verifier of the signed-note standard and the test verifier open such a checkpoint. The writer reads back its own epoch line and refuses any other extension. The epoch is never in a path: `checkpoints/<size>` keeps its name, so two writers of different epochs still collide on one name.
+
+```text
+example.com/dev/example-a/audit/main
+3
+<root hash, base64>
+epoch 2
+```
 
 The key ID of a type 0x02 key is the first four octets of the SHA-256 of the DER `SubjectPublicKeyInfo`. The verifier key is `name+hex(key ID)+base64(0x02 || SubjectPublicKeyInfo)`.
 
@@ -85,4 +94,4 @@ The memory of a verification grows with the number of checkpoints (8 octets each
 
 ## Built and planned
 
-Built: the layout, the checkpoint history and the writer's reader of it, in the writer, which moved here from sluis with its tests ([writer/](../../writer/README.md)); the test of the earlier writer's bytes reads checkpoints that sluis's writer made. sluis's `sluis audit verify` reads the same layout. Planned: the layout on S3 (atoom's `blob/s3` fits the writer's blob port; linking it is a later pull request), the cosignature lines, and audit's own `audit verify` ([plan](../plan.md) step 4).
+Built: the layout, the checkpoint history and the writer's reader of it, and the epoch line of a writer under a lease, in the writer, which moved here from sluis with its tests ([writer/](../../writer/README.md)); the test of the earlier writer's bytes reads checkpoints that sluis's writer made. sluis's `sluis audit verify` reads the same layout. Planned: the layout on S3 (atoom's `blob/s3` fits the writer's blob port; linking it is a later pull request), the cosignature lines, and audit's own `audit verify` ([plan](../plan.md) step 4).

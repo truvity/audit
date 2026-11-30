@@ -2574,10 +2574,10 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: every create of the holder carries its stop point, and a create held past it is not sent and leaves the blob unchanged (TestAWriteDelayedPastTheStopPointIsNeverSent)
+    ref: every create and put of the holder carries its stop point, and a create, a put of the state or a put of the pointer held past it is not sent, fails as the lost lease and leaves the object unchanged (TestAWriteDelayedPastTheStopPointIsNeverSent, TestAPutDelayedPastTheStopPointIsNeverSent); a holder whose write reaches its stop point becomes a standby and does not exit (TestAWriteAtTheStopPointMakesTheHolderAStandbyAndNotAnExit)
 - id: REQ-AUDIT-252
   area: AUDIT
-  statement: A writer that takes the lease over MUST write its epoch into the writer's state before any other object it writes.
+  statement: A writer that takes the lease over MUST write its epoch into the writer's state before any object it writes beyond those that the entries it adopts determine.
   rationale: A stale holder's next read or put of the state then finds it moved, on an empty log too (record 0020).
   level: MUST
   status: done
@@ -2594,7 +2594,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: a renewal and a take whose replies are lost leave the holder holding, with no takeover and its stream open (TestALostReplyOfTheHoldersOwnWriteDoesNotLoseTheLease)
+    ref: a renewal and a take whose replies are lost leave the holder holding, with no takeover and its stream open (TestALostReplyOfTheHoldersOwnWriteDoesNotLoseTheLease); through the renewals of keep, a lost reply of a write that landed confirms that write's send time, a late earlier write of the same version confirms nothing, and a moved version that is the holder's own is taken and renewed at once (TestALostReplyOfARenewalThatLandedConfirmsItsOwnSendTime, TestALateEarlierRenewalIsNotCreditedToTheLaterOne, TestAMovedVersionThatIsTheHoldersOwnIsTakenAndRenewedAtOnce)
 - id: REQ-AUDIT-254
   area: AUDIT
   statement: A writer under a lease MUST skip a partial bundle beyond the log that does not continue it, taking the widest partial that does at its start, and stepping over its width in groups of at least one record each, or giving the batch back when it cannot.
@@ -2604,7 +2604,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: a new holder starts over a stale partial and goes on (TestAStalePartialBundleBeyondTheLogIsSkippedAtTheStart, TestALostPutOfTheStateNamesTheNewerEpoch); a batch steps over the stale width in two groups, and one that cannot is given back with the log unchanged (TestABatchStepsOverTheWidthOfAStalePartialBundle)
+    ref: a new holder starts over a stale partial and goes on (TestAStalePartialBundleBeyondTheLogIsSkippedAtTheStart, TestALostPutOfTheStateNamesTheNewerEpoch); a batch steps over the stale width in two groups, and one that cannot is given back with the log unchanged (TestABatchStepsOverTheWidthOfAStalePartialBundle); a stale partial of the usage log is stepped over too (TestABatchStepsOverAStalePartialOfTheUsageLog), and a split batch names its voids in its first group (TestASplitBatchCarriesItsVoidsInItsFirstGroup)
 - id: REQ-AUDIT-255
   area: AUDIT
   statement: The writer MUST stop with an error that names the path and says to start a new log when a full bundle or full hash tile at the log's next index is not the log's.
@@ -2624,4 +2624,4 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: two replicas over one store, blob and transport, the standby taking over a dead holder after the lease and the margin with every record once (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); a holder whose wall clock is an hour ahead or behind is taken over only after the lease and the margin of its last write (TestTheTakeoverReadsNoClockOfTheHolder)
+    ref: two replicas over one store, blob and transport, the standby taking over a dead holder no earlier than the lease and the margin on its own clock, counted in steps, with every record once (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); a holder whose wall clock is an hour ahead or behind is taken over only after the lease and the margin of its last write (TestTheTakeoverReadsNoClockOfTheHolder)

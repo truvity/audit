@@ -1,6 +1,7 @@
 package writerd
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -79,10 +80,13 @@ func LeaseKey(scope, project string) string {
 	return "audit-writer/" + scope + "/" + project + "/lease"
 }
 
-// leaseValue is the bytes of the lease item: who holds it and until when, in milliseconds of the holder's wall clock.
+// leaseValue is the bytes of the lease item: who holds it and until when, in milliseconds of the holder's wall clock, and the
+// number of the write among the writes of its owner, so that no two writes of one owner have the same bytes: a replica that finds
+// its own bytes in the item knows which of its writes landed.
 type leaseValue struct {
 	Owner   string `json:"owner"`
 	Expires int64  `json:"expires_ms"`
+	Seq     uint64 `json:"seq"`
 }
 
 // lease is one replica's view of the lease.
@@ -99,6 +103,7 @@ type lease struct {
 	confirmed        time.Duration // when the last confirmed write was sent, on mono
 	lost             bool
 	standbyLogged    bool
+	seq              uint64 // the number of this replica's last write
 }
 
 // newLease makes the lease of a writer. The owner id is the replica's name and a random part drawn at start, so that a replica
@@ -198,7 +203,7 @@ func (l *lease) acquire(ctx context.Context) (uint64, error) {
 			cond.Expect = &storev1alpha1.Condition_Version{Version: ver}
 		}
 		sent := l.mono()
-		ver, err := l.write(ctx, cond)
+		ver, _, err := l.write(ctx, cond)
 		if connect.CodeOf(err) == connect.CodeAborted {
 			continue // another replica wrote first
 		}
@@ -222,23 +227,28 @@ func (l *lease) ownedBy(it *storev1alpha1.DriverItem) bool {
 	return it != nil && json.Unmarshal(it.GetValue(), &v) == nil && v.Owner == l.owner
 }
 
-// write makes or renews the lease under the condition, with an expiry one lease from now, and returns the version it made.
-func (l *lease) write(ctx context.Context, cond *storev1alpha1.Condition) (uint64, error) {
-	value, err := json.Marshal(leaseValue{Owner: l.owner, Expires: l.now().Add(l.dur).UnixMilli()})
+// write makes or renews the lease under the condition, with an expiry one lease from now, and returns the version it made and
+// the bytes it sent.
+func (l *lease) write(ctx context.Context, cond *storev1alpha1.Condition) (uint64, []byte, error) {
+	l.mu.Lock()
+	l.seq++
+	seq := l.seq
+	l.mu.Unlock()
+	value, err := json.Marshal(leaseValue{Owner: l.owner, Expires: l.now().Add(l.dur).UnixMilli(), Seq: seq})
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	res, err := l.store.Transact(ctx, connect.NewRequest(&storev1alpha1.TransactRequest{
 		Conditions: []*storev1alpha1.Condition{cond},
 		Puts:       []*storev1alpha1.Put{{Key: []byte(l.key), Value: value}},
 	}))
 	if err != nil {
-		return 0, err
+		return 0, value, err
 	}
 	if items := res.Msg.GetItems(); len(items) == 1 && items[0].GetVersion() > 0 {
-		return items[0].GetVersion(), nil
+		return items[0].GetVersion(), value, nil
 	}
-	return 0, errors.New("the lease store did not say the version it wrote")
+	return 0, value, errors.New("the lease store did not say the version it wrote")
 }
 
 // left is how long this replica may still write: two thirds of the lease after the last confirmed write was sent.
@@ -297,7 +307,7 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 		ver := l.version
 		l.mu.Unlock()
 		sent := l.mono()
-		nv, err := l.write(rctx, &storev1alpha1.Condition{Key: []byte(l.key), Expect: &storev1alpha1.Condition_Version{Version: ver}})
+		nv, sentValue, err := l.write(rctx, &storev1alpha1.Condition{Key: []byte(l.key), Expect: &storev1alpha1.Condition_Version{Version: ver}})
 		cancel()
 		switch {
 		case err == nil:
@@ -309,7 +319,7 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 		case connect.CodeOf(err) == connect.CodeAborted:
 			// The version moved. When the item still names this replica, a renewal of its own landed earlier and its reply was
 			// lost: its version is taken, and a renewal follows at once, since that write's time is not known.
-			if v, ok := l.own(ctx); ok {
+			if v, _, ok := l.own(ctx); ok {
 				l.mu.Lock()
 				l.version = v
 				l.mu.Unlock()
@@ -320,13 +330,19 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 			lose("another replica wrote the lease")
 			return
 		default:
-			// The reply did not come. When the item names this replica at the next version, this write landed: it was sent at
-			// sent, so it confirms the lease from then.
-			if v, ok := l.own(ctx); ok && v == ver+1 {
+			// The reply did not come. When the item holds the very bytes this write sent, at the next version, this write landed:
+			// it was sent at sent, so it confirms the lease from then. When it holds other bytes of this replica's, an earlier
+			// write landed late: its version is taken, nothing is confirmed, and a renewal follows at once.
+			if v, have, ok := l.own(ctx); ok && v > ver {
+				mine := v == ver+1 && bytes.Equal(have, sentValue)
 				l.mu.Lock()
-				l.version, l.confirmed = v, sent
+				l.version = v
+				if mine {
+					l.confirmed = sent
+				}
 				l.mu.Unlock()
-				slog.Warn("a renewal of the lease landed but its reply was lost; its version is taken")
+				slog.Warn("a renewal of the lease landed but its reply was lost; its version is taken", "this_write", mine)
+				now = !mine
 				continue
 			}
 			slog.Warn("the lease was not renewed", "err", err)
@@ -334,19 +350,19 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 	}
 }
 
-// own reads the item and returns its version when it names this replica's owner id.
-func (l *lease) own(ctx context.Context) (uint64, bool) {
+// own reads the item and returns its version and its bytes when it names this replica's owner id.
+func (l *lease) own(ctx context.Context) (uint64, []byte, bool) {
 	left := l.left()
 	if left <= 0 {
-		return 0, false
+		return 0, nil, false
 	}
 	rctx, cancel := context.WithTimeout(ctx, left)
 	defer cancel()
 	res, err := l.store.Get(rctx, connect.NewRequest(&storev1alpha1.ItemGetRequest{Key: []byte(l.key), Linearizable: true}))
 	if err != nil || !l.ownedBy(res.Msg.GetItem()) {
-		return 0, false
+		return 0, nil, false
 	}
-	return res.Msg.GetItem().GetVersion(), true
+	return res.Msg.GetItem().GetVersion(), res.Msg.GetItem().GetValue(), true
 }
 
 // stop is the time after which this replica sends nothing to the blob: its stop point, two thirds of the lease after the last

@@ -184,10 +184,28 @@ type replicaBlob struct {
 	Blob
 	writes       atomic.Int64
 	crashPointer atomic.Bool
-	delay        atomic.Int64 // nanoseconds
+	delay        atomic.Int64 // nanoseconds, before each create
+	delayOnce    atomic.Int64 // nanoseconds, before the next create only
+	putDelay     atomic.Int64 // nanoseconds, before each put whose path ends with putDelayOn
+	putDelayOn   atomic.Pointer[string]
 
-	mu        sync.Mutex
-	deadlines []time.Time
+	mu           sync.Mutex
+	deadlines    []time.Time // of each create
+	putDeadlines []time.Time // of each put
+}
+
+// holdRequest waits d before a request is sent, and refuses to send it when its deadline passed meanwhile, as a client does.
+func holdRequest(ctx context.Context, d time.Duration) error {
+	if d > 0 {
+		select {
+		case <-time.After(d):
+		case <-ctx.Done():
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
+	return nil
 }
 
 func (b *replicaBlob) Create(ctx context.Context, r *connect.Request[blobv1alpha1.CreateRequest]) (*connect.Response[blobv1alpha1.CreateResponse], error) {
@@ -195,14 +213,8 @@ func (b *replicaBlob) Create(ctx context.Context, r *connect.Request[blobv1alpha
 	b.mu.Lock()
 	b.deadlines = append(b.deadlines, dl)
 	b.mu.Unlock()
-	if d := time.Duration(b.delay.Load()); d > 0 {
-		select {
-		case <-time.After(d):
-		case <-ctx.Done():
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, connect.NewError(connect.CodeDeadlineExceeded, err)
+	if err := holdRequest(ctx, time.Duration(b.delay.Load()+b.delayOnce.Swap(0))); err != nil {
+		return nil, err
 	}
 	b.writes.Add(1)
 	return b.Blob.Create(ctx, r)
@@ -211,6 +223,15 @@ func (b *replicaBlob) Create(ctx context.Context, r *connect.Request[blobv1alpha
 func (b *replicaBlob) Put(ctx context.Context, r *connect.Request[blobv1alpha1.PutRequest]) (*connect.Response[blobv1alpha1.PutResponse], error) {
 	if b.crashPointer.Load() && strings.HasSuffix(r.Msg.GetPath(), "/checkpoint") {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the replica died"))
+	}
+	dl, _ := ctx.Deadline()
+	b.mu.Lock()
+	b.putDeadlines = append(b.putDeadlines, dl)
+	b.mu.Unlock()
+	if on := b.putDelayOn.Load(); on != nil && strings.HasSuffix(r.Msg.GetPath(), *on) {
+		if err := holdRequest(ctx, time.Duration(b.putDelay.Load())); err != nil {
+			return nil, err
+		}
 	}
 	b.writes.Add(1)
 	return b.Blob.Put(ctx, r)
@@ -319,6 +340,15 @@ type manualClock struct {
 	mu    sync.Mutex
 	now   time.Duration
 	moved chan struct{} // closed and replaced at each advance
+	ticks int           // one at each wait begun and at each move a waiter saw
+}
+
+// seen is the count of waits begun and of moves seen by a waiter: after an advance, it grows once the replica has seen the move or
+// has begun a new wait from the new time.
+func (c *manualClock) seen() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ticks
 }
 
 func newManualClock() *manualClock { return &manualClock{moved: make(chan struct{})} }
@@ -331,11 +361,16 @@ func (c *manualClock) mono() time.Duration {
 
 func (c *manualClock) sleep(ctx context.Context, d time.Duration) {
 	c.mu.Lock()
-	until := c.now + d
+	until, last := c.now+d, c.now
+	c.ticks++
 	c.mu.Unlock()
 	for {
 		c.mu.Lock()
 		now, moved := c.now, c.moved
+		if now != last { // a move seen here, whether the wait woke for it or found it already made
+			c.ticks++
+			last = now
+		}
 		c.mu.Unlock()
 		if now >= until {
 			return
@@ -451,23 +486,23 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	if err := ra.result(t); !errors.As(err, new(*fatalError)) {
 		t.Fatalf("A returned %v, want the failure it died of", err)
 	}
-	died := time.Now()
 	if n := e.tr.ackedCount(); n != 3 {
 		t.Fatalf("%d acknowledged; A died before it acknowledged its second batch", n)
 	}
-	if len(st.takeoverList()) != 0 {
-		t.Fatal("B took over before its clock moved")
-	}
-	// A's stream is closed before B opens one. Then time passes on B's clock until B takes over: in steps of a third of the lease
-	// and the margin, so that a step that lands just after the takeover leaves B more than a third of its lease to write in.
+	// A's stream is closed before B opens one. Then B's clock moves a second at a time, and each step waits until B has seen it,
+	// so B takes over at the first step that it may: when the lease and the margin have passed on its clock since it saw A's last
+	// version. A takeover that ignored the margin would come at step 60, not 61.
 	e.tr.waitIdle(context.Background())
-	wait(t, "B to take over", func() bool {
-		if len(st.takeoverList()) == 0 {
-			bclk.advance((longLease.Duration + longLease.Skew) / 3)
-			return false
-		}
-		return true
-	})
+	steps := 0
+	for len(st.takeoverList()) == 0 {
+		n := bclk.seen()
+		bclk.advance(time.Second)
+		steps++
+		wait(t, "B to see the step", func() bool { return len(st.takeoverList()) > 0 || bclk.seen() > n })
+	}
+	if want := int((longLease.Duration + longLease.Skew) / time.Second); steps < want {
+		t.Fatalf("B took over after %d s on its clock, want the lease and the margin, %d s", steps, want)
+	}
 	wait(t, "B to take over and acknowledge the batch A sealed", func() bool { return e.tr.ackedCount() == 5 })
 	batch(2)
 	wait(t, "B's own batch", func() bool { return e.tr.ackedCount() == 7 })
@@ -476,9 +511,6 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	tk := st.takeoverList()
 	if len(tk) != 1 || !strings.HasPrefix(tk[0].from, "replica-a-") || !strings.HasPrefix(tk[0].to, "replica-b-") {
 		t.Fatalf("takeovers = %+v, want one from A to B", tk)
-	}
-	if tk[0].at.Before(died) {
-		t.Fatalf("B took over at %v, before A died at %v", tk[0].at, died)
 	}
 	epochB := tk[0].version
 	if epochB <= 1 {

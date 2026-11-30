@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,17 +20,14 @@ func runArgs(t *testing.T, args ...string) (int, string) {
 	return code, out.String() + errb.String()
 }
 
-// base is a set of flags that parses: every switch on its socket or directory side.
+// base is a set of flags that parses: every switch on its socket or directory side, over a directory of the writer's two documents
+// signed by a publisher that the pins name.
 func base(t *testing.T) []string {
 	t.Helper()
-	dir := t.TempDir()
-	pins := filepath.Join(dir, "pins")
-	if err := os.WriteFile(pins, []byte("pins"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return []string{"--project", "example", "--scope", "dev", "--instance", "writer-0",
-		"--transport-socket", filepath.Join(dir, "receive.sock"), "--blob-socket", filepath.Join(dir, "blob.sock"),
-		"--config-dir", dir, "--seal-socket", filepath.Join(dir, "seal.sock"), "--publisher-pins", pins}
+	d := newDocs(t)
+	d.put(t, "AuditLog", auditLogItem(), 1)
+	d.put(t, "AuditCatalogue", catalogueItem(), 1)
+	return d.flags(t)
 }
 
 // without drops a flag and its value.
@@ -106,42 +101,9 @@ func TestTheFlagsAreRefusedUnlessEverySwitchIsExactlyOne(t *testing.T) {
 	}
 }
 
-// fakeLoader stands in for the adapter over the loader of audit's kinds.
-type fakeLoader struct {
-	pins []byte
-	err  error
-}
-
-func (l *fakeLoader) Load(_ context.Context, src Source, pins []byte) (writerd.Documents, error) {
-	l.pins = pins
-	if src == nil {
-		return nil, errors.New("no source")
-	}
-	return nil, l.err
-}
-
-func withLoader(t *testing.T, l DocumentLoader) {
-	t.Helper()
-	old := loader
-	loader = l
-	t.Cleanup(func() { loader = old })
-}
-
-// The host builds the writer on the sockets and the source of the flags, and hands the loader the source and the publisher pins. Until
-// the loader exists, no writer starts.
-func TestTheHostBuildsTheWriterOnTheSwitchesItIsGiven(t *testing.T) {
+// The in-process blob/s3 is built with the writer's two pointers declared, and a prefix that is not path segments is a usage error.
+func TestTheS3BlobDeclaresTheWritersPointers(t *testing.T) {
 	b := base(t)
-	if code, out := runArgs(t, append([]string{"check"}, b...)...); code != exitFailure || !strings.Contains(out, "not built yet") {
-		t.Fatalf("without a loader: exit %d, %s", code, out)
-	}
-	l := &fakeLoader{err: errors.New("a document does not verify")}
-	withLoader(t, l)
-	if code, out := runArgs(t, append([]string{"check"}, b...)...); code != exitFailure || !strings.Contains(out, "does not verify") {
-		t.Fatalf("a loader that refuses: exit %d, %s", code, out)
-	}
-	if string(l.pins) != "pins" {
-		t.Fatalf("the loader was given the pins %q", l.pins)
-	}
 	f, err := parse("serve", append(without(b, "--blob-socket"), "--blob-s3", "example", "--blob-s3-prefix", "logs/"), &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)

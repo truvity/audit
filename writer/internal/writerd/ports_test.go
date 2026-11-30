@@ -37,12 +37,18 @@ func TestThePointersAreTheOnesAnS3DriverTakes(t *testing.T) {
 	}
 }
 
-// A payload that begins with "{" is a bare record with no usage part; any other is the envelope of a message that carries
-// usage, which this writer refuses with the reason usage (docs/reference/emitters.md, "The message").
-func TestABarePayloadHasNoUsagePart(t *testing.T) {
-	for payload, want := range map[string]int{`{"a":1}`: 0, "{": 0, "\x01{}": 1, " {}": 1, "": 1} {
-		if got := usageParts([]byte(payload)); got != want {
-			t.Errorf("usageParts(%q) = %d, want %d", payload, got, want)
+// A payload that begins with "{" is a bare record and goes on to the checks; one that begins with 0x01 is the envelope of a message
+// that carries usage, which this writer refuses with the reason usage (record 0022); any other, an empty one included, is refused as
+// canonical.
+func TestOnlyABarePayloadGoesOnAndOnlyAnEnvelopeIsUsage(t *testing.T) {
+	for payload, want := range map[string]string{`{"a":1}`: "", "{": "", "\x01{}": reasonUsage, "\x01": reasonUsage, " {}": reasonCanonical,
+		"": reasonCanonical, "\x02{}": reasonCanonical, "[]": reasonCanonical} {
+		got := ""
+		if rej := payloadRefusal([]byte(payload)); rej != nil {
+			got = rej.Reason
+		}
+		if got != want {
+			t.Errorf("payloadRefusal(%q) = %q, want %q", payload, got, want)
 		}
 	}
 }

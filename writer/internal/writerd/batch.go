@@ -51,8 +51,8 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		)
 		if s.slowAttempts(m.GetId()) >= maxSlowAttempts {
 			rej = &rejection{reasonSchema, "record"}
-		} else {
-			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), m.GetPayload(), usageParts(m.GetPayload()))
+		} else if rej = payloadRefusal(m.GetPayload()); rej == nil {
+			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), m.GetPayload(), 0)
 		}
 		if rej != nil && rej.Reason == reasonRetry && rej.Path == pathStuck {
 			// Validations that timed out are still running (the engine, or the board's CPU, is stuck). No attempt is charged to
@@ -162,7 +162,7 @@ func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) 
 	}
 	sum := sha512.Sum384(raw)
 	name := hexOf(sum[:])
-	tenant := recordTenant(m.GetPayload())
+	tenant := recordTenant(payloadRecord(m.GetPayload()))
 	envelope, err := s.seal(ctx, tenant, quarantineKind, SealID(s.project, "quarantine", s.logID, name), raw)
 	if err != nil {
 		return fmt.Errorf("seal a refused message: %w", err)
@@ -240,15 +240,32 @@ func (s *Server) seal(ctx context.Context, tenant, kind, id string, plaintext []
 	return res.Msg.GetEnvelope(), nil
 }
 
-// usageParts is the number of usage parts of a payload the writer cannot read yet: none for a bare record, which is RFC 8785
-// JSON and begins with "{", and one for any other payload, which is the versioned envelope of a message that carries usage
-// (docs/reference/emitters.md, "The message"). The usage step fixes the envelope; until then the check refuses the message
-// with the reason usage, as sluis's writer refused a message with a usage part.
-func usageParts(payload []byte) int {
-	if len(payload) > 0 && payload[0] == '{' {
-		return 0
+// envelopeV1 is the first byte of the envelope of a message that carries usage events (record 0022).
+const envelopeV1 = 0x01
+
+// payloadRefusal refuses a payload that is not a bare record, before the record is checked. A bare record is RFC 8785 JSON and
+// begins with "{". A payload that begins with 0x01 is the envelope of a message that carries usage (record 0022): the writer's usage
+// path is not built yet, so it is refused with the reason usage, as sluis's writer refused a message with a usage part, and kept whole
+// in the quarantine. Any other payload, an empty one included, is no message of an emitter: it is refused as canonical.
+func payloadRefusal(payload []byte) *rejection {
+	switch {
+	case len(payload) > 0 && payload[0] == '{':
+		return nil
+	case len(payload) > 0 && payload[0] == envelopeV1:
+		return &rejection{reasonUsage, "usage"}
 	}
-	return 1
+	return &rejection{reasonCanonical, "record"}
+}
+
+// payloadRecord is the security record of a payload, for the tenant of its quarantined copy: the record of an envelope that the
+// emitter module splits, and the payload itself otherwise.
+func payloadRecord(payload []byte) []byte {
+	if len(payload) > 0 && payload[0] == envelopeV1 {
+		if rec, _, err := audit.SplitPayload(payload); err == nil {
+			return rec
+		}
+	}
+	return payload
 }
 
 // write is the durable part of a batch, in the order of 0029: bundles and tiles, the state in one conditional put,

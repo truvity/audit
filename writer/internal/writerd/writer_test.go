@@ -132,7 +132,7 @@ func openEntry(t *testing.T, e *env, entry map[string]any) []byte {
 
 // ---- tests
 
-// verifies: REQ-SEC-018, REQ-AUDIT-020, REQ-AUDIT-055, REQ-AUDIT-087, REQ-AUDIT-152
+// verifies: REQ-SEC-018, REQ-AUDIT-055, REQ-AUDIT-087, REQ-AUDIT-222, REQ-AUDIT-223
 func TestWriterWritesALogThatVerifies(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
@@ -186,8 +186,8 @@ func TestWriterWritesALogThatVerifies(t *testing.T) {
 			t.Fatalf("writer stamps = %v", w)
 		}
 	}
-	// A record with no tenant names none in its envelope, and is sealed under the scope's own evidence key (REQ-AUDIT-020;
-	// audit's record 0020: the seal scope that is empty).
+	// A record with no tenant names none in its envelope, and is sealed under the scope's own evidence key, the seal scope that
+	// is empty (record 0025).
 	if got, named := recs[2]["metadata"].(map[string]any)["tenant_uid"]; named {
 		t.Fatalf("the envelope of a tenantless record names tenant %v", got)
 	}
@@ -343,8 +343,22 @@ func TestManyBatchesCrossBundleAndTileBoundaries(t *testing.T) {
 	if !strings.Contains(out, "root") {
 		t.Fatalf("output = %q", out)
 	}
-	if got := len(recordEntries(logEntries(t, e.logDir()))); got != n {
+	es := logEntries(t, e.logDir())
+	if got := len(recordEntries(es)); got != n {
 		t.Fatalf("%d record entries, want %d", got, n)
+	}
+	// The tree reaches the second level of tiles, and the verifier reads it: a changed hash of tile/1 is refused.
+	l1 := filepath.Join(e.logDir(), filepath.FromSlash(tilePath(1, 0, len(es)>>tileHeight)))
+	b, err := os.ReadFile(l1) //nolint:gosec // a test directory
+	if err != nil {
+		t.Fatalf("no hash tile of level 1: %v", err)
+	}
+	b[0] ^= 1
+	if err := os.WriteFile(l1, b, 0o600); err != nil { //nolint:gosec // a test directory
+		t.Fatal(err)
+	}
+	if out, err := verifyLog(e.logDir(), e.verifier()); err == nil || !strings.Contains(err.Error(), "tile/1/") {
+		t.Fatalf("a changed tile of level 1: %v, %q", err, out)
 	}
 }
 
@@ -506,16 +520,19 @@ func TestAnUnknownActionIsQuarantinedSealedAndReported(t *testing.T) {
 	e.mustVerify(t)
 }
 
-// A payload that does not begin with "{" is not a bare record: it is the versioned envelope of a message that carries usage
-// (docs/reference/emitters.md, "The message"), which this writer does not read yet. It is refused with the reason usage and
-// kept whole, as sluis's writer refused a message with a usage part; the tenant of an envelope is not read, so it is kept
-// under the scope's own evidence key.
+// A payload that begins with 0x01 is the envelope of a message that carries usage (record 0022), whose usage path this writer
+// does not build yet. It is refused with the reason usage and kept whole, as sluis's writer refused a message with a usage
+// part. The record inside it is read with the emitter module's SplitPayload, so that the quarantined copy is sealed under the
+// evidence key of the tenant the record names.
 func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
 	e.start()
 	m := newMessage(t, em, "key.sign", "globex")
-	payload := append([]byte{0x01}, m.rec...)
+	payload, err := audit.EncodePayload(m.rec, [][]byte{[]byte(`{"id":"x/0"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.tr.push(&transportv1alpha1.Message{Id: m.uid, Payload: payload})
 	wait(t, "the message to be acknowledged", func() bool { return e.tr.ackedCount() == 1 })
 	reports, _ := filepath.Glob(filepath.Join(e.root, "quarantine", "*"))
@@ -523,7 +540,7 @@ func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
 		t.Fatalf("reports = %v", reports)
 	}
 	rep, got := openQuarantine(t, e, reports[0])
-	if _, named := rep["tenant"]; rep["reason"] != reasonUsage || rep["path"] != "usage" || named || !bytes.Equal(got.GetPayload(), payload) {
+	if rep["reason"] != reasonUsage || rep["path"] != "usage" || rep["tenant"] != "globex" || !bytes.Equal(got.GetPayload(), payload) {
 		t.Fatalf("report = %v, message = %v", rep, got)
 	}
 	if e.key.sealCount() != 1 {
@@ -531,6 +548,27 @@ func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
 	}
 }
 
+// A payload that is neither a bare record nor an envelope, an empty one included, is no message of an emitter: it is refused as
+// canonical, and kept under the scope's own evidence key.
+func TestAPayloadThatIsNeitherARecordNorAnEnvelopeIsRefusedAsCanonical(t *testing.T) {
+	e := newEnv(t)
+	e.start()
+	e.tr.push(&transportv1alpha1.Message{Id: "u1", Payload: []byte("\x02{}")})
+	e.tr.push(&transportv1alpha1.Message{Id: "u2", Payload: []byte(" {}")})
+	wait(t, "the messages to be acknowledged", func() bool { return e.tr.ackedCount() == 2 })
+	reports, _ := filepath.Glob(filepath.Join(e.root, "quarantine", "*"))
+	if len(reports) != 2 {
+		t.Fatalf("reports = %v", reports)
+	}
+	for _, r := range reports {
+		rep, _ := openQuarantine(t, e, r)
+		if _, named := rep["tenant"]; named || rep["reason"] != reasonCanonical || rep["path"] != "record" {
+			t.Fatalf("report = %v", rep)
+		}
+	}
+}
+
+// verifies: REQ-AUDIT-223
 func TestAMessageWithoutAReadableTenantIsQuarantinedUnderTheScopesOwnKey(t *testing.T) {
 	e := newEnv(t)
 	e.start()
@@ -580,8 +618,6 @@ func TestAnIdleLogSignsNothing(t *testing.T) {
 
 // The seal host refuses the writer (its rules do not admit it, or it is locked): nothing is sealed, written or
 // acknowledged, and the message is sealed once the seal host takes the writer again.
-//
-// verifies: REQ-AUDIT-159
 func TestWithoutASealNothingIsWrittenOrAcknowledged(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)

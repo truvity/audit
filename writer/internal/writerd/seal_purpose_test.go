@@ -23,7 +23,7 @@ import (
 //
 // It presents no grant: the rules of its seal host admit it by who it is (audit's record 0020).
 //
-// verifies: REQ-AUDIT-150, REQ-AUDIT-220
+// verifies: REQ-AUDIT-150, REQ-AUDIT-220, REQ-AUDIT-222, REQ-AUDIT-223
 func TestEveryEntryIsSealedUnderTheTenantsEvidenceKey(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)

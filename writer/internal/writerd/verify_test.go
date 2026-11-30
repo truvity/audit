@@ -30,8 +30,8 @@ import (
 // C2SP standard, the tile paths are torchwood's, and the tree is recomputed from the entry bundles with x/mod's tlog.
 //
 // It checks what docs/reference/log-layout.md lists: the signature of the checkpoint and of every checkpoints/<size>, their
-// origin and form, the name of each against its size, every entry against the hash tile that holds it, and the root of each
-// checkpoint against the tree of the entries. A refusal names the file and the reason with the suffixes of that page
+// origin and form, the name of each against its size, every entry against the hash tile that holds it, every hash tile of
+// every level against the entries, and the root of each checkpoint against the tree of the entries. A refusal names the file and the reason with the suffixes of that page
 // (.signature, .format, .origin, .name, .size, .entry, .inconsistent).
 
 // parseC2SPVerifier parses a verifier key the way the standard says, and refuses a key that is not type 0x02 over P-256.
@@ -171,6 +171,22 @@ func verifyLog(dir, vkey string) (string, error) {
 				return "", err
 			}
 			stored = append(stored, hs...)
+		}
+	}
+	// Every hash tile of every level that the tree of the checkpoint is read from holds the hashes of the entries, as
+	// tlog.TileHashReader reads them against the signed root.
+	for _, tile := range tlog.NewTiles(8, 0, head.size) {
+		tpath := torchwood.TilePath(tile)
+		have, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(tpath))) //nolint:gosec // a test directory
+		if err != nil {
+			return "", fmt.Errorf("%s.inconsistent: %w", tpath, err)
+		}
+		want, err := tlog.ReadTileData(tile, reader)
+		if err != nil {
+			return "", err
+		}
+		if !bytes.Equal(have, want) {
+			return "", fmt.Errorf("%s.inconsistent: the tile is not the hashes of the entries", tpath)
 		}
 	}
 	rootAt := func(size int64) (tlog.Hash, error) { return tlog.TreeHash(size, reader) }

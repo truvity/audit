@@ -1,23 +1,28 @@
 # The release of audit (docs/release.md). It starts on the root tag vX.Y.Z only, which the maintainer makes and signs by hand
 # (`just release-tag X.Y.Z`); this workflow never makes a tag. The tag of the Go module (emitter/vX.Y.Z) has a slash and does not match the
-# trigger: it is pushed first, the root tag alone last. Copied from atoom's release.yaml; audit releases libraries only (record 0016), so
-# there are no images to push.
+# trigger: it is pushed first, the root tag alone last. Copied from atoom's release.yaml: besides the libraries, the programs of
+# tools/release/binaries.tsv (audit-seal, audit-writer) are released as tarballs, .deb and .rpm packages and OCI images (records 0016 and
+# 0020).
 #
 # Four jobs. `gate` refuses a tag that is not a release tag, a commit that is not on master or whose run of check.yaml on master is not
 # green, and a tag set that is not the whole release (tools/release/verify-tags.sh), and finds the run of the candidate (candidate.yaml)
 # that built and smoked this commit (tools/release/candidate-run.sh). `consume` proves that the libraries can be consumed: `go get` of every
 # Go module through the public proxy and a smoke Rust crate against the git tag. `attest` makes a provenance attestation of the files of
 # the candidate (GitHub artifact attestations, keyless): it is the one job with an id-token, and it holds no other write permission.
-# `release` has the only write permission over contents, builds nothing, holds every file to the evidence of the candidate
-# (tools/release/check-dist.sh, evidence.sh verify), publishes the GitHub release as a draft first with every asset, makes it public only
-# when its checks pass, and then checks that the published release is immutable (tools/release/publish.sh; fails the job if it is not).
+# `release` has the only write permission over contents and packages, builds nothing, holds every file to the evidence of the candidate
+# (tools/release/check-dist.sh, evidence.sh verify), pushes the images (the executables of the tarballs, byte for byte, in a distroless
+# base; tools/release/images.sh) to ghcr.io/truvity/<program>:X.Y.Z, checks that every image can be pulled with no credential, makes the
+# SBOMs of the images, publishes the GitHub release as a draft first with every asset, makes it public only when its checks pass, and then
+# checks that the published release is immutable (tools/release/publish.sh; fails the job if it is not).
 #
-# Nothing is signed here (the tags are signed by the maintainer by hand). What carries trust: the signed tags, SHA256SUMS, and the GitHub
-# attestation of the files.
+# Nothing is signed here (the tags are signed by the maintainer by hand; artifact signing waits, as in atoom). What carries trust: the signed
+# tags, SHA256SUMS and a .sha256 beside every archive and package, an SPDX SBOM beside every tarball of a program and for every image, the
+# GitHub attestation of the files, the BuildKit provenance of every image, and release-images.txt with the digest of every image.
 #
 # Prerequisites (docs/release.md): tag rulesets on `v*` and `*/v*` that let only the owner create a tag and nobody update or delete one,
-# and immutable releases. The gate is in this file and GitHub runs the file of the tagged commit, so only those rulesets stop a tag on a
-# branch whose copy of the workflow has no gate.
+# immutable releases, and that the organisation lets a workflow publish public packages (the release checks that every image can be pulled
+# with no credential, and fails if one cannot). The gate is in this file and GitHub runs the file of the tagged commit, so only those
+# rulesets stop a tag on a branch whose copy of the workflow has no gate.
 name: Release
 
 on:
@@ -142,15 +147,16 @@ jobs:
         with:
           subject-checksums: dist/release/SHA256SUMS
 
-  # The one job that can change what users see: it holds the only write permission over contents of this workflow. It builds nothing: the
-  # files are the candidate's.
+  # The one job that can change what users see: it holds the only write permissions over contents and packages of this workflow. It builds
+  # nothing: the files are the candidate's, and an image is a distroless base with one of its executables added.
   release:
-    name: release (verify, draft, checks, publish)
+    name: release (verify, images, draft, checks, publish)
     needs: [gate, consume, attest]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
+      packages: write
       # Reads the artifacts of the candidate's run.
       actions: read
     steps:
@@ -191,9 +197,34 @@ jobs:
           # The changelog section of this version, up to the next section.
           awk -v h="## $version " 'index($0, h) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md >notes.md
           [ -s notes.md ] || { echo "release: refused: CHANGELOG.md has no section for $version" >&2; exit 1; }
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      # Every image as a multi-architecture manifest (linux/amd64 and linux/arm64) with a BuildKit provenance attestation. An image that a
+      # run of this release already pushed from this commit is kept, and one under the same tag from another commit is refused: a tag is
+      # never moved.
+      - name: Push the images
+        env:
+          TAG: ${{ github.ref_name }}
+        run: devbox run -- tools/release/images.sh push dist/release "${TAG#v}"
+      # The images are public: every one is pulled by digest with no credential, and the release fails for one that is not (the owner then
+      # sets the package public, docs/release.md).
+      - name: The images can be pulled with no credential
+        run: tools/release/images.sh check-public dist/release-images.txt
+      - name: The SBOMs of the images
+        run: |
+          set -euo pipefail
+          mkdir -p dist/images-release
+          devbox run -- tools/release/images.sh sboms dist/release-images.txt dist/images-release
+          cp dist/release-images.txt dist/images-release/
+          # The sums of these files, made beside them first: the shell creates the output before the command runs.
+          (cd dist/images-release && sha256sum -- * >../SHA256SUMS.images)
+          mv dist/SHA256SUMS.images dist/images-release/SHA256SUMS.images
       # A draft first with every asset, checked, then public, then checked for immutability (tools/release/publish.sh).
       - name: Draft, check, publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: tools/release/publish.sh "$TAG" notes.md dist/release/*
+        run: tools/release/publish.sh "$TAG" notes.md dist/release/* dist/images-release/*

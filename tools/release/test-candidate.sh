@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests of the candidate scripts on fixtures, with no build and no network (`just release-candidate-test`, part of `just check`):
-# candidate-scope.sh on a throw-away repository (the heading of CHANGELOG.md decides), assemble.sh and check-dist.sh on the archive of
-# HEAD, the evidence gate with candidate-mutants.sh on a directory of made-up files, and publish.sh against a stand-in for gh. The real
-# candidate runs the same mutants on its own bytes. Copied from atoom's tools/release/test-candidate.sh, with the files of this repository.
+# candidate-scope.sh on a throw-away repository (the heading of CHANGELOG.md decides), build.sh, assemble.sh, check-dist.sh and the
+# context of the images on a fixture program and the archive of HEAD, check-table.sh on the tree, the evidence gate with candidate-mutants.sh
+# on a directory of made-up files, and publish.sh against a stand-in for gh. The real candidate runs the same mutants on its own bytes.
+# Copied from atoom's tools/release/test-candidate.sh, with the files of this repository.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 tmp=$(mktemp -d)
@@ -91,16 +92,81 @@ if out=$(pub env FAKE_DROP=b 2>&1); then no "publish: a draft that lacks an asse
 if out=$(PATH="$bin:$PATH" GITHUB_REPOSITORY=o/r FAKE_LOG="$tmp/gh.log" FAKE_STATE="$tmp/gh.state" "$here/publish.sh" v0.2.0 "$tmp/notes.md" "$tmp/assets/a" "$tmp/dup/a" 2>&1); then no "publish: two assets of one name passed"; else ok "publish: two assets of one name are refused"; fi
 if out=$(PATH="$bin:$PATH" GITHUB_REPOSITORY=o/r FAKE_LOG="$tmp/gh.log" FAKE_STATE="$tmp/gh.state" "$here/publish.sh" 0.2.0 "$tmp/notes.md" "$tmp/assets/a" 2>&1); then no "publish: a tag without v passed"; else ok "publish: a tag that is not vX.Y.Z is refused"; fi
 
-# assemble.sh and check-dist.sh: the archive of HEAD is exactly the release; a file added, a false sum and a missing file are refused
+# build.sh, assemble.sh, check-dist.sh and images.sh context on a fixture program: the source archive of HEAD and the archives and packages
+# of the program are exactly the release; the same sources give the same bytes; a file added, a false sum, a missing file, another version
+# and a tarball that holds another file are refused; the images' build contexts hold the executables of the tarballs.
+fx=$tmp/fixture
+mkdir -p "$fx/cmd/audit-fixture"
+printf 'module example.com/fixture\n\ngo 1.27\n' >"$fx/go.mod"
+printf '# fixture\n' >"$fx/README.md"
+cat >"$fx/cmd/audit-fixture/main.go" <<'GO'
+package main
+
+import "fmt"
+
+var version = ""
+
+func main() { fmt.Println(version) }
+GO
+printf 'audit-fixture\t%s\t./cmd/audit-fixture\tA fixture program of the tests of the release scripts\n' "$fx" >"$tmp/binaries.tsv"
+fixture() { AUDIT_RELEASE_TABLE=$tmp/binaries.tsv AUDIT_BIN=$tmp/bin AUDIT_IMAGES=$tmp/images "$@"; }
 dist=$tmp/dist
-if out=$("$here/assemble.sh" 0.0.0 "$dist" 2>&1) && out=$("$here/check-dist.sh" "$dist" 0.0.0 2>&1); then ok "check-dist: the assembled archive of HEAD is the release"; else no "check-dist: the assembled release is refused"; echo "$out" >&2; fi
-if out=$("$here/check-dist.sh" "$dist" 0.0.1 2>&1); then no "check-dist: another version passed"; else ok "check-dist: another version is refused"; fi
+if out=$(fixture "$here/build.sh" 0.0.0 2>&1) && out=$(fixture "$here/assemble.sh" 0.0.0 "$dist" 2>&1) && out=$(fixture "$here/check-dist.sh" "$dist" 0.0.0 2>&1); then
+    ok "check-dist: the assembled release of a fixture program is the release"
+else
+    no "check-dist: the assembled release is refused"; echo "$out" >&2
+fi
+expect "the files of the release" "SHA256SUMS audit-0.0.0.tar.gz audit-0.0.0.tar.gz.sha256 audit-fixture-0.0.0-1.aarch64.rpm audit-fixture-0.0.0-1.aarch64.rpm.sha256 audit-fixture-0.0.0-1.x86_64.rpm audit-fixture-0.0.0-1.x86_64.rpm.sha256 audit-fixture_0.0.0-1_amd64.deb audit-fixture_0.0.0-1_amd64.deb.sha256 audit-fixture_0.0.0-1_arm64.deb audit-fixture_0.0.0-1_arm64.deb.sha256 audit-fixture_0.0.0_linux_amd64.tar.gz audit-fixture_0.0.0_linux_amd64.tar.gz.sbom.spdx.json audit-fixture_0.0.0_linux_amd64.tar.gz.sha256 audit-fixture_0.0.0_linux_arm64.tar.gz audit-fixture_0.0.0_linux_arm64.tar.gz.sbom.spdx.json audit-fixture_0.0.0_linux_arm64.tar.gz.sha256 metadata.json " "$(find "$dist" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')"
+if [ -s "$dist/SHA256SUMS" ] && fixture "$here/build.sh" 0.0.0 >/dev/null 2>&1 && fixture "$here/assemble.sh" 0.0.0 "$tmp/dist-again" >/dev/null 2>&1; then
+    same=$(cd "$dist" && grep -E '\.(tar\.gz|deb|rpm)$' SHA256SUMS | LC_ALL=C sort)
+    again=$(cd "$tmp/dist-again" && grep -E '\.(tar\.gz|deb|rpm)$' SHA256SUMS | LC_ALL=C sort)
+    if [ -n "$same" ] && [ "$same" = "$again" ]; then ok "a second build and assembly give the same archives and packages"; else no "a second build and assembly give other bytes: $(diff <(echo "$same") <(echo "$again") | tr '\n' ' ')"; fi
+else
+    no "the second build and assembly failed"
+fi
+if out=$(fixture "$here/check-dist.sh" "$dist" 0.0.1 2>&1); then no "check-dist: another version passed"; else ok "check-dist: another version is refused"; fi
 cp -r "$dist" "$tmp/dist-extra"; echo x >"$tmp/dist-extra/extra"
-if out=$("$here/check-dist.sh" "$tmp/dist-extra" 0.0.0 2>&1); then no "check-dist: an extra file passed"; else ok "check-dist: an extra file is refused"; fi
+if out=$(fixture "$here/check-dist.sh" "$tmp/dist-extra" 0.0.0 2>&1); then no "check-dist: an extra file passed"; else ok "check-dist: an extra file is refused"; fi
 cp -r "$dist" "$tmp/dist-sum"; printf 'x' >>"$tmp/dist-sum/audit-0.0.0.tar.gz"
-if out=$("$here/check-dist.sh" "$tmp/dist-sum" 0.0.0 2>&1); then no "check-dist: a changed archive passed"; else ok "check-dist: a changed archive (a false sum) is refused"; fi
+if out=$(fixture "$here/check-dist.sh" "$tmp/dist-sum" 0.0.0 2>&1); then no "check-dist: a changed archive passed"; else ok "check-dist: a changed archive (a false sum) is refused"; fi
 cp -r "$dist" "$tmp/dist-gone"; rm "$tmp/dist-gone/SHA256SUMS"
-if out=$("$here/check-dist.sh" "$tmp/dist-gone" 0.0.0 2>&1); then no "check-dist: a missing SHA256SUMS passed"; else ok "check-dist: a missing SHA256SUMS is refused"; fi
+if out=$(fixture "$here/check-dist.sh" "$tmp/dist-gone" 0.0.0 2>&1); then no "check-dist: a missing SHA256SUMS passed"; else ok "check-dist: a missing SHA256SUMS is refused"; fi
+cp -r "$dist" "$tmp/dist-nodeb"; rm "$tmp/dist-nodeb/audit-fixture_0.0.0-1_arm64.deb"
+if out=$(fixture "$here/check-dist.sh" "$tmp/dist-nodeb" 0.0.0 2>&1); then no "check-dist: a missing package passed"; else ok "check-dist: a missing package is refused"; fi
+# A tarball that holds one more file, with every sum made true again: only the check of its contents can refuse it.
+cp -r "$dist" "$tmp/dist-more"
+t=audit-fixture_0.0.0_linux_amd64.tar.gz
+mkdir "$tmp/more"; tar -xzf "$dist/$t" -C "$tmp/more"; echo x >"$tmp/more/extra"
+(cd "$tmp/more" && tar -cf - ./*) | gzip -n >"$tmp/dist-more/$t"
+(cd "$tmp/dist-more" && printf '%s  %s\n' "$(sha256sum "$t" | cut -d' ' -f1)" "$t" >"$t.sha256" && list_files() { find . -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort; } && list_files | grep -v -e '\.sha256$' -e '^SHA256SUMS$' | xargs sha256sum -- >SHA256SUMS)
+if out=$(fixture "$here/check-dist.sh" "$tmp/dist-more" 0.0.0 2>&1); then no "check-dist: a tarball with another file passed"
+elif grep -q "$t does not hold exactly" <<<"$out"; then ok "check-dist: a tarball with another file is refused"
+else no "check-dist: a tarball with another file is refused for another reason: $out"; fi
+if out=$(fixture "$here/images.sh" context "$dist" 0.0.0 2>&1); then
+    ctx=$tmp/images/audit-fixture
+    if [ -x "$ctx/linux/amd64/audit-fixture" ] && [ -x "$ctx/linux/arm64/audit-fixture" ] &&
+        cmp -s "$ctx/linux/amd64/audit-fixture" "$tmp/bin/linux_amd64/audit-fixture" &&
+        grep -qx 'USER 65532:65532' "$ctx/Dockerfile" && grep -qx 'ENTRYPOINT \["/usr/bin/audit-fixture"\]' "$ctx/Dockerfile" &&
+        grep -q '^FROM gcr.io/distroless/static-debian12:nonroot@sha256:[0-9a-f]\{64\}$' "$ctx/Dockerfile" &&
+        ! grep -q '@[A-Z]*@' "$ctx/Dockerfile"; then
+        ok "images: the build context holds the executables of the tarballs and a distroless, non-root Dockerfile"
+    else
+        no "images: the build context is not what it should be"
+    fi
+else
+    no "images: the build context failed"; echo "$out" >&2
+fi
+
+# check-table.sh: the table of the tree passes; a main left out and a row of another name are refused
+if out=$("$here/check-table.sh" 2>&1); then ok "check-table: the table of the tree passes"; else no "check-table: the table of the tree fails"; echo "$out" >&2; fi
+grep -v '^audit-seal	' "$here/binaries.tsv" >"$tmp/t-no-seal.tsv"
+if out=$(AUDIT_RELEASE_TABLE=$tmp/t-no-seal.tsv "$here/check-table.sh" 2>&1); then no "check-table: a main left out of the table passed"
+elif grep -q 'seal/cmd/audit-seal/main.go is a main that is not a row' <<<"$out"; then ok "check-table: a main left out of the table is refused"
+else no "check-table: a main left out is refused for another reason: $out"; fi
+sed 's/^audit-seal	/audit-sealer	/' "$here/binaries.tsv" >"$tmp/t-name.tsv"
+if out=$(AUDIT_RELEASE_TABLE=$tmp/t-name.tsv "$here/check-table.sh" 2>&1); then no "check-table: a row whose id is not its main passed"
+elif grep -q 'audit-sealer: the main package is ./cmd/audit-seal, not ./cmd/audit-sealer' <<<"$out"; then ok "check-table: a row's id is the name of its main"
+else no "check-table: a row of another name is refused for another reason: $out"; fi
 
 # the evidence gate, on a directory of made-up files
 files=$tmp/files

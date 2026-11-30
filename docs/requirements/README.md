@@ -49,6 +49,8 @@ REQ-AUDIT-220 to 223 are new in audit, with the move of the writer ([0020](../de
 
 REQ-AUDIT-231 to 236 are new in audit, with the writer's lease ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#one-active-replica-by-lease)): the lease item and its strict store, the figures of the lease, the holder that stops before its lease expires, the standby that neither reads nor writes, the fence of the epoch, and the epoch in the state, the checkpoints and the seal entries.
 
+REQ-AUDIT-237 to 239 are new in audit ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#what-moves), [releasing](../release.md#packages-and-images)): a release publishes every program in every form from the bytes its candidate smoked, an image is distroless and runs as a user that is not root, and every pushed image carries a provenance attestation.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

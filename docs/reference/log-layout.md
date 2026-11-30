@@ -11,7 +11,7 @@ One bucket for each project, one prefix for each log kind.
 | `audit/<log>/` | The security log | The project's writer |
 | `usage/<log>/` | The usage log | The project's writer |
 | `billing/` | The product's billing log, if it keeps one there | The product. No audit piece writes it. |
-| `state/writer-state` | The writer's state: a pointer, replaced by a conditional put | The writer |
+| `state/writer-state` | The writer's state: a pointer, replaced by a conditional put. It registers the positions of both logs in one put ([writer state](writer-state.md)). | The writer |
 | `state/seen/<hour>-<digest>` | Write-once segments of remembered record ids ([writer state](writer-state.md)) | The writer |
 | `quarantine/<sha384>` | A message the writer refused, kept whole, sealed under the evidence key of its tenant (the scope's own when its record names none or cannot be read, and then the report names no tenant, [0025](../decisions/0025-a-record-with-no-tenant.md)) | The writer |
 
@@ -85,4 +85,4 @@ The memory of a verification grows with the number of checkpoints (8 octets each
 
 ## Built and planned
 
-Built: the layout, the checkpoint history and the writer's reader of it, in the writer, which moved here from sluis with its tests ([writer/](../../writer/README.md)); the test of the earlier writer's bytes reads checkpoints that sluis's writer made. sluis's `sluis audit verify` reads the same layout. Planned: the layout on S3 (atoom's `blob/s3` fits the writer's blob port; linking it is a later pull request), the cosignature lines, and audit's own `audit verify` ([plan](../plan.md) step 4).
+Built: the layout of both log kinds, the checkpoint history and the writer's reader of it, in the writer, which moved here from sluis with its tests ([writer/](../../writer/README.md)). The writer writes the usage log under `usage/<log>/` with the same objects, an origin of its own and the same log key, and only for a batch that took a usage event ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)); the test of the earlier writer's bytes reads checkpoints that sluis's writer made. sluis's `sluis audit verify` reads the same layout. Planned: the layout on S3 (atoom's `blob/s3` fits the writer's blob port; linking it is a later pull request), the cosignature lines, and audit's own `audit verify` ([plan](../plan.md) step 4).

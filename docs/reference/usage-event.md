@@ -48,17 +48,33 @@ The key is `source` plus `id`, as CloudEvents and OpenMeter deduplicate. A bare 
 
 ## What the writer checks
 
-- the id is the record's `metadata.uid`, a slash and the position;
-- the meter is declared by the action's catalogue entry, and its unit and kind match;
-- the amount is within bounds;
-- the customer and the product are present, and the organisation, if present, is not empty;
-- no field holds personal data.
+The writer reads the envelope with the emitter module's `SplitPayload` ([0022](../decisions/0022-the-usage-envelope.md)), checks the record as any record, and then each event against the record:
 
-A message that fails any of these fails whole, security part included.
+- the event is RFC 8785 JSON, with no member but those above, `specversion` `1.0` and `datacontenttype` `application/json`;
+- the id is the record's `metadata.uid`, a slash and the position, and the `source` is the component of the record's `actor.user.uid` (`<component>@<scope>`);
+- the `time` is the record's time;
+- the meter is one that the catalogue's `action_meters` names for the record's action ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)) and a `Meter` document declares, not retired, recording the record's outcome, with the event's unit;
+- the amount is an integer within plus or minus (2^53 - 1);
+- the customer and the product are present, and the organisation, if present, is not empty;
+- no field holds personal data: each identifier, the `subject` and the request id have the form of an id (the type `ident` of [the action table](action-table-and-catalogue.md#value-types)), and none has the shape of an e-mail address or of a pseudonym.
+
+A message that fails any of these fails whole, security part included. It is refused with the reason `usage`, and the path names the member at fault (`usage[<n>].data.customer_id`), never a value. An envelope that `SplitPayload` refuses, and any envelope when the `AuditLog` declares no usage log, is refused with the path `usage`.
 
 ## The entry in the usage log
 
-The usage log is a log of its own, with the same layout as the security log ([log layout](log-layout.md)). Its entries have a clear envelope with the id, the time, the tenant and the event `type`, and the event sealed under the tenant's `evidence` key. It has no index.
+The usage log is a log of its own, with the same layout as the security log ([log layout](log-layout.md)). It has no index. An entry is RFC 8785 JSON ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)):
+
+| Member | Holds |
+|---|---|
+| `entry` | `usage` |
+| `id` | The event's id, `<uid>/<n>` |
+| `metadata.uid`, `metadata.tenant_uid` | The record's id and tenant. No `tenant_uid` when the record names none ([0025](../decisions/0025-a-record-with-no-tenant.md)). |
+| `time` | The time of use: the record's time, in milliseconds |
+| `type` | The meter |
+| `sealed` | The event, sealed under the evidence key of the record's tenant at `[scope, tenant or "-", "audit-entry", "<project>/usage/<log>/<uid>/<n>"]` |
+| `writer.instance`, `writer.recorded_at` | The writer's stamps: its instance and the time it recorded the entry, in milliseconds |
+
+The usage log takes a batch only when the batch took a usage event, and the batch ends with a seal entry of the audit log's shape whose `records` counts the usage entries. Refusals are counted once, in the audit log's seal entry.
 
 ## The time of a fact
 
@@ -85,4 +101,4 @@ A reader never merges two meters.
 
 ## Built and planned
 
-Built: the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)). Planned: the writer's checks of a usage part, its registration of both kinds in one write, and the readers' period rule. The writer's state and the log it would write to are built.
+Built: the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3).

@@ -215,7 +215,6 @@ func TestCheckPassesOnSignedDocumentsOfItsProject(t *testing.T) {
 	d := newDocs(t)
 	d.put(t, "AuditLog", auditLogItem(), 1)
 	d.put(t, "AuditCatalogue", catalogueItem(), 1)
-	d.putMeters(t, nil, 1)
 	d.serveBeside(t)
 	if code, out := d.check(t, d.flags(t)); code != exitOK {
 		t.Fatalf("exit %d: %s", code, out)
@@ -281,7 +280,6 @@ func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
 			d := newDocs(t)
 			d.put(t, "AuditLog", auditLogItem(), 1)
 			d.put(t, "AuditCatalogue", catalogueItem(), 1)
-			d.putMeters(t, nil, 1)
 			if tc.edit != nil {
 				tc.edit(t, d)
 			}
@@ -328,8 +326,8 @@ func TestAPinsFileThatIsNotOneIsAUsageError(t *testing.T) {
 }
 
 // The writer's documents carry the meters: the catalogue's action_meters (record 0028) and the Meter items, by name, with their unit,
-// kind, outcomes and whether retired. A check passes on a metered catalogue and its Meter document, and no writer starts without a
-// Meter document.
+// kind, outcomes and whether retired. A check passes on a metered catalogue and its Meter document. The Meter document is required
+// when the AuditLog declares a usage log, and optional otherwise.
 //
 // verifies: REQ-AUDIT-109, REQ-AUDIT-249
 func TestTheDocumentsCarryTheMetersOfEachAction(t *testing.T) {
@@ -359,10 +357,17 @@ func TestTheDocumentsCarryTheMetersOfEachAction(t *testing.T) {
 		t.Fatalf("meters %v", ms)
 	}
 
+	// Without a Meter document, a project with no usage log starts, and one with a usage log does not.
 	if err := os.Remove(filepath.Join(d.dir, "c", "meter.jws")); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := d.check(t, d.flags(t)); code != exitFailure || !strings.Contains(out, "read meter: not_found") {
-		t.Fatalf("without a Meter document: exit %d: %s", code, out)
+	if code, out := d.check(t, d.flags(t)); code != exitOK {
+		t.Fatalf("no usage log and no Meter document: exit %d: %s", code, out)
+	}
+	al := auditLogItem()
+	al["logs"] = append(al["logs"].([]any), map[string]any{"kind": "usage", "id": "main", "origin": "audit.example.com/dev/example/usage/main", "retention_days": 400})
+	d.put(t, "AuditLog", al, 2)
+	if code, out := d.check(t, d.flags(t)); code != exitFailure || !strings.Contains(out, "the AuditLog declares a usage log, and no Meter document is served") {
+		t.Fatalf("a usage log and no Meter document: exit %d: %s", code, out)
 	}
 }

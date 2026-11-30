@@ -2414,11 +2414,13 @@ requirements:
     ref: a batch without usage writes no usage log; a batch with two usage events ends the usage log with a seal entry of two records; a repeat whose events are held writes no usage entry
 - id: REQ-AUDIT-249
   area: AUDIT
-  statement: The writer MUST NOT start without a Meter document beside its AuditLog and AuditCatalogue.
-  rationale: The writer checks each usage event against the Meter documents (records 0007 and 0020); a project with no meter publishes a Meter document with no item.
+  statement: The writer MUST NOT start without a Meter document when its AuditLog declares a usage log, and starts without one when it declares none.
+  rationale: The writer checks each usage event against the Meter documents (records 0007 and 0020), and a project without usage has no meter to declare.
   level: MUST
   status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: audit-writer passes the catalogue's action_meters and the Meter items to the writer, and its check fails without a Meter document
+    ref: audit-writer passes the catalogue's action_meters and the Meter items to the writer; its check passes without a Meter document when no usage log is declared, and fails without one when a usage log is declared
+  - kind: integration-test
+    ref: the loader leaves an optional kind that is not served out of the set, and keeps one in force that goes missing

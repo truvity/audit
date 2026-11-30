@@ -14,8 +14,8 @@ import (
 // The writer's documents come from audit's configuration loader (github.com/truvity/audit/config, record 0023): it reads AuditLog,
 // AuditCatalogue and the Meter document through the source of the flags, verifies each as signed configuration against the publisher
 // pins, refuses an AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts
-// without that set. A project that declares no meter publishes a Meter document with no item (record 0020: the writer reads Meter
-// with usage).
+// without that set. The Meter document is required when the AuditLog declares a usage log, and optional otherwise, so that a project
+// without usage starts without one (REQ-AUDIT-249).
 
 // checkSet is the writer's own check of a set before the loader applies it: the catalogue as a start reads it, and the bucket of the
 // AuditLog against the blob switch.
@@ -24,8 +24,23 @@ func checkSet(f flags) func(*config.Set) error {
 		if err := writerd.CheckCatalogue(catalogueOf(s.AuditCatalogue())); err != nil {
 			return err
 		}
+		if err := checkMeters(s); err != nil {
+			return err
+		}
 		return checkBucket(s.AuditLog().GetBucket(), f)
 	}
+}
+
+// checkMeters refuses a set whose AuditLog declares a usage log and that has no Meter document: the writer checks every usage event
+// against the Meter documents (record 0007).
+func checkMeters(s *config.Set) error {
+	if _, ok := s.Document(config.KindMeter); ok {
+		return nil
+	}
+	if slices.ContainsFunc(s.AuditLog().GetLogs(), func(l *configv1alpha1.Log) bool { return l.GetKind() == "usage" }) {
+		return errors.New("meter: the AuditLog declares a usage log, and no Meter document is served")
+	}
+	return nil
 }
 
 // checkBucket compares the AuditLog's bucket with the blob switch (record 0023: the document's bucket is what the flags are checked
@@ -59,7 +74,7 @@ func (h *host) openDocuments(ctx context.Context, f flags) (writerd.Documents, e
 	}
 	h.closers = append(h.closers, stop)
 	l, err := config.New(ctx, config.Options{Source: src, Publishers: pins, Project: f.project, Scope: f.scope, Check: checkSet(f),
-		Kinds: []config.Kind{config.KindAuditLog, config.KindAuditCatalogue, config.KindMeter}})
+		Kinds: []config.Kind{config.KindAuditLog, config.KindAuditCatalogue, config.KindMeter}, Optional: []config.Kind{config.KindMeter}})
 	if err != nil {
 		return nil, err
 	}

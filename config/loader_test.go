@@ -3,6 +3,8 @@ package config
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -343,13 +345,14 @@ func TestOptionsAreChecked(t *testing.T) {
 	c.writerSet()
 	good := c.options()
 	cases := map[string]func(o *Options){
-		"no source":                func(o *Options) { o.Source = nil },
-		"no publisher":             func(o *Options) { o.Publishers = nil },
-		"only a co-signer":         func(o *Options) { o.Publishers = []policy.Publisher{c.by.publisher("AuditLog")} },
-		"an unknown kind":          func(o *Options) { o.Kinds = []Kind{"Boundary"} },
-		"a kind twice":             func(o *Options) { o.Kinds = []Kind{KindMeter, KindMeter} },
-		"AuditLog with no project": func(o *Options) { o.Project = "" },
-		"AuditLog with no scope":   func(o *Options) { o.Scope = "" },
+		"no source":                      func(o *Options) { o.Source = nil },
+		"no publisher":                   func(o *Options) { o.Publishers = nil },
+		"only a co-signer":               func(o *Options) { o.Publishers = []policy.Publisher{c.by.publisher("AuditLog")} },
+		"an unknown kind":                func(o *Options) { o.Kinds = []Kind{"Boundary"} },
+		"a kind twice":                   func(o *Options) { o.Kinds = []Kind{KindMeter, KindMeter} },
+		"an optional kind not asked for": func(o *Options) { o.Optional = []Kind{KindMeter} },
+		"AuditLog with no project":       func(o *Options) { o.Project = "" },
+		"AuditLog with no scope":         func(o *Options) { o.Scope = "" },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -405,5 +408,52 @@ func TestRunFollowsTheDirectory(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+}
+
+// An optional kind that the source does not serve is absent from the set, and a start does not need it; once it is served it is
+// verified as any document, and once one is in force a pass that does not find it keeps the set in force.
+//
+// verifies: REQ-AUDIT-249
+func TestAnOptionalKindMayBeAbsent(t *testing.T) {
+	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c.writerSet()
+	opts := c.options()
+	opts.Kinds = []Kind{KindAuditLog, KindAuditCatalogue, KindMeter}
+	opts.Optional = []Kind{KindMeter}
+	l := c.load(opts)
+	if _, ok := l.Current().Document(KindMeter); ok || l.Current().Meters() != nil {
+		t.Fatal("an absent optional document is in the set")
+	}
+	if out := l.Reload(context.Background()); out.Result != Unchanged {
+		t.Fatalf("a pass with the optional document still absent: %+v", out)
+	}
+
+	c.put(KindMeter, 1, map[string]any{"example.api.requests": meterItem("example.api.requests")})
+	if out := l.Reload(context.Background()); out.Result != Applied {
+		t.Fatalf("the optional document once served: %+v", out)
+	}
+	if _, ok := l.Current().Meters()["example.api.requests"]; !ok {
+		t.Fatal("the served optional document is not in the set")
+	}
+
+	if err := os.Remove(filepath.Join(c.dir, KindMeter.Name()+".jws")); err != nil {
+		t.Fatal(err)
+	}
+	if out := l.Reload(context.Background()); out.Result != Unavailable {
+		t.Fatalf("an optional document in force that is gone: %+v, want Unavailable", out)
+	}
+	if _, ok := l.Current().Meters()["example.api.requests"]; !ok {
+		t.Fatal("the set in force lost its optional document")
+	}
+
+	// Without the option the kind is required.
+	opts.Optional = nil
+	c2 := newConfigDir(t, newSigner(t, "publisher-a"))
+	c2.writerSet()
+	o2 := c2.options()
+	o2.Kinds = opts.Kinds
+	if l, err := New(context.Background(), o2); l != nil || err == nil {
+		t.Fatal("a required kind that is not served started")
 	}
 }

@@ -2,6 +2,8 @@
 
 `audit-seal`, audit's host of atoom's [`seal` block](https://github.com/truvity/atoom/blob/master/blocks/seal/docs/seal-block.md) ([0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). It links the block with a key driver and a store driver in its process and serves the seal port on a UNIX socket. It holds keys and writes no log. It runs beside each writer replica, in the same pod as a separate container with its own uid, so the writer's process never holds a key that opens what it wrote ([0002](../docs/decisions/0002-pieces-and-holders.md), [0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md)).
 
+**On Kubernetes, planned** ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)): `audit-seal` is a Deployment of its own per project, beside no writer, reached through a Service over TLS. A caller proves its ServiceAccount with a projected token (audience `audit-seal`), and `--caller sa:<namespace>/<name>=ROLE` gives the role. The rules below do not change. It waits for atoom's network mode of `socket`; this page describes the socket, which boards keep.
+
 | Part | Where | State |
 |---|---|---|
 | The purposes, the roles and the rules | the Go module `github.com/truvity/audit/seal`, package `seal`, in this directory | Built |

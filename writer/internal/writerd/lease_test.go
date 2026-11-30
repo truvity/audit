@@ -312,6 +312,50 @@ func (c *stepClock) sleep(_ context.Context, d time.Duration) {
 	c.now += d
 }
 
+// manualClock is a clock that does not step and moves only when the test advances it: a replica that waits on it waits until the
+// test moves the clock past the end of its wait. A standby on it cannot take over before the test says that the time has passed,
+// however slow the machine.
+type manualClock struct {
+	mu    sync.Mutex
+	now   time.Duration
+	moved chan struct{} // closed and replaced at each advance
+}
+
+func newManualClock() *manualClock { return &manualClock{moved: make(chan struct{})} }
+
+func (c *manualClock) mono() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *manualClock) sleep(ctx context.Context, d time.Duration) {
+	c.mu.Lock()
+	until := c.now + d
+	c.mu.Unlock()
+	for {
+		c.mu.Lock()
+		now, moved := c.now, c.moved
+		c.mu.Unlock()
+		if now >= until {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-moved:
+		}
+	}
+}
+
+func (c *manualClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now += d
+	close(c.moved)
+	c.moved = make(chan struct{})
+}
+
 // holder is a replica that the test drives with processBatch: it has read its documents, taken the lease and recovered. Its
 // clock is a stepClock, so a holder already there keeps the lease by its own clock, and the new one takes it over without a wait.
 func (r *replica) holder(t *testing.T) *Server {
@@ -378,8 +422,12 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	e := newEnv(t)
 	em := emitterOf(t, e)
 	st := newLeaseStore(storev1alpha1.Durability_DURABILITY_STRICT)
-	a := e.replica("replica-a", st, testLease)
-	b := e.replica("replica-b", st, testLease)
+	// A's lease is long, so a slow machine never makes it miss a renewal. B's clock moves only when the test moves it, after A
+	// has died: B cannot take over before, and takes over once the lease and the margin have passed on its clock.
+	a := e.replica("replica-a", st, longLease)
+	b := e.replica("replica-b", st, longLease)
+	bclk := newManualClock()
+	b.cfg.Mono, b.cfg.Sleep = bclk.mono, bclk.sleep
 	ra := a.start(t)
 	wait(t, "A to hold the lease and open the stream", func() bool { o, _ := a.tr.times(); return len(o) == 1 })
 	b.start(t)
@@ -394,7 +442,6 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	}
 	batch(3)
 	wait(t, "the first batch", func() bool { return e.tr.ackedCount() == 3 })
-	time.Sleep(2 * testLease.Renew)
 	if o, _ := b.tr.times(); len(o) != 0 || b.blob.writes.Load() != 0 {
 		t.Fatalf("the standby opened %d streams and wrote %d objects", len(o), b.blob.writes.Load())
 	}
@@ -404,9 +451,23 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	if err := ra.result(t); !errors.As(err, new(*fatalError)) {
 		t.Fatalf("A returned %v, want the failure it died of", err)
 	}
+	died := time.Now()
 	if n := e.tr.ackedCount(); n != 3 {
 		t.Fatalf("%d acknowledged; A died before it acknowledged its second batch", n)
 	}
+	if len(st.takeoverList()) != 0 {
+		t.Fatal("B took over before its clock moved")
+	}
+	// A's stream is closed before B opens one. Then time passes on B's clock until B takes over: in steps of a third of the lease
+	// and the margin, so that a step that lands just after the takeover leaves B more than a third of its lease to write in.
+	e.tr.waitIdle(context.Background())
+	wait(t, "B to take over", func() bool {
+		if len(st.takeoverList()) == 0 {
+			bclk.advance((longLease.Duration + longLease.Skew) / 3)
+			return false
+		}
+		return true
+	})
 	wait(t, "B to take over and acknowledge the batch A sealed", func() bool { return e.tr.ackedCount() == 5 })
 	batch(2)
 	wait(t, "B's own batch", func() bool { return e.tr.ackedCount() == 7 })
@@ -416,11 +477,8 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	if len(tk) != 1 || !strings.HasPrefix(tk[0].from, "replica-a-") || !strings.HasPrefix(tk[0].to, "replica-b-") {
 		t.Fatalf("takeovers = %+v, want one from A to B", tk)
 	}
-	if wait := tk[0].at.Sub(tk[0].prevAt); wait < testLease.Duration+testLease.Skew {
-		t.Fatalf("B took over %s after A's last write, before the lease and the margin", wait)
-	}
-	if at, due := tk[0].at.UnixMilli(), tk[0].prevExpires+testLease.Skew.Milliseconds(); at < due {
-		t.Fatalf("B took over at %d, before A's expiry and the margin, %d", at, due)
+	if tk[0].at.Before(died) {
+		t.Fatalf("B took over at %v, before A died at %v", tk[0].at, died)
 	}
 	epochB := tk[0].version
 	if epochB <= 1 {

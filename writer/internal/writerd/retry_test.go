@@ -13,8 +13,10 @@ import (
 )
 
 // retrySim replaces the wait of Run between two streams with a simulated one: it returns at once, moves the clock
-// and records the wait. A hook runs at each wait, where a test changes the world.
+// and records the wait. A hook runs at each wait, where a test changes the world. It returns only when the transport has
+// closed the stream of the last try, so the next try opens one and reaches the seal host, however slow the machine.
 type retrySim struct {
+	tr      *fakeTransport
 	clk     *testClock
 	mu      sync.Mutex
 	waits   []time.Duration
@@ -32,10 +34,7 @@ func (r *retrySim) sleep(ctx context.Context, d time.Duration) {
 	if hook != nil {
 		hook(el)
 	}
-	select {
-	case <-ctx.Done():
-	case <-time.After(time.Millisecond): // let the stream of the last try end
-	}
+	r.tr.waitIdle(ctx)
 }
 
 func (r *retrySim) seen() ([]time.Duration, time.Duration) {
@@ -53,7 +52,7 @@ func TestAWriterWhoseKeyIsLockedBacksOffFromOneSecondToThirtyAndRecoversAtTheNex
 	e := newEnv(t)
 	e.cfg.Now, e.cfg.Mono = clk.now, clk.mono
 	e.cfg.BatchWindow = time.Millisecond
-	sim := &retrySim{clk: clk}
+	sim := &retrySim{tr: e.tr, clk: clk}
 	e.cfg.Sleep = sim.sleep
 	locked := refusal.New(connect.CodeUnavailable, "keys", "")
 	e.key.setFailSeal(locked)

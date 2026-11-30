@@ -90,10 +90,8 @@ var (
 	}
 )
 
-// minAckWait is the least ack wait the writer starts on. Record 0020 asks for an ack wait longer than the writer's longest bounded batch
-// (record 0002), which has no figure yet; the batch window is the least that bound can be, so a consumer whose ack wait is not longer than
-// it is refused.
-const minAckWait = writerd.DefaultBatchWindow
+// minAckWait is the bound an ack wait must be longer than: the writer's batch bound of 30 seconds (record 0026). Deployments use 60.
+const minAckWait = writerd.BatchBound
 
 // natsSubject is the subject given to the driver, which requires one for Emit. The writer only receives and acknowledges, so nothing is
 // ever published to it.

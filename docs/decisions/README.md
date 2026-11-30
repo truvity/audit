@@ -48,6 +48,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0024](0024-the-seal-host-of-audit-and-who-creates-a-pseudonym-key.md) | The seal host of audit, and who creates a pseudonym key | An emitter's `Mac` under `pseudonym` in `audit-seal` may make a missing key (`MayCreate`), so a new tenant or month needs no other actor. |
 
 | [0025](0025-a-record-with-no-tenant.md) | A record with no tenant | Its entry carries no `metadata.tenant_uid` and its quarantine report no `tenant`; it is sealed under the scope's own `evidence` key (seal scope `""`) at `[scope, "-", kind, id]`. The indexer files it under the scope's own tenant, and only a grant on that tenant reads it. sluis switches writers only when its indexer reads such an entry, and it publishes audit's `AuditLog` from the same source as its own kind. Partly supersedes 0011 and 0020. |
+| [0026](0026-the-writers-batch-bound-and-the-ack-wait.md) | The writer's batch bound and the ack wait | A batch is budgeted 30 s (the 5 s window and 25 s to validate, seal, sign and write); the writer refuses a JetStream consumer whose ack wait is 30 s or less; deployments use 60 s. |
 
 ## Records changed by a later record
 

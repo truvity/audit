@@ -482,11 +482,11 @@ func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
 	process(t, b, newMessage(t, em, "key.sign", "acme"))
 
 	// A has passed the read of the state (a batch in flight when B took over) and writes another width than B did.
-	entries, err := a.sealEntries(ctx, nil, batchCounts{timeChecks: map[string]any{"run": true}}, time.Now().UnixMilli())
+	entries, usage, err := a.sealEntries(ctx, nil, batchCounts{timeChecks: map[string]any{"run": true}}, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = a.write(ctx, entries, nil, time.Now().UnixMilli(), true)
+	err = a.write(ctx, entries, usage, nil, time.Now().UnixMilli(), true)
 	if err = a.explain(ctx, err); !errors.Is(err, ErrStaleEpoch) || !errors.Is(err, ErrFence) {
 		t.Fatalf("A's write = %v, want the fence, explained by the newer epoch", err)
 	}
@@ -654,7 +654,7 @@ func TestTheCheckpointCarriesTheEpochAsAnExtensionLine(t *testing.T) {
 	}
 	// The test verifier, and the writer's own reader.
 	e.mustVerify(t)
-	if _, _, err := s.readCheckpoint(context.Background(), 3); err != nil {
+	if _, _, err := s.readCheckpoint(context.Background(), s.audit, 3); err != nil {
 		t.Fatalf("the writer does not read its own checkpoint: %v", err)
 	}
 	if got := stateEpoch(t, e); got != 1 {

@@ -17,11 +17,14 @@ import (
 	audit "github.com/truvity/audit/emitter"
 )
 
-// accepted is a message that passed the checks, with the tenant it is sealed under ("" for the scope's own).
+// accepted is a message that passed the checks, with the tenant it is sealed under ("" for the scope's own), its security record
+// and its usage events.
 type accepted struct {
 	d      *transportv1alpha1.Delivery
 	info   recordInfo
 	tenant string
+	rec    []byte       // the security record: the payload, or the record of its envelope
+	usage  []usageEvent // its usage events; none for a bare record
 }
 
 // processBatch handles one batch of deliveries to the end: it sorts them into duplicates, refusals and records,
@@ -46,13 +49,20 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		// A record that has already timed out maxSlowAttempts times is refused at once, without a validation that would cost
 		// the full budget again.
 		var (
-			info recordInfo
-			rej  *rejection
+			info   recordInfo
+			rej    *rejection
+			rec    []byte
+			events [][]byte
+			usage  []usageEvent
 		)
 		if s.slowAttempts(m.GetId()) >= maxSlowAttempts {
 			rej = &rejection{reasonSchema, "record"}
-		} else if rej = payloadRefusal(m.GetPayload()); rej == nil {
-			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), m.GetPayload(), 0)
+		} else if rec, events, rej = splitPayload(m.GetPayload(), s.usage != nil); rej == nil {
+			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), rec)
+			if rej == nil {
+				// A usage part that fails its checks fails its whole message, the security part included (0006).
+				usage, rej = s.chk.checkUsage(info, events)
+			}
 		}
 		if rej != nil && rej.Reason == reasonRetry && rej.Path == pathStuck {
 			// Validations that timed out are still running (the engine, or the board's CPU, is stuck). No attempt is charged to
@@ -94,7 +104,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		// REQ-AUDIT-020: a record of no tenant is sealed under the scope's own evidence key, the seal scope "" (audit's
 		// record 0020: the default tenant of sluis's Boundary goes).
 		inBatch[m.GetId()] = struct{}{}
-		acc = append(acc, accepted{d, info, info.tenant})
+		acc = append(acc, accepted{d, info, info.tenant, rec, usage})
 	}
 
 	// Under a lease the state is read before the first object of the batch is written: a writer whose lease another replica
@@ -117,7 +127,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		slog.Error("an audit batch refused messages", "refused", len(refused), "taken", len(acc), "reasons", reasonCounts(refused))
 	}
 	if len(acc) > 0 || len(refused) > 0 {
-		entries, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks()}, nowMS)
+		entries, usage, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks()}, nowMS)
 		if err != nil {
 			return err
 		}
@@ -125,7 +135,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		for i, a := range acc {
 			ids[i] = a.info.uid
 		}
-		if err := s.write(ctx, entries, ids, nowMS, trust.ok); err != nil {
+		if err := s.write(ctx, entries, usage, ids, nowMS, trust.ok); err != nil {
 			return &fatalError{s.explain(ctx, err)}
 		}
 	}
@@ -170,7 +180,7 @@ func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) 
 	sum := sha512.Sum384(raw)
 	name := hexOf(sum[:])
 	tenant := recordTenant(payloadRecord(m.GetPayload()))
-	envelope, err := s.seal(ctx, tenant, quarantineKind, SealID(s.project, "quarantine", s.logID, name), raw)
+	envelope, err := s.seal(ctx, tenant, quarantineKind, SealID(s.project, "quarantine", s.audit.id, name), raw)
 	if err != nil {
 		return fmt.Errorf("seal a refused message: %w", err)
 	}
@@ -209,26 +219,55 @@ func recordTenant(rec []byte) string {
 	return ""
 }
 
-// sealEntries seals each record under its tenant's evidence key and returns the entries of the batch in order, the seal
-// entry last.
-func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts, nowMS int64) ([][]byte, error) {
-	entries := make([][]byte, 0, len(acc)+1)
+// sealEntries seals each record and each usage event under its tenant's evidence key and returns the entries of the batch in each
+// log, in order, each log's seal entry last. The usage log takes a batch only when the batch took a usage event (record 0029): its
+// seal entry counts the usage entries as its records, and the events of a held message as its duplicates; the refusals are traced
+// once, in the audit log's seal entry. A usage event that a start adopted without its record (held) is not written again.
+func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts, nowMS int64) (entries, usage [][]byte, _ error) {
+	clock := s.clock()
+	entries = make([][]byte, 0, len(acc)+1)
+	held := s.state.held()
+	skipped := 0
 	for _, a := range acc {
-		envelope, err := s.seal(ctx, a.tenant, SealKind, SealID(s.project, auditKind, s.logID, a.info.uid), a.d.GetMessage().GetPayload())
+		envelope, err := s.seal(ctx, a.tenant, SealKind, SealID(s.project, auditKind, s.audit.id, a.info.uid), a.rec)
 		if err != nil {
-			return nil, fmt.Errorf("seal a record: %w", err)
+			return nil, nil, fmt.Errorf("seal a record: %w", err)
 		}
 		e, err := recordEntry(a.info, a.tenant, envelope, s.cfg.Instance, nowMS)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		entries = append(entries, e)
+		for _, ev := range a.usage {
+			if held[ev.id] {
+				skipped++
+				continue
+			}
+			// REQ-AUDIT-168: under the evidence key of the record's tenant, at the event's own address in the usage log.
+			envelope, err := s.seal(ctx, a.tenant, SealKind, SealID(s.project, usageKind, s.usage.id, ev.id), ev.raw)
+			if err != nil {
+				return nil, nil, fmt.Errorf("seal a usage event: %w", err)
+			}
+			e, err := usageEntry(a.info, ev, a.tenant, envelope, s.cfg.Instance, nowMS)
+			if err != nil {
+				return nil, nil, err
+			}
+			usage = append(usage, e)
+		}
 	}
-	seal, err := sealEntry(n, s.cfg.Instance, s.epoch, nowMS, s.clock())
+	seal, err := sealEntry(n, s.cfg.Instance, s.epoch, nowMS, clock)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return append(entries, seal), nil
+	entries = append(entries, seal)
+	if len(usage) > 0 {
+		seal, err := sealEntry(batchCounts{records: len(usage), duplicates: skipped, timeChecks: n.timeChecks}, s.cfg.Instance, s.epoch, nowMS, clock)
+		if err != nil {
+			return nil, nil, err
+		}
+		usage = append(usage, seal)
+	}
+	return entries, usage, nil
 }
 
 // seal has the seal port seal a value under the evidence key of the tenant ("" is the scope's own), bound to its address
@@ -248,20 +287,28 @@ func (s *Server) seal(ctx context.Context, tenant, kind, id string, plaintext []
 }
 
 // envelopeV1 is the first byte of the envelope of a message that carries usage events (record 0022).
-const envelopeV1 = 0x01
+const envelopeV1 = audit.EnvelopeVersion
 
-// payloadRefusal refuses a payload that is not a bare record, before the record is checked. A bare record is RFC 8785 JSON and
-// begins with "{". A payload that begins with 0x01 is the envelope of a message that carries usage (record 0022): the writer's usage
-// path is not built yet, so it is refused with the reason usage, as sluis's writer refused a message with a usage part, and kept whole
-// in the quarantine. Any other payload, an empty one included, is no message of an emitter: it is refused as canonical.
-func payloadRefusal(payload []byte) *rejection {
+// splitPayload reads a payload into its security record and its usage events, before either is checked. A bare record is RFC 8785
+// JSON and begins with "{", and carries no usage. A payload that begins with 0x01 is the envelope of a message that carries usage
+// (record 0022), split by the emitter module's SplitPayload: an envelope it refuses, and any envelope when the AuditLog declares no
+// usage log (usageLog false), is refused with the reason usage and kept whole in the quarantine (REQ-AUDIT-241). Any other payload,
+// an empty one included, is no message of an emitter: it is refused as canonical.
+func splitPayload(payload []byte, usageLog bool) (rec []byte, events [][]byte, _ *rejection) {
 	switch {
 	case len(payload) > 0 && payload[0] == '{':
-		return nil
+		return payload, nil, nil
 	case len(payload) > 0 && payload[0] == envelopeV1:
-		return &rejection{reasonUsage, "usage"}
+		if !usageLog {
+			return nil, nil, &rejection{reasonUsage, "usage"}
+		}
+		rec, events, err := audit.SplitPayload(payload)
+		if err != nil {
+			return nil, nil, &rejection{reasonUsage, "usage"}
+		}
+		return rec, events, nil
 	}
-	return &rejection{reasonCanonical, "record"}
+	return nil, nil, &rejection{reasonCanonical, "record"}
 }
 
 // payloadRecord is the security record of a payload, for the tenant of its quarantined copy: the record of an envelope that the
@@ -275,36 +322,67 @@ func payloadRecord(payload []byte) []byte {
 	return payload
 }
 
-// write is the durable part of a batch, in the order of 0029: bundles and tiles, the state in one conditional put,
-// the checkpoint at checkpoints/<size>, and the pointer. The state comes before the seal port is asked to sign: a stale writer
-// loses the put and never signs, so it cannot leave a signed checkpoint of a fork behind. A crash after the state is
-// finished by the next start, which signs the missing checkpoint (recover). Under a lease the state names the lease's epoch, and a
-// writer whose lease is lost or older writes nothing (fence).
-func (s *Server) write(ctx context.Context, entries [][]byte, ids []string, nowMS int64, trusted bool) error {
+// write is the durable part of a batch, in the order of 0029: the bundles and tiles of the usage log, then those of the audit log,
+// the state in one conditional put that registers both, then for each log the checkpoint at checkpoints/<size> and the pointer.
+// The usage log comes first so that a record that a crash left in the audit log has its usage events behind it (record 0029). The
+// state comes before the seal port is asked to sign: a stale writer loses the put and never signs, so it cannot leave a signed
+// checkpoint of a fork behind. A crash after the state is finished by the next start, which signs the missing checkpoints
+// (recover). Under a lease the state names the lease's epoch, and a writer whose lease is lost or older writes
+// nothing (fence). usage is empty when the batch took no usage event, and the usage log is then left as it is.
+func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids []string, nowMS int64, trusted bool) error {
 	if err := s.fence(s.state.doc); err != nil {
 		return err
 	}
-	next, err := s.tree.extend(ctx, s.cur, entries)
+	next := map[*tlogW]treeState{}
+	if len(usage) > 0 {
+		n, err := s.usage.tree.extend(ctx, s.usage.cur, usage)
+		if err != nil {
+			return err
+		}
+		next[s.usage] = n
+	}
+	n, err := s.audit.tree.extend(ctx, s.audit.cur, entries)
 	if err != nil {
 		return err
 	}
-	doc, err := s.state.next(ctx, s.logName, next.size, next.root, ids, nowMS, trusted)
+	next[s.audit] = n
+	doc, err := s.state.next(ctx, s.audit.name, n.size, n.root, ids, nowMS, trusted)
 	if err != nil {
 		return err
 	}
 	doc.Epoch = s.epoch
+	if u, ok := next[s.usage]; ok {
+		doc.place(s.usage.name, u)
+	}
+	// REQ-AUDIT-191: the held events of a message that is now stored are done.
+	done := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		done[id] = true
+	}
+	doc.UsageHeld = heldAfter(s.state.doc.UsageHeld, nil, done, cutoffMS(doc.Head, nowMS, trusted))
 	if err := s.fence(s.state.doc); err != nil {
 		return err
 	}
 	if err := s.state.commit(ctx, s.blob, doc); err != nil {
 		return err
 	}
-	s.cur = next
-	data, err := s.checkpointAt(ctx, next.size, next.root)
-	if err != nil {
-		return err
+	for l, n := range next {
+		l.cur = n
 	}
-	return s.movePointer(ctx, data, next.size)
+	for _, l := range s.logs() {
+		n, ok := next[l]
+		if !ok {
+			continue
+		}
+		data, err := s.checkpointAt(ctx, l, n.size, n.root)
+		if err != nil {
+			return err
+		}
+		if err := s.movePointer(ctx, l, data, n.size); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ack acknowledges every delivery of the batch, once the checkpoint that covers them is durable.

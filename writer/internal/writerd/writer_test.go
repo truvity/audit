@@ -520,11 +520,11 @@ func TestAnUnknownActionIsQuarantinedSealedAndReported(t *testing.T) {
 	e.mustVerify(t)
 }
 
-// A payload that begins with 0x01 is the envelope of a message that carries usage (record 0022), whose usage path this writer
-// does not build yet. It is refused with the reason usage and kept whole, as sluis's writer refused a message with a usage
-// part. The record inside it is read with the emitter module's SplitPayload, so that the quarantined copy is sealed under the
-// evidence key of the tenant the record names.
-func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
+// A payload that begins with 0x01 is the envelope of a message that carries usage (record 0022). A usage part that fails its
+// checks is refused with the reason usage, and the message is kept whole. The record inside it is read with the emitter module's
+// SplitPayload, so that the quarantined copy is sealed under the evidence key of the tenant the record names. The cases of the
+// checks are in usage_test.go.
+func TestAMessageWithAMalformedUsagePartIsQuarantinedWithIt(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
 	e.start()
@@ -540,7 +540,7 @@ func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
 		t.Fatalf("reports = %v", reports)
 	}
 	rep, got := openQuarantine(t, e, reports[0])
-	if rep["reason"] != reasonUsage || rep["path"] != "usage" || rep["tenant"] != "globex" || !bytes.Equal(got.GetPayload(), payload) {
+	if rep["reason"] != reasonUsage || rep["path"] != "usage[0].specversion" || rep["tenant"] != "globex" || !bytes.Equal(got.GetPayload(), payload) {
 		t.Fatalf("report = %v, message = %v", rep, got)
 	}
 	if e.key.sealCount() != 1 {

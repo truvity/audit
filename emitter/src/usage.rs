@@ -113,8 +113,23 @@ fn word(s: &str) -> bool {
             .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c))
 }
 
+/// Whether s has the form of a pseudonym (record 0011, "Pseudonyms"): `p1.<YYYYMM>.<first 128 bits, base64url, no padding>`. A
+/// usage event carries no pseudonym (record 0006), so an identifier of this shape is refused, as the writer refuses it.
+fn pseudonym_shaped(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("p1.") else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    b.len() == 6 + 1 + 22
+        && b[..6].iter().all(u8::is_ascii_digit)
+        && b[6] == b'.'
+        && b[7..]
+            .iter()
+            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
 fn check_ident(s: &str, path: &str) -> Result<()> {
-    if !ident(s) || email_shaped(s) {
+    if !ident(s) || email_shaped(s) || pseudonym_shaped(s) {
         return Err(invalid("schema", path));
     }
     Ok(())

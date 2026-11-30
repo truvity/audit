@@ -40,6 +40,9 @@ const (
 	DefaultBatchMax = 256
 	// DefaultBatchWindow ... or 5 seconds after the first, whichever comes first.
 	DefaultBatchWindow = 5 * time.Second
+	// BatchBound is the longest a batch is budgeted to take, from its first message to its acknowledgement (audit's record
+	// 0026): the window and 25 seconds to validate, seal, sign and write. A transport's ack wait must be longer.
+	BatchBound = 30 * time.Second
 
 	// logKeyPurpose is the purpose of the seal port that signs the checkpoints of the audit and usage logs (record 0020, "The
 	// seal host": sluis's writer signed under audit-log, and sluis's host maps one to the other).

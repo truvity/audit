@@ -36,6 +36,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.12 h1:wzAqMZ2O
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.12/go.mod h1:/0TfyruByHsOlphzP26xDTRe2DKD0J1I1Uyy2TyP8EI=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.12 h1:H0IaQayT3TLiGIHiNnleQZTbndDlx7LGZ0NWZ5mDwjA=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.12/go.mod h1:YuJJNxaOjnknLIrscBmkLhIpnmg9LzHd25sQRKUboGU=
+github.com/aws/aws-sdk-go-v2/service/kms v1.63.0 h1:Ovjb0ZSWfm+hPYFgU9BX0Oy7C/ob3EXbCrUUHo9Is98=
+github.com/aws/aws-sdk-go-v2/service/kms v1.63.0/go.mod h1:VMuZyNobzmV/0SRCH5p+0dziD4U5AktOi3TzFMXq1rg=
 github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0 h1:0/glEMW6lLpeGOq7tDKn3314ookbLSvzRs71Oknt6gA=
 github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0/go.mod h1:8NhAIBVYkVHq0hIbbzujdoou0VkKwMdG+De9e5oX6qI=
 github.com/aws/aws-sdk-go-v2/service/signin v1.14.0 h1:bIEk1HfTd3MGzvDa5YOQUodGr96D9+UTnmBLBB8ZJ10=
@@ -114,10 +116,10 @@ github.com/truvity/atoom/transport/nats v0.12.0 h1:4M5U/jJxXL1D+eGwujFr7W0B68g9N
 github.com/truvity/atoom/transport/nats v0.12.0/go.mod h1:kVjPhIP5hKXcbJ3ijKNGZ73qEZ9OePPk59kelXM2Vq0=
 github.com/truvity/atoom/transport/sqs v0.12.0 h1:ewAqZyam1YsX3jsthoy71yXBJMZkEK25keISVz9NvGU=
 github.com/truvity/atoom/transport/sqs v0.12.0/go.mod h1:hJeB26Dy32gLycp2yKAobQnbowE7ekac75aoKIYhOT4=
-github.com/truvity/audit/config v0.22.0 h1:CUCquK/n2NJPeUKdWvj9yTy8lSrYucLzbYynm73hLpc=
-github.com/truvity/audit/config v0.22.0/go.mod h1:zfemtjjZIblYvfo2L8r4WreYqAcsok0pd7hUivf4uAQ=
-github.com/truvity/audit/emitter v0.22.0 h1:Fgk+HIPK8dBWa9XFuvd8cD8DOGj7HeQSD40I7MVnuZk=
-github.com/truvity/audit/emitter v0.22.0/go.mod h1:ZaXd2gRQvrfjESgz+CUPbnvDUlWgTi71tZGcfBrn32c=
+github.com/truvity/audit/config v0.23.0 h1:JBZKtqAPV5Ve7BxwrRm7u809Nh2Wy8g3bJqGO+qkhn4=
+github.com/truvity/audit/config v0.23.0/go.mod h1:zfemtjjZIblYvfo2L8r4WreYqAcsok0pd7hUivf4uAQ=
+github.com/truvity/audit/emitter v0.23.0 h1:VUTmPVkF+W+0PBa2Mpt4aJMYPuW+XHLfIr7ULXki1u0=
+github.com/truvity/audit/emitter v0.23.0/go.mod h1:ZaXd2gRQvrfjESgz+CUPbnvDUlWgTi71tZGcfBrn32c=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/crypto v0.58.0 h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=

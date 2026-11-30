@@ -174,6 +174,23 @@ func decode(k Kind, payload []byte) (any, error) {
 	return nil, fmt.Errorf("config: unknown kind %q", k)
 }
 
+// Decode checks a payload by the rules of its kind, as a pass of the loader does before it applies a document, and returns a Set that
+// holds that document alone. It verifies no signature and makes none of the checks across documents or against the host's project and
+// scope. A program that checks a payload before it is signed calls it (audit-config, record 0032). The error is an *Invalid, or an
+// unknown kind.
+func Decode(k Kind, payload []byte) (*Set, error) {
+	if k.Name() == "" {
+		return nil, fmt.Errorf("config: unknown kind %q", k)
+	}
+	v, err := decode(k, payload)
+	if err != nil {
+		return nil, err
+	}
+	s := (*Set)(nil).clone()
+	s.put(k, v)
+	return s, nil
+}
+
 // Loader keeps the set of documents in force.
 type Loader struct {
 	opts     Options

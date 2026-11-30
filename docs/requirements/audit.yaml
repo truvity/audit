@@ -2242,6 +2242,26 @@ requirements:
   verification:
   - kind: test-vectors
     ref: config TestAllFourKinds
+- id: REQ-AUDIT-270
+  area: AUDIT
+  statement: '`audit-config sign` MUST refuse to write a configuration document whose payload does not fit its kind, or whose signatures do not verify under the public keys of the keys that signed it, the co-signer''s required.'
+  rationale: What the owner signs must be what the writer takes; a key or a signature that is not what it should be is found before the document is published (record 0032).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: with an in-memory P-384 signer behind the KMS calls, a forged signature is refused and nothing is written, a P-256 key is refused, a payload that does not fit its kind is refused before KMS signs, and a seq of 0 or of 2^53 is a usage error (TestSignRefusesWhatWouldNotVerify, TestTheSeq, TestRenderChecksAPayloadAsTheWriterReadsIt); what it signs loads in the writer's loader (TestASignedDocumentLoadsInTheWritersLoader)
+- id: REQ-AUDIT-271
+  area: AUDIT
+  statement: '`audit-config verify` MUST refuse a configuration document that the writer would refuse under the same pins: a pins file that breaks its rules, a signature that does not verify, a kid that is not pinned, a missing co-signature, a seq lower than the one in force or the same seq over another payload, and a payload that does not fit its kind.'
+  rationale: The owner checks a document before it is published with the writer's own checks (record 0032).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an AuditLog without the owner's co-signature, a kid that is not pinned and a pinned kid with another key are refused by verify and by the writer's loader alike; an older document and the same seq over another payload are refused against the document in force (TestAnAuditLogWithoutTheOwnersCoSignatureIsRefused, TestAWrongKidIsRefused, TestTheSeq)
 - id: REQ-AUDIT-220
   area: AUDIT
   statement: The writer MUST seal without presenting a grant, so that the rules of its `seal` host admit it by its caller identity.

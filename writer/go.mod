@@ -11,6 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.3
+	github.com/aws/aws-sdk-go-v2/service/kms v1.63.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.0
 	github.com/nats-io/nats-server/v2 v2.15.2
@@ -20,6 +21,7 @@ require (
 	github.com/truvity/atoom/blob/s3 v0.12.0
 	github.com/truvity/atoom/blocks/seal v0.12.0
 	github.com/truvity/atoom/common v0.12.0
+	github.com/truvity/atoom/key v0.12.0
 	github.com/truvity/atoom/policy v0.12.0
 	github.com/truvity/atoom/socket v0.12.0
 	github.com/truvity/atoom/source/appconfig v0.12.0
@@ -64,7 +66,6 @@ require (
 	github.com/nats-io/nkeys v0.4.16 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
-	github.com/truvity/atoom/key v0.12.0 // indirect
 	github.com/truvity/atoom/source v0.12.0 // indirect
 	github.com/truvity/atoom/source/file v0.12.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect

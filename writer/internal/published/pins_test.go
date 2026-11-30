@@ -1,11 +1,14 @@
-package main
+package published
 
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha512"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +36,7 @@ func TestThePinsFileIsSluissPublishersBlock(t *testing.T) {
 	a, b := pinEntry("publisher-1", spkiOf(t, elliptic.P384())), pinEntry("regulator", spkiOf(t, elliptic.P384()))
 	b["co_signs"] = []string{"AuditCatalogue", "key-plan"}
 	good, _ := json.Marshal(map[string]any{"publishers": []any{a, b}})
-	ps, err := parsePins(good)
+	ps, err := ParsePins(good)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +81,7 @@ func TestThePinsFileIsSluissPublishersBlock(t *testing.T) {
 		}), "not an EC P-384"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := parsePins([]byte(tc.file))
+			_, err := ParsePins([]byte(tc.file))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -100,19 +103,29 @@ func TestAPinsFileThatOthersCanWriteIsRefused(t *testing.T) {
 		if err := os.Chmod(p, mode); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := readPins(p); (err == nil) != ok {
+		if _, err := ReadPins(p); (err == nil) != ok {
 			t.Errorf("mode %o: %v, want ok=%v", mode, err, ok)
 		}
 	}
-	if _, err := readPins(filepath.Dir(p)); err == nil {
+	if _, err := ReadPins(filepath.Dir(p)); err == nil {
 		t.Error("a directory was read as a pins file")
 	}
 	for _, c := range []struct {
 		uid, self uint32
 		ok        bool
 	}{{0, 1000, true}, {1000, 1000, true}, {1001, 1000, false}, {0, 0, true}, {1000, 0, false}} {
-		if ownerOK(c.uid, c.self) != c.ok {
+		if OwnerOK(c.uid, c.self) != c.ok {
 			t.Errorf("a file of uid %d for a process of uid %d: want ok=%v", c.uid, c.self, c.ok)
 		}
+	}
+}
+
+// pinEntry is one entry of sluis's publishers block for a key: its kid, its PEM PUBLIC KEY and its pin.
+func pinEntry(kid string, spki []byte) map[string]any {
+	sum := sha512.Sum384(spki)
+	return map[string]any{
+		"kid":         kid,
+		"public_key":  string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})),
+		"spki_sha384": hex.EncodeToString(sum[:]),
 	}
 }

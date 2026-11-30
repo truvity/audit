@@ -1,7 +1,7 @@
 # The release of audit (docs/release.md). It starts on the root tag vX.Y.Z only, which the maintainer makes and signs by hand
 # (`just release-tag X.Y.Z`); this workflow never makes a tag. The tag of the Go module (emitter/vX.Y.Z) has a slash and does not match the
 # trigger: it is pushed first, the root tag alone last. Copied from atoom's release.yaml: besides the libraries, the programs of
-# tools/release/binaries.tsv (audit-seal, audit-writer) are released as tarballs, .deb and .rpm packages and OCI images (records 0016 and
+# tools/release/binaries.tsv (audit-config, audit-seal, audit-writer) are released as tarballs, .deb and .rpm packages and OCI images (records 0016 and
 # 0020).
 #
 # Four jobs. `gate` refuses a tag that is not a release tag, a commit that is not on master or whose run of check.yaml on master is not

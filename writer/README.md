@@ -27,6 +27,7 @@ The writer serves nothing and knows no socket. Its host fills four ports, and a 
 | The image | Planned |
 | The lease and its epoch | Built (`Config.Lease`, `internal/writerd/lease.go`): one active replica by a lease in the store port, the epoch in the state, the checkpoints and the seal entries ([writer state](../docs/reference/writer-state.md#the-lease-and-its-epoch)). `audit-writer` runs under a lease with `--lease-store dynamodb --lease-dynamodb-table NAME` (`store/dynamodb` linked in the process) or `--lease-store socket --lease-store-socket PATH`, and `--lease-duration`, `--lease-renew` and `--lease-skew` (30s, 10s and 5s by default). Without `--lease-store` it writes alone, as one writer per node on a board does. |
 | `audit-seal`, the host of the `seal` block | Planned |
+| The binary `audit-config` ([below](#audit-config)) | Built: `cmd/audit-config`, with the pins file's rules and the writer's view of the documents in `internal/published`, which `audit-writer` uses too. |
 
 ## Run the tests
 
@@ -35,3 +36,22 @@ devbox run -- just go-test
 ```
 
 The tests read the shared vectors of `../emitter/vectors/`. They verify every log they write with a verifier of their own that shares no code with the writer, until `audit verify` moves here ([plan](../docs/plan.md) step 4).
+
+## audit-config
+
+`audit-config` checks, signs and verifies audit's configuration documents (record 0032, [config kinds](../docs/reference/config-kinds.md)). It is in this module because `verify` makes the writer's own checks: the same pins file reader and the same check of a catalogue.
+
+```text
+audit-config render --kind KIND --in PAYLOAD --seq N [--project NAME --scope NAME]
+audit-config sign   --kind KIND --in PAYLOAD --seq N --publisher-kms KEY --publisher-kid KID
+                    [--cosign-kms KEY --cosign-kid KID] --out FILE [--project NAME --scope NAME]
+audit-config verify --pins FILE --in FILE [--kind KIND] [--in-force FILE] [--project NAME --scope NAME]
+audit-config version
+```
+
+- **`render`** checks a payload by the loader's rules of its kind (`config.Decode`), an `AuditLog`'s project and scope when they are given, and a catalogue as a start of the writer reads it. It prints the kind, the `seq` and the SHA-384 of the payload: the bytes that `sign` signs, as they were reviewed, which a reviewer matches to `sha384sum`.
+- **`sign`** makes the same check, and then the signed config format: a JWS in the general JSON serialisation with one signature for each key, each with the protected header `{alg: ES384, kid, seq, kind}`. Each key signs by KMS `Sign` with `ECDSA_SHA_384` over the SHA-384 of its signing input, and the DER signature becomes r||s (atoom's `key/signature.DERToRaw`). A key must be `ECC_NIST_P384` for `SIGN_VERIFY`. `--publisher-kms` is the installation's config publisher; `--cosign-kms` is the owner co-signing key, for a kind it co-signs (`AuditLog`). Before it writes, `sign` verifies the document with atoom's `policy.VerifyDocument` under the keys' own public keys, the co-signer's required, and refuses one that does not verify. The file is written through a rename, with mode 0644.
+- **`verify`** makes the writer's checks of one document: the rules of the pins file of [0027](../docs/decisions/0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) but its mode and owner, which are the installation's; the signatures under the pins, every co-signer whose `co_signs` names the kind included; with `--in-force`, the `seq` against the document in force, a lower one or the same one over another payload refused; and the payload's rules. The kind is `--kind`, or the one the header names.
+- **The settings are flags.** The AWS profile, region and credentials of KMS come from the AWS SDK's own chain. The exit status is 0 on success, 1 on a failure, 2 on a usage error and 3 when a document or a payload is refused. An error names a path and a rule, never a value of the document.
+- **Signing with a hardware card** (a board's owner publisher card) is not built here.
+- **Tests** run against an in-memory P-384 signer behind the KMS calls, and never reach AWS: a document signed by the config publisher and the owner loads in the writer's loader; an `AuditLog` without the owner's signature, a kid that is not pinned, and a pinned kid with another key are refused by the loader and by `verify`; the `seq` bounds, an older document and the same `seq` over another payload; a signature that does not verify is never written.

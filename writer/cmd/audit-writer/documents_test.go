@@ -26,6 +26,7 @@ import (
 	"github.com/truvity/atoom/socket"
 
 	configv1alpha1 "github.com/truvity/audit/config/gen/audit/config/v1alpha1"
+	"github.com/truvity/audit/writer/internal/published"
 )
 
 // docs is a directory of signed documents, as --config-dir reads it, and the file of the pins of the key that signed them.
@@ -345,12 +346,12 @@ func TestTheDocumentsCarryTheMetersOfEachAction(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 
-	cat := catalogueOf(&configv1alpha1.AuditCatalogue{Release: "1.4.0", Policy: 1, Actions: []string{"example.thing.create"},
+	cat := published.CatalogueOf(&configv1alpha1.AuditCatalogue{Release: "1.4.0", Policy: 1, Actions: []string{"example.thing.create"},
 		ActionMeters: []*configv1alpha1.ActionMeters{{Action: "example.thing.create", Meters: []string{"example.things"}}}})
 	if got := cat.ActionMeters["example.thing.create"]; len(got) != 1 || got[0] != "example.things" {
 		t.Fatalf("action meters %v", cat.ActionMeters)
 	}
-	ms := metersOf(map[string]*configv1alpha1.Meter{
+	ms := published.MetersOf(map[string]*configv1alpha1.Meter{
 		"example.bytes": {Name: "example.bytes", Unit: "bytes", Kind: "gauge", Combine: "max", Outcomes: []string{"success", "failure"}, Retired: true},
 	})
 	if m := ms["example.bytes"]; m.Unit != "bytes" || m.Kind != "gauge" || len(m.Outcomes) != 2 || !m.Retired {

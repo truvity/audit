@@ -1,4 +1,7 @@
-package main
+// Package published is what the writer and audit-config read of the published documents: the publisher pins file (record 0027) and
+// the writer's view of the kinds' messages. audit-writer and audit-config share it, so that audit-config verifies a document as the
+// writer does.
+package published
 
 import (
 	"bytes"
@@ -42,6 +45,9 @@ import (
 // kidPattern is the name of a kid, as in sluis's bootstrap file.
 var kidPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
+// ValidKID reports whether kid is a kid of the publishers block: lower-case kebab-case, 1 to 32 characters, starting with a letter.
+func ValidKID(kid string) bool { return kidPattern.MatchString(kid) }
+
 // kindPattern is a kind name of the shape sluis's registry gives its config kinds: lower-case, dashes between words.
 var kindPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 
@@ -54,10 +60,10 @@ func kindName(s string) bool {
 // pinsMax bounds the bytes of a pins file.
 const pinsMax = 1 << 20
 
-// readPins reads the publisher pins of the file at path. The mode and the owner are those of the file it opened, not of a path that
+// ReadPins reads the publisher pins of the file at path. The mode and the owner are those of the file it opened, not of a path that
 // could be swapped between a check and the read: a file that group or others can write, or whose owner is neither root nor this
 // process's uid, is refused, as sluis refuses such a bootstrap file.
-func readPins(path string) ([]policy.Publisher, error) {
+func ReadPins(path string) ([]policy.Publisher, error) {
 	f, err := os.Open(path) //nolint:gosec // the path is the operator's flag
 	if err != nil {
 		return nil, err
@@ -73,7 +79,7 @@ func readPins(path string) ([]policy.Publisher, error) {
 	if fi.Mode().Perm()&0o022 != 0 {
 		return nil, errors.New("the file can be written by group or others")
 	}
-	if uid, ok := ownerOf(fi); ok && !ownerOK(uid, uint32(os.Getuid())) { //nolint:gosec // a uid is non-negative
+	if uid, ok := ownerOf(fi); ok && !OwnerOK(uid, uint32(os.Getuid())) { //nolint:gosec // a uid is non-negative
 		return nil, errors.New("the file's owner is neither root nor this process's user")
 	}
 	b, err := io.ReadAll(io.LimitReader(f, pinsMax+1))
@@ -83,14 +89,14 @@ func readPins(path string) ([]policy.Publisher, error) {
 	if len(b) > pinsMax {
 		return nil, errors.New("the file is too large")
 	}
-	return parsePins(b)
+	return ParsePins(b)
 }
 
-// ownerOK says whether a file of owner uid may pin the keys of a process of uid self: root's, or its own.
-func ownerOK(uid, self uint32) bool { return uid == 0 || uid == self }
+// OwnerOK says whether a file of owner uid may pin the keys of a process of uid self: root's, or its own.
+func OwnerOK(uid, self uint32) bool { return uid == 0 || uid == self }
 
-// parsePins reads the publishers block.
-func parsePins(b []byte) ([]policy.Publisher, error) {
+// ParsePins reads the publishers block: every rule of the file but its mode and owner, which are the installation's (ReadPins).
+func ParsePins(b []byte) ([]policy.Publisher, error) {
 	v, err := strictJSON(b)
 	if err != nil {
 		return nil, err

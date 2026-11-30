@@ -707,6 +707,82 @@
           "store_path": "/nix/store/yrynapygpcy20zxrwr15n1g769vk59ji-shellcheck-0.11.0-bin"
         }
       }
+    },
+    "nfpm@2.48.0": {
+      "last_modified": "2026-11-16T14:48:49Z",
+      "resolved": "github:NixOS/nixpkgs/e21fec321d73511849707a7585e4ea155ee4bf40#nfpm",
+      "source": "devbox-search",
+      "version": "2.48.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/azwpzilkmbal3h40c3f2vzcmhdak65cc-nfpm-2.48.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/azwpzilkmbal3h40c3f2vzcmhdak65cc-nfpm-2.48.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/1qppc2ihf3r7x16yrrxy972zri5fiy5z-nfpm-2.48.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/1qppc2ihf3r7x16yrrxy972zri5fiy5z-nfpm-2.48.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/93bl9n8yn0rxhpjdc1k04w55hjyzya8d-nfpm-2.48.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/93bl9n8yn0rxhpjdc1k04w55hjyzya8d-nfpm-2.48.0"
+        }
+      }
+    },
+    "syft@1.55.0": {
+      "last_modified": "2026-11-06T15:06:19Z",
+      "resolved": "github:NixOS/nixpkgs/4fe25e12eb9f4c744966dd3de5a05246cf098601#syft",
+      "source": "devbox-search",
+      "version": "1.55.0",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/hs26q1j5a9axn6qz3mc2gl4wlnvyy73q-syft-1.55.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/hs26q1j5a9axn6qz3mc2gl4wlnvyy73q-syft-1.55.0"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/blaa1bycdfnmwmgfdwxsd5d0xkxdjaxv-syft-1.55.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/blaa1bycdfnmwmgfdwxsd5d0xkxdjaxv-syft-1.55.0"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/i4dnfv003s7vgsynaynnwa2qv6vlq18z-syft-1.55.0",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/i4dnfv003s7vgsynaynnwa2qv6vlq18z-syft-1.55.0"
+        }
+      }
     }
   }
 }

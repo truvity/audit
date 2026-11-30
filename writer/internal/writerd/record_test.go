@@ -36,7 +36,7 @@ func canonical(t *testing.T, v any) []byte {
 
 func TestCheckAcceptsTheEmittersRecord(t *testing.T) {
 	rec := canonical(t, validRecord())
-	info, rej := testChecker().check("0192e8b0-0000-7000-8000-000000000001", "key@dev", rec, 0)
+	info, rej := testChecker().check("0192e8b0-0000-7000-8000-000000000001", "key@dev", rec)
 	if rej != nil {
 		t.Fatalf("refused: %v", rej)
 	}
@@ -55,7 +55,6 @@ func TestCheckRefusals(t *testing.T) {
 		change       func(map[string]any)
 		raw          string // when set, the bytes are these
 		emitter      string
-		usage        int
 		reason, path string
 	}{
 		{name: "unknown action", change: func(r map[string]any) { md(r)["event_code"] = "key.nothing" }, reason: reasonAction, path: "metadata.event_code"},
@@ -68,7 +67,6 @@ func TestCheckRefusals(t *testing.T) {
 		{name: "no time", change: func(r map[string]any) { delete(r, "time") }, reason: reasonSchema, path: "time"},
 		{name: "no class", change: func(r map[string]any) { r["class_uid"] = "6003" }, reason: reasonSchema, path: "class_uid"},
 		{name: "no metadata", change: func(r map[string]any) { delete(r, "metadata") }, reason: reasonSchema, path: "metadata"},
-		{name: "usage part", usage: 1, reason: reasonUsage, path: "usage"},
 		{name: "not JSON", raw: "{", reason: reasonCanonical, path: "record"},
 		{name: "not canonical: spaces", raw: `{ "a": 1 }`, reason: reasonCanonical, path: "record"},
 		{name: "not canonical: order", raw: `{"b":1,"a":2}`, reason: reasonCanonical, path: "record"},
@@ -93,7 +91,7 @@ func TestCheckRefusals(t *testing.T) {
 			if emitter == "" {
 				emitter = "key@dev"
 			}
-			_, rej := testChecker().check(uid, emitter, rec, tc.usage)
+			_, rej := testChecker().check(uid, emitter, rec)
 			if rej == nil {
 				t.Fatal("accepted")
 			}
@@ -110,7 +108,7 @@ func TestCheckRefusals(t *testing.T) {
 func TestATenantlessRecordIsAccepted(t *testing.T) {
 	r := validRecord()
 	delete(r["metadata"].(map[string]any), "tenant_uid")
-	info, rej := testChecker().check("0192e8b0-0000-7000-8000-000000000001", "key@dev", canonical(t, r), 0)
+	info, rej := testChecker().check("0192e8b0-0000-7000-8000-000000000001", "key@dev", canonical(t, r))
 	if rej != nil || info.tenant != "" {
 		t.Fatalf("info = %+v, rejection = %v", info, rej)
 	}

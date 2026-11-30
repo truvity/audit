@@ -39,6 +39,10 @@ type stateDoc struct {
 	// Seen is the format 1 list of ids with the time the writer recorded each. It is read once, by loadState, which
 	// turns it into Hot; no document the writer writes holds it.
 	Seen []seenID `json:"seen,omitempty"`
+	// UsageHeld are the ids (<uid>/<n>) of usage events that a start adopted from the usage log while the audit log did not hold
+	// their record (record 0029). The repeat of their message stores its record and skips them. An id leaves the list when its
+	// message is stored, or with the window of the hot ids. Absent when empty, so a state without usage is what it was.
+	UsageHeld []string `json:"usage_held,omitempty"`
 }
 
 // logSize is where the log is: its size and the root hash at that size, as in the checkpoint.
@@ -168,10 +172,7 @@ func (s *writerState) next(ctx context.Context, key string, size int64, root tlo
 			}
 		}
 	}
-	cutoff := int64(math.MinInt64) // nothing is dropped
-	if trusted {
-		cutoff = min(nowMS-seenFor.Milliseconds(), doc.Head-seenFor.Milliseconds()+slackHead.Milliseconds())
-	}
+	cutoff := cutoffMS(doc.Head, nowMS, trusted)
 	for _, id := range s.doc.Hot {
 		if ms, ok := uidTime(id); ok && ms >= cutoff {
 			doc.Hot = append(doc.Hot, id)
@@ -203,6 +204,15 @@ func (s *writerState) next(ctx context.Context, key string, size int64, root tlo
 		doc.Hot, doc.Segs = nil, segs
 	}
 	return doc, nil
+}
+
+// cutoffMS is the id time below which the writer forgets an id: on a trusted clock, the clock less the window but never later than
+// head less the window and slackHead; on a clock that is not trusted, nothing is forgotten (math.MinInt64).
+func cutoffMS(head, nowMS int64, trusted bool) int64 {
+	if !trusted {
+		return math.MinInt64
+	}
+	return min(nowMS-seenFor.Milliseconds(), head-seenFor.Milliseconds()+slackHead.Milliseconds())
 }
 
 // commit writes the document with one conditional put on the entity tag the state was read with. It loses to any

@@ -19,10 +19,32 @@ import (
 // A seal entry ends every batch. It is in clear because it holds no tenant data: the number of records, of
 // duplicates and of refusals of the batch, the writer instance, its stamp and the observed clock offset
 // (REQ-AUDIT-017, REQ-AUDIT-036).
+//
+// A usage entry is the clear envelope of a usage event plus the event sealed under the tenant's evidence key, in the usage log
+// (record 0029): the event's id, the record's metadata.uid and tenant, the time of use, the meter ("type"), and the writer's stamps.
 const (
 	entryRecord = "record"
 	entrySeal   = "seal"
+	entryUsage  = "usage"
 )
+
+// usageEntry builds the entry of one sealed usage event. tenant is the tenant its record names; with none, the envelope has no
+// metadata.tenant_uid and the event is sealed under the scope's own evidence key, as its record is (record 0025).
+func usageEntry(info recordInfo, ev usageEvent, tenant string, sealed []byte, instance string, recordedMS int64) ([]byte, error) {
+	md := map[string]any{"uid": info.uid}
+	if tenant != "" {
+		md["tenant_uid"] = tenant
+	}
+	return audit.Canonical(map[string]any{
+		"entry":    entryUsage,
+		"id":       ev.id,
+		"time":     info.timeMS,
+		"type":     ev.meter,
+		"metadata": md,
+		"sealed":   base64.StdEncoding.EncodeToString(sealed),
+		"writer":   map[string]any{"instance": instance, "recorded_at": recordedMS},
+	})
+}
 
 // recordEntry builds the entry of one sealed record. tenant is the tenant the record names; a record that names none has
 // no metadata.tenant_uid in its envelope either, and is sealed under the scope's own evidence key (audit's record 0020).

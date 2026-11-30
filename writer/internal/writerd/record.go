@@ -32,7 +32,7 @@ const (
 	reasonProduct   = "product"   // metadata.product.name is not the project's
 	reasonEmitter   = "emitter"   // actor.user.uid is not the emitter the transport saw
 	reasonTenant    = "tenant"    // metadata.tenant_uid is not a tenant id
-	reasonUsage     = "usage"     // a usage part, which the minimal catalogue declares no meter for
+	reasonUsage     = "usage"     // a usage part that fails its checks (usage.go), or that no usage log of the AuditLog can take
 	reasonStale     = "stale"     // older than the writer remembers ids for
 	reasonFuture    = "future"    // more than the allowed skew ahead of the writer's clock
 	// reasonRetry is not a reason of a refusal and never reaches the quarantine or a seal entry: the validation of the
@@ -63,6 +63,10 @@ type checker struct {
 	release        string // the release of the catalogue, a semantic version with a "v"
 	actions        catalogue
 	schemas        *audit.Schemas
+	// actionMeters are the meters each action may carry, by name (the catalogue's action_meters, record 0028), and meters the
+	// Meter documents by name. A usage event is checked against both (usage.go).
+	actionMeters map[string][]string
+	meters       map[string]MeterDecl
 	// The backstop of validation (see validate): how long one record may take, zero for the default, how many timed-out
 	// validations may still be running, and a replacement for the schemas' own Validate, for tests.
 	budget  time.Duration
@@ -126,14 +130,11 @@ var (
 // format": the bytes are canonical (parse, canonicalise again, compare), the envelope fields have their types, the
 // boundary and the product are the log's, the action is in the catalogue and the release is not newer than it, the
 // actor is the emitter the transport saw, and the record validates against the schema of its action (REQ-AUDIT-113).
-// A usage part is refused: the catalogue declares no meter.
-func (c checker) check(uid, emitter string, rec []byte, usage int) (recordInfo, *rejection) {
+// The usage events of the message are checked after it, against what it returns (checkUsage).
+func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection) {
 	var zero recordInfo
 	if len(rec) > audit.RecordMax {
 		return zero, &rejection{reasonBound, "record"}
-	}
-	if usage > 0 {
-		return zero, &rejection{reasonUsage, "usage"}
 	}
 	v, err := parseStrict(rec)
 	if err != nil {

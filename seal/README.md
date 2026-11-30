@@ -26,7 +26,7 @@ Each `--caller UID=ROLE` gives a uid a role. The socket admits those uids and re
 | Role | May | Makes a missing key |
 |---|---|---|
 | `writer` | `Sign` and `PublicKey` under `log`; `Seal` under `evidence`, in any scope | yes, for `Seal` |
-| `emitter` | `Mac` under `pseudonym` | yes |
+| `emitter` | `Mac` under `pseudonym` | yes ([0024](../docs/decisions/0024-the-seal-host-of-audit-and-who-creates-a-pseudonym-key.md)) |
 
 Every other call is refused (`permission_denied`, reason `rule`): the writer's `Open` above all, and `Rotate`, `Erase`, `Rewrap` and `MarkCompromised` for every role. `Capabilities` names the purposes only and answers every admitted caller.
 

@@ -26,8 +26,6 @@ import (
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
-	"filippo.io/torchwood"
-	"golang.org/x/mod/sumdb/note"
 
 	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
@@ -56,8 +54,10 @@ const (
 	// tenant, the kind and the id (SealAddress), so a record copied to another log or tenant does not open (0029). The
 	// indexer and the reader open with the same address.
 	SealKind = "audit-entry"
-	// auditKind is the kind of the log the writer writes tonight (the usage log comes with the meters).
+	// auditKind and usageKind are the kinds of the two logs a writer writes (0008): the security records go to the audit log, and
+	// the usage events of the same messages to the usage log.
 	auditKind = "audit"
+	usageKind = "usage"
 
 	// firstRetry and longestRetry bound the wait before the stream is opened again after a failure: it starts at firstRetry,
 	// doubles at each failure in a row and stops at longestRetry. A stream that did a batch, or stayed open for longestRetry,
@@ -131,21 +131,19 @@ type Server struct {
 	blob blobIO
 	tr   Transport
 
-	// Set by Init, read-only afterwards.
-	project, logID, origin, prefix, logName string
-	chk                                     checker
-	key                                     *logKey
+	// Set by Init, read-only afterwards but for the position of each log, which recover and each batch move.
+	project string
+	chk     checker
+	audit   *tlogW // the audit log
+	usage   *tlogW // the usage log, or nil when the AuditLog declares none: a message with usage is then refused
 
 	// How many times the validation of a record timed out, by record id, in this process (see slowAttempt). Not durable: a
 	// restart starts the count again, which only gives a slow record more attempts.
 	slowMu sync.Mutex
 	slow   map[string]int
 
-	// Set by recover; after that only the consuming goroutine uses them.
-	tree        *logTree
-	cur         treeState
-	state       *writerState
-	pointerETag string
+	// Set by recover; after that only the consuming goroutine uses it.
+	state *writerState
 
 	mono func() time.Duration
 	gate clockGate
@@ -228,32 +226,43 @@ func (s *Server) Init(ctx context.Context) error {
 	default:
 		return errors.New("auditlog: lock_mode is not none, removable or compliance")
 	}
-	var found bool
+	s.audit, s.usage = nil, nil
 	for _, l := range al.Logs {
-		if l.Kind != auditKind {
+		var at **tlogW
+		switch l.Kind {
+		case auditKind:
+			at = &s.audit
+		case usageKind:
+			at = &s.usage
+		default:
 			slog.Warn("a log of another kind is declared and is not written by this writer", "kind", bounded(l.Kind), "log", bounded(l.ID))
 			continue
 		}
-		if found {
-			return errors.New("auditlog: more than one audit log; this writer writes one")
+		if *at != nil {
+			return fmt.Errorf("auditlog: more than one %s log; this writer writes one of each kind", l.Kind)
 		}
-		found = true
-		s.logID, s.origin = l.ID, l.Origin
+		if !validName(l.ID) || l.Origin == "" {
+			return fmt.Errorf("auditlog: the %s log needs an id and an origin", l.Kind)
+		}
+		*at = newTlogW(l.Kind, l.ID, l.Origin)
 	}
-	if !found {
+	if s.audit == nil {
 		return errors.New("auditlog: no log of kind audit")
 	}
-	if !validName(s.logID) || s.origin == "" {
-		return errors.New("auditlog: the audit log needs an id and an origin")
+	if s.usage != nil && s.usage.origin == s.audit.origin {
+		return errors.New("auditlog: the usage log needs an origin of its own") // REQ-AUDIT-126: a checkpoint names its log
 	}
-	s.prefix = auditKind + "/" + s.logID + "/"
-	s.logName = auditKind + "/" + s.logID
 
 	actions, release, schemas, err := compileCatalogue(cat)
 	if err != nil {
 		return err
 	}
-	s.chk = checker{scope: s.cfg.Scope, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32)}
+	meters, err := s.docs.Meters(ctx)
+	if err != nil {
+		return fmt.Errorf("meter: %w", err)
+	}
+	s.chk = checker{scope: s.cfg.Scope, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32),
+		actionMeters: cat.ActionMeters, meters: meters}
 
 	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
 	if err != nil {
@@ -262,11 +271,15 @@ func (s *Server) Init(ctx context.Context) error {
 	if pk.Msg.GetAlgorithm() != logKeyAlgorithm {
 		return errors.New("the log key is not an ES256 key")
 	}
-	if s.key, err = newLogKey(s.origin, pk.Msg.GetSpkiDer()); err != nil {
-		return err
+	// One log key signs both logs (REQ-AUDIT-167). Each log's verifier key is named by its origin, so a checkpoint of one log does
+	// not verify as one of the other (REQ-AUDIT-126).
+	for _, l := range s.logs() {
+		if l.key, err = newLogKey(l.origin, pk.Msg.GetSpkiDer()); err != nil {
+			return err
+		}
+		// The verifier key is public; an auditor needs it to verify the log.
+		slog.Info("the log key", "log", l.name, "origin", l.origin, "verifier_key", l.key.verifierKey())
 	}
-	// The verifier key is public; an auditor needs it to verify the log.
-	slog.Info("the log key", "log", s.logName, "origin", s.origin, "verifier_key", s.key.verifierKey())
 	return nil
 }
 
@@ -325,8 +338,16 @@ func (s *Server) Check(ctx context.Context) error {
 	return err
 }
 
-// VerifierKey returns the verifier key of the log, which Init made.
-func (s *Server) VerifierKey() string { return s.key.verifierKey() }
+// VerifierKey returns the verifier key of the audit log, which Init made.
+func (s *Server) VerifierKey() string { return s.audit.key.verifierKey() }
+
+// UsageVerifierKey returns the verifier key of the usage log, which Init made, or "" when the AuditLog declares none.
+func (s *Server) UsageVerifierKey() string {
+	if s.usage == nil {
+		return ""
+	}
+	return s.usage.key.verifierKey()
+}
 
 // Run starts the writer and consumes the transport until ctx ends or a failure the writer cannot go on after. Under a lease it
 // writes only while it holds the lease (runLeased).
@@ -375,192 +396,6 @@ func (s *Server) sleep(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-time.After(d):
 	}
-}
-
-// recover brings the log, the state and the pointer to one place after a start. It reads the state and adopts the
-// entries a crash left in the blob beyond it: the bundles are written before the state, and the same bytes cannot be
-// created again with other contents, so the entries that are there are the ones the log takes. It registers them in
-// the state (their ids, so the transport's repeat of them is dropped), makes sure a signed checkpoint covers the
-// state's size (signing the one a crash left missing) and moves the pointer.
-func (s *Server) recover(ctx context.Context) error {
-	s.tree = newLogTree(s.blob, s.prefix)
-	s.pointerETag = ""
-	st, err := loadState(ctx, s.blob)
-	if err != nil {
-		return err
-	}
-	if err := s.fence(st.doc); err != nil {
-		return err
-	}
-	size, root, err := st.position(s.logName)
-	if err != nil {
-		return err
-	}
-	tail, err := s.tree.loadTail(ctx, size)
-	if err != nil {
-		return err
-	}
-	cur := treeState{size: size, root: root, tail: tail}
-	orph, err := s.tree.orphans(ctx, size, tail)
-	if err != nil {
-		return err
-	}
-	s.state = st
-	if len(orph) > 0 {
-		slog.Warn("adopting entries a crash left beyond the last checkpoint", "entries", len(orph))
-		adopted, err := s.tree.extend(ctx, cur, orph)
-		if err != nil {
-			return err
-		}
-		ids := make([]string, 0, len(orph))
-		for _, e := range orph {
-			if uid, ok := recordUID(e); ok {
-				ids = append(ids, uid)
-			}
-		}
-		// The state first, as in a batch: a writer that lost the fence must not have signed.
-		now := s.now()
-		doc, err := st.next(ctx, s.logName, adopted.size, adopted.root, ids, now.UnixMilli(), s.clockTrust(now).ok)
-		if err != nil {
-			return err
-		}
-		doc.Epoch = s.epoch
-		if err := st.commit(ctx, s.blob, doc); err != nil {
-			return s.explain(ctx, err)
-		}
-		cur = adopted
-	}
-	s.cur = cur
-	if cur.size == 0 {
-		return nil
-	}
-	// The state is the commit. A checkpoint that is there must verify and name the state's root (another key's or
-	// another root is the fence); one that is missing is a crash between the state and the signature, and is signed now.
-	data, err := s.checkpointAt(ctx, cur.size, cur.root)
-	if err != nil {
-		return err
-	}
-	return s.movePointer(ctx, data, cur.size)
-}
-
-// recordUID reads metadata.uid from the clear envelope of a record entry.
-func recordUID(entry []byte) (string, bool) {
-	v, err := parseStrict(entry)
-	if err != nil {
-		return "", false
-	}
-	m, _ := v.(map[string]any)
-	if m["entry"] != entryRecord {
-		return "", false
-	}
-	md, _ := m["metadata"].(map[string]any)
-	uid, ok := md["uid"].(string)
-	return uid, ok
-}
-
-// readCheckpoint reads checkpoints/<size> and checks its signature with the log key.
-func (s *Server) readCheckpoint(ctx context.Context, size int64) (torchwood.Checkpoint, []byte, error) {
-	data, _, err := s.blob.get(ctx, fmt.Sprintf("%scheckpoints/%d", s.prefix, size))
-	if err != nil {
-		return torchwood.Checkpoint{}, nil, err
-	}
-	cp, err := s.openNote(data)
-	if err != nil {
-		return torchwood.Checkpoint{}, nil, err
-	}
-	if cp.N != size {
-		return torchwood.Checkpoint{}, nil, errors.New("the checkpoint names another size")
-	}
-	return cp, data, nil
-}
-
-// openNote verifies a signed note with the log key and reads its body.
-func (s *Server) openNote(data []byte) (torchwood.Checkpoint, error) {
-	n, err := note.Open(data, note.VerifierList(s.key))
-	if err == nil && !s.key.everyLineVerifies(data, n.Text) {
-		err = errors.New("a signature line of the log key does not verify")
-	}
-	if err != nil {
-		return torchwood.Checkpoint{}, errors.New("the note does not verify with the log key")
-	}
-	cp, err := parseCheckpoint(n.Text)
-	if err != nil || cp.Origin != s.origin {
-		return torchwood.Checkpoint{}, errors.New("not a checkpoint of this log")
-	}
-	return cp, nil
-}
-
-// checkpointAt makes sure checkpoints/<size> exists and returns its bytes. One that is there is used, after its
-// signature and root are checked; otherwise the seal port signs one and it is created once.
-func (s *Server) checkpointAt(ctx context.Context, size int64, root [32]byte) ([]byte, error) {
-	if cp, data, err := s.readCheckpoint(ctx, size); err == nil {
-		if cp.Hash != root {
-			return nil, fmt.Errorf("%w: a checkpoint of this size names another root", ErrFence)
-		}
-		return data, nil
-	} else if !errors.Is(err, errAbsent) {
-		return nil, fmt.Errorf("%w: the checkpoint at this size is not the writer's: %w", ErrFence, err)
-	}
-	if err := s.fence(s.state.doc); err != nil {
-		return nil, err
-	}
-	body := checkpointBody(s.origin, size, root, s.epoch)
-	data, err := s.key.signedNote(body, func(body []byte) ([]byte, error) {
-		res, err := s.keys.Sign(ctx, connect.NewRequest(&sealv1alpha1.SignRequest{Purpose: logKeyPurpose, Content: body}))
-		if err != nil {
-			return nil, fmt.Errorf("sign the checkpoint: %w", err)
-		}
-		return res.Msg.GetSignatureDer(), nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.tree.createOnce(ctx, fmt.Sprintf("checkpoints/%d", size), data); err != nil {
-		return nil, err
-	}
-	return data, nil
-}
-
-// movePointer writes the checkpoint pointer (the tlog-tiles "checkpoint" object, the one object of the format that is
-// rewritten) with a conditional put on the entity tag the writer last wrote. At a start, when it holds none, it reads
-// the pointer first: a pointer that is not the writer's, or is ahead of the log, is another writer's. A put that
-// loses means another writer moved the pointer, and is the fence.
-func (s *Server) movePointer(ctx context.Context, data []byte, size int64) error {
-	if err := s.fence(s.state.doc); err != nil {
-		return err
-	}
-	path := s.prefix + "checkpoint"
-	etag := s.pointerETag
-	if etag == "" {
-		have, tag, err := s.blob.get(ctx, path)
-		switch {
-		case errors.Is(err, errAbsent):
-		case err != nil:
-			return err
-		default:
-			cp, err := s.openNote(have)
-			if err != nil {
-				return fmt.Errorf("%w: the pointer is not the writer's: %w", ErrFence, err)
-			}
-			if cp.N > size {
-				return fmt.Errorf("%w: the pointer is ahead of the log", ErrFence)
-			}
-			if cp.N == size {
-				s.pointerETag = tag
-				return nil
-			}
-			etag = tag
-		}
-	}
-	etag, err := s.blob.put(ctx, path, data, etag)
-	if errors.Is(err, errStale) {
-		return fmt.Errorf("%w: the checkpoint pointer has moved", ErrFence)
-	}
-	if err != nil {
-		return err
-	}
-	s.pointerETag = etag
-	return nil
 }
 
 // consume holds one Receive stream open and processes the batches it delivers. It returns when the stream ends or a

@@ -42,6 +42,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0018](0018-the-pseudonym-domain-label-is-the-products.md) | The pseudonym domain label is the product's | The label is product configuration with no default; sluis keeps `sluis-pseudonym-v1`; revisit when a second product names people. Partly supersedes 0011. |
 | [0019](0019-floors-are-a-declared-switch.md) | The floors are a declared switch | Each log declares `floors: enforce \| report`, `enforce` when absent; no scope or installation name is a switch. Partly supersedes 0010 and 0006. |
 | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | The writer moves here first and reads NATS JetStream | The writer leaves sluis before usage: a Go service in its own image, `transport/nats` and `blob/s3` in the process, two replicas with one active by a lease and fenced by its epoch, documents through the source port until B7, audit's own `seal` host; mimic's action table. Partly supersedes 0008, 0011 and 0015. |
+| [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) | The identifiers of a usage event are `customer_id`, `product_id` and `organization_id` | The member names of `data`: `customer_id` and `product_id` required, `organization_id` optional (absent valid, empty refused); `_id` like `request_id`, the US spelling in the name. Partly supersedes 0006 and 0017. |
 
 ## Records changed by a later record
 
@@ -49,6 +50,8 @@ The successor of a partly superseded record has a Status line that says `Partly 
 |---|---|---|
 | [0006](0006-the-usage-class.md) The usage class | [0017](0017-the-organisation-of-a-usage-record-is-optional.md) | The organisation is optional in a usage record. The customer and the product stay required. |
 | [0006](0006-the-usage-class.md) The usage class | [0019](0019-floors-are-a-declared-switch.md) | A log's retention has no default anywhere ("in production" is gone). |
+| [0006](0006-the-usage-class.md) The usage class | [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) | The open question on the names of the identifiers is decided: `customer_id`, `product_id` and `organization_id`. |
+| [0017](0017-the-organisation-of-a-usage-record-is-optional.md) The organisation of a usage record is optional | [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) | The open question on the member names is decided: `customer_id`, `product_id` and `organization_id`. |
 | [0008](0008-the-log.md) The log | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | A writer under a lease writes one log per project, one replica at a time, with one log key per log; the blob is still the fence. |
 | [0010](0010-lock-modes-retention-and-compliance-floors.md) Lock modes, retention and compliance floors | [0019](0019-floors-are-a-declared-switch.md) | The floors apply by a log's declared `floors`, `enforce` (refuse) or `report` (warn), `enforce` when absent; "in a production scope" is gone. |
 | [0011](0011-evidence-encryption-and-pseudonyms.md) Evidence encryption and pseudonyms | [0018](0018-the-pseudonym-domain-label-is-the-products.md) | The open point on the domain label is decided: per product, configured by the product, no default. |

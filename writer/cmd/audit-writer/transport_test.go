@@ -3,7 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
+	"math/big"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +137,78 @@ func TestNATSCredentialsNeedTLS(t *testing.T) {
 			}
 			if err != nil && !strings.Contains(err.Error(), "need TLS") {
 				t.Fatalf("parse = %v", err)
+			}
+		})
+	}
+}
+
+// caFile writes a self-signed CA certificate, as --nats-ca names one.
+func caFile(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "example CA"}, IsCA: true,
+		BasicConstraintsValid: true, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(p, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// applied is the connection options as nats.go reads them.
+func applied(t *testing.T, opts []natsgo.Option) natsgo.Options {
+	t.Helper()
+	o := natsgo.GetDefaultOptions()
+	for _, opt := range opts {
+		if err := opt(&o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return o
+}
+
+// The name the server's certificate must hold can be given when it is not the host of the URL (a broker reached by a cluster's service
+// name whose certificate names another): it goes into the TLS configuration, beside the CA file, and only over TLS.
+//
+// verifies: REQ-AUDIT-250
+func TestTheNATSServerNameGoesIntoTheTLSConfiguration(t *testing.T) {
+	ca := caFile(t)
+	o := applied(t, natsOptions(flags{natsCA: ca, natsServerName: "nats.example.internal"}))
+	if !o.Secure || o.TLSConfig == nil || o.TLSConfig.ServerName != "nats.example.internal" || o.TLSConfig.MinVersion != tls.VersionTLS12 || o.RootCAsCB == nil {
+		t.Fatalf("the TLS options: secure %v, config %+v", o.Secure, o.TLSConfig)
+	}
+	if o := applied(t, natsOptions(flags{natsCA: ca})); o.TLSConfig == nil || o.TLSConfig.ServerName != "" {
+		t.Fatalf("without the flag the server name is the URL's: %+v", o.TLSConfig)
+	}
+	if o := applied(t, natsOptions(flags{})); o.Secure {
+		t.Fatal("no TLS was asked for and the connection is secure")
+	}
+
+	b := without(base(t), "--transport-socket")
+	nats := func(url string, more ...string) []string {
+		return append(append([]string{}, b...), append([]string{"--transport-nats", url, "--nats-stream", "s", "--nats-consumer", "c"}, more...)...)
+	}
+	for name, tc := range map[string]struct {
+		args []string
+		ok   bool
+	}{
+		"with a CA file over nats://":    {nats("nats://nats.example.svc:4222", "--nats-ca", ca, "--nats-tls-server-name", "nats.example.internal"), true},
+		"over tls://":                    {nats("tls://nats.example.svc:4222", "--nats-tls-server-name", "nats.example.internal"), true},
+		"with credentials and a CA file": {nats("nats://nats.example.svc:4222", "--nats-creds", "u.creds", "--nats-ca", ca, "--nats-tls-server-name", "nats.example.internal"), true},
+		"without TLS":                    {nats("nats://nats.example.svc:4222", "--nats-tls-server-name", "nats.example.internal"), false},
+		"with the socket transport":      {append(base(t), "--nats-tls-server-name", "nats.example.internal"), false},
+		"credentials without TLS still":  {nats("nats://nats.example.svc:4222", "--nats-creds", "u.creds", "--nats-tls-server-name", "nats.example.internal"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := parse("serve", tc.args, &bytes.Buffer{}); (err == nil) != tc.ok {
+				t.Fatalf("parse = %v, want ok=%v", err, tc.ok)
 			}
 		})
 	}

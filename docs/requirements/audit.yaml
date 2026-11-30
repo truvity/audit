@@ -2360,3 +2360,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: the checkpoint opens with golang.org/x/mod/sumdb/note, the reference verifier of the signed-note standard and the test verifier, the writer reads its own epoch line and no other extension, and a writer without a lease writes no epoch (TestTheCheckpointCarriesTheEpochAsAnExtensionLine, TestTheWriterReadsOnlyItsOwnEpochLine)
+- id: REQ-AUDIT-250
+  area: AUDIT
+  statement: The writer MUST take a TLS server name for its NATS connection only when the connection uses TLS.
+  rationale: A broker may be reached by a name its certificate does not hold, such as a cluster's service name; the name is checked against the certificate, so without TLS it would only look like a check.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the name is in the TLS configuration with the CA file; with a nats:// server and no CA file, or with the socket transport, it is a usage error

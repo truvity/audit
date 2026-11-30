@@ -3,7 +3,7 @@
 // github.com/truvity/audit/writer/internal/writerd; this main reads the flags, builds the host's side of it and runs it.
 //
 //	audit-writer serve --project NAME --scope NAME [--instance NAME]
-//	                   (--transport-nats URL --nats-stream NAME --nats-consumer NAME [--nats-creds FILE | --nats-token-file FILE] [--nats-ca FILE]
+//	                   (--transport-nats URL --nats-stream NAME --nats-consumer NAME [--nats-creds FILE | --nats-token-file FILE] [--nats-ca FILE] [--nats-tls-server-name NAME]
 //	                    | --transport-socket PATH)
 //	                   (--blob-s3 BUCKET [--blob-s3-prefix PREFIX] [--blob-s3-path-style] | --blob-socket PATH)
 //	                   (--config-dir DIR | --source-appconfig APP/ENV)
@@ -115,8 +115,8 @@ func versionString() string {
 type flags struct {
 	project, scope, instance string
 
-	transportNATS, natsStream, natsConsumer, natsCreds, natsTokenFile, natsCA string
-	transportSocket                                                           string
+	transportNATS, natsStream, natsConsumer, natsCreds, natsTokenFile, natsCA, natsServerName string
+	transportSocket                                                                           string
 
 	blobS3, blobS3Prefix string
 	blobS3PathStyle      bool
@@ -151,6 +151,7 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.natsCreds, "nats-creds", "", "a NATS credentials file (user JWT and seed)")
 	fs.StringVar(&f.natsTokenFile, "nats-token-file", "", "a file holding the token to present, read at every connect")
 	fs.StringVar(&f.natsCA, "nats-ca", "", "a PEM file of the CAs that sign the server's certificate")
+	fs.StringVar(&f.natsServerName, "nats-tls-server-name", "", "the name the server's certificate must hold, when it is not the host of the URL (with TLS only)")
 	fs.StringVar(&f.transportSocket, "transport-socket", "", "the receive socket of a transport driver beside the process, such as the spool")
 	fs.StringVar(&f.blobS3, "blob-s3", "", "the project's bucket, written through atoom's blob/s3 in the process")
 	fs.StringVar(&f.blobS3Prefix, "blob-s3-prefix", "", "the key prefix in the bucket: empty, or path segments ending in /")
@@ -196,7 +197,11 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		if (f.natsCreds != "" || f.natsTokenFile != "") && f.natsCA == "" && !allTLS(f.transportNATS) {
 			return flags{}, errors.New("--nats-creds and --nats-token-file need TLS: tls:// servers, or --nats-ca")
 		}
-	} else if f.natsStream != "" || f.natsConsumer != "" || f.natsCreds != "" || f.natsTokenFile != "" || f.natsCA != "" {
+		// The name is checked against the server's certificate, so it means something only over TLS.
+		if f.natsServerName != "" && f.natsCA == "" && !allTLS(f.transportNATS) {
+			return flags{}, errors.New("--nats-tls-server-name needs TLS: tls:// servers, or --nats-ca")
+		}
+	} else if f.natsStream != "" || f.natsConsumer != "" || f.natsCreds != "" || f.natsTokenFile != "" || f.natsCA != "" || f.natsServerName != "" {
 		return flags{}, errors.New("the --nats-* flags go with --transport-nats")
 	}
 	if err := exactlyOne("--blob-s3", f.blobS3, "--blob-socket", f.blobSocket); err != nil {

@@ -20,11 +20,22 @@ For a record that names no tenant (no `metadata.tenant_uid`):
 
 A record that names a tenant is unchanged: its entry, its report, its seal scope and its address are what sluis's writer wrote.
 
+### How it is indexed and read
+
+This part is no new choice. It follows from the records that stand: a record that concerns no tenant belongs to the scope's own tenant, the operator's ([0003](0003-the-neutral-model.md), [0011](0011-evidence-encryption-and-pseudonyms.md)), and a reader serves a call only under a grant for the tenants it names ([0013](0013-access.md)).
+
+- **The indexer files an entry that names no tenant under the scope's own tenant.** The missing `metadata.tenant_uid` is how the entry says so, and the scope's own evidence key, the seal scope `""`, is the key that opens it.
+- **Only a grant on the scope's own tenant reads it.** A tenant's grant never does, so a tenant never sees the operator's records, whatever the tenant is called.
+
+### sluis's switch: two kinds, one source
+
+The maintainer's decision of 2026-11-30, "two kinds, one source". A sluis that switches to audit's writer publishes audit's `AuditLog` for the writer, rendered from the same source as sluis's own kind, with a check that the two agree. It does so until audit's reader replaces sluis's (step 3 of [the plan](../plan.md)).
+
 ### What this record overtakes
 
 - **In 0011,** the line "The envelope uses OCSF field names: `metadata.uid`, `time`, `metadata.tenant_uid`, ..." now reads, for a record that names no tenant, without `metadata.tenant_uid`. "A record that concerns no tenant belongs to the scope's own tenant and is sealed under its `evidence` key" stands: the scope's own key is the seal scope that is empty.
 - **In 0020,** "a log written by sluis's writer and one written by audit's are the same objects" and "the seal addresses are the same" now hold for the records that name a tenant. The entries of the records that name none differ: no tenant in the envelope, the scope's own key, `-` in the address.
-- **0020's switch of sluis gains a fourth condition:** sluis switches only when sluis's indexer, and its reader, accept an entry that names no tenant and open it under the scope's own key at `[scope, "-", kind, id]`. That is sluis's change, before it runs audit's writer.
+- **0020's switch of sluis gains two conditions.** sluis switches only when its indexer and its reader accept an entry that names no tenant, file it under the scope's own tenant and open it under the scope's own key at `[scope, "-", kind, id]`. It must also publish audit's `AuditLog` from the same source as its own kind, with the check that they agree (above). Both are sluis's changes, made before it runs audit's writer.
 
 ## Consequences
 

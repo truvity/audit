@@ -51,6 +51,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0026](0026-the-writers-batch-bound-and-the-ack-wait.md) | The writer's batch bound and the ack wait | A batch is budgeted 30 s (the 5 s window and 25 s to validate, seal, sign and write); the writer refuses a JetStream consumer whose ack wait is 30 s or less; deployments use 60 s. |
 | [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) | The writer's publisher pins file reuses sluis's `publishers` block | `--publisher-pins` holds sluis's `publishers` block exactly, as plain JSON: `kid`, `public_key` (PEM, EC P-384), `spki_sha384` (checked), `co_signs`. A file that group or others can write is refused. One publisher list serves sluis's documents and audit's. |
 | [0028](0028-the-catalogue-names-the-meters-of-each-action.md) | The catalogue names the meters of each action | `AuditCatalogue` gains `action_meters`, `{action, meters}` for each metered action, by meter name; the unit, kind and retirement stay the `Meter` document's; the loader checks the form, the writer checks a message against the `Meter` documents; the table's generator fills it later. Partly supersedes 0023. |
+| [0029](0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md) | The writer writes the usage log first, and holds what a crash split | A batch writes the usage log, then the audit log, then one put of the state; a start adopts both logs, and a usage event adopted without its record is held in `usage_held` so that its repeat stores the record and not the event again; the usage log is sealed only for a batch with usage, its seal entry counts the usage entries; the usage entry's envelope. Partly supersedes 0008. |
 
 ## Records changed by a later record
 
@@ -69,6 +70,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | Until a host runs the `state` block, the pieces read the same signed documents through the source port. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0023](0023-the-fields-of-the-configuration-kinds.md) | The open question on the field names and schemas is decided; the lock mode is the bucket's, retention is in days, and the catalogue carries the action names until the table's generator moves. |
 | [0023](0023-the-fields-of-the-configuration-kinds.md) The fields of the configuration kinds | [0028](0028-the-catalogue-names-the-meters-of-each-action.md) | `AuditCatalogue` also carries `action_meters`, the meters of each action, before the table. |
+| [0008](0008-the-log.md) The log | [0029](0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md) | "A crash leaves all of that or none" is kept by adopting both logs at a start, with the usage log written first and the usage events adopted without their record held. |
 
 ## What each record replaces
 

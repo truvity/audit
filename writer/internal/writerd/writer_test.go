@@ -775,7 +775,7 @@ func TestStartRefusesWithoutItsDocuments(t *testing.T) {
 // The writer serves the scope and the project of its flags, and starts on no AuditLog that names others (audit's record
 // 0020: the AuditLog names the scope, which the writer checks against its flag).
 //
-// verifies: REQ-AUDIT-205
+// verifies: REQ-AUDIT-221
 func TestStartRefusesTheDocumentsOfAnotherScopeOrProject(t *testing.T) {
 	for name, edit := range map[string]func(*AuditLog){
 		"another scope":   func(l *AuditLog) { l.Scope = "prod" },

@@ -7,5 +7,6 @@
 #   target      the main package, below dir
 #   summary     the one line of the package, the image and the tarball
 # `tools/release/check-table.sh` holds this file to the tree: a main of a cmd/ directory that is not a row fails the check.
+audit-config	writer	./cmd/audit-config	Checks audit's configuration documents, signs them with KMS keys and verifies them as the audit writer does
 audit-seal	seal	./cmd/audit-seal	audit's host of atoom's seal block: the seal port on a UNIX socket, with audit's rules by the caller's uid
 audit-writer	writer	./cmd/audit-writer	The audit writer: reads a transport, seals each record through audit-seal and writes the tiled log of one project

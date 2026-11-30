@@ -7,7 +7,8 @@
 //	                    | --transport-socket PATH)
 //	                   (--blob-s3 BUCKET [--blob-s3-prefix PREFIX] [--blob-s3-path-style] | --blob-socket PATH)
 //	                   (--config-dir DIR | --source-appconfig APP/ENV)
-//	                   --seal-socket PATH --publisher-pins FILE
+//	                   (--seal-socket PATH | --seal-url https://HOST:PORT --seal-ca FILE --seal-token-file FILE [--seal-tls-server-name NAME])
+//	                   --publisher-pins FILE
 //	                   [--lease-store dynamodb --lease-dynamodb-table NAME | --lease-store socket --lease-store-socket PATH
 //	                    [--lease-duration 30s] [--lease-renew 10s] [--lease-skew 5s]]
 //	audit-writer check  (the same flags: reads what a start reads, writes nothing)
@@ -28,6 +29,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -125,7 +127,9 @@ type flags struct {
 	configDir, sourceAppConfig string
 	appConfigApp, appConfigEnv string // the two halves of --source-appconfig
 
-	sealSocket, publisherPins string
+	sealSocket, publisherPins                      string
+	sealURL, sealCA, sealTokenFile, sealServerName string
+	sealAddress                                    string // host:port of --seal-url
 
 	leaseStore, leaseTable, leaseSocket  string
 	leaseDuration, leaseRenew, leaseSkew time.Duration
@@ -159,7 +163,11 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.blobSocket, "blob-socket", "", "the socket of a blob driver beside the process, such as blob/fs on a board")
 	fs.StringVar(&f.configDir, "config-dir", "", "the directory of the signed documents (source/file)")
 	fs.StringVar(&f.sourceAppConfig, "source-appconfig", "", "the AppConfig application and environment of the signed documents, as APP/ENV (source/appconfig)")
-	fs.StringVar(&f.sealSocket, "seal-socket", "", "the socket of the writer's seal host (required)")
+	fs.StringVar(&f.sealSocket, "seal-socket", "", "the socket of the writer's seal host beside the process (this or --seal-url)")
+	fs.StringVar(&f.sealURL, "seal-url", "", "the https URL of the project's seal host on the network, https://HOST:PORT (this or --seal-socket)")
+	fs.StringVar(&f.sealCA, "seal-ca", "", "a PEM file of the CAs that sign the seal host's certificate, read again when it changes (with --seal-url)")
+	fs.StringVar(&f.sealTokenFile, "seal-token-file", "", "the file of the projected ServiceAccount token sent to the seal host, read at every call (with --seal-url)")
+	fs.StringVar(&f.sealServerName, "seal-tls-server-name", "", "the name the seal host's certificate must hold, when it is not the host of --seal-url")
 	fs.StringVar(&f.publisherPins, "publisher-pins", "", "the file of the publisher pins that the documents must verify against (required)")
 	fs.StringVar(&f.leaseStore, "lease-store", "", "run under a lease in this store: dynamodb (linked) or socket (a driver beside the process); none writes alone")
 	fs.StringVar(&f.leaseTable, "lease-dynamodb-table", "", "the DynamoDB table of the lease (with --lease-store dynamodb)")
@@ -174,7 +182,7 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		return flags{}, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
 	var missing []string
-	for name, v := range map[string]string{"--project": f.project, "--scope": f.scope, "--seal-socket": f.sealSocket, "--publisher-pins": f.publisherPins} {
+	for name, v := range map[string]string{"--project": f.project, "--scope": f.scope, "--publisher-pins": f.publisherPins} {
 		if v == "" {
 			missing = append(missing, name)
 		}
@@ -182,6 +190,9 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	if len(missing) > 0 {
 		slices.Sort(missing)
 		return flags{}, fmt.Errorf("required: %s", strings.Join(missing, ", "))
+	}
+	if err := checkSealFlags(&f); err != nil {
+		return flags{}, err
 	}
 	if err := exactlyOne("--transport-nats", f.transportNATS, "--transport-socket", f.transportSocket); err != nil {
 		return flags{}, err
@@ -227,6 +238,33 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		f.instance = hostname()
 	}
 	return f, nil
+}
+
+// checkSealFlags holds the seal switch (record 0031): the socket of a seal host beside the process, or the seal host on the network,
+// reached over TLS 1.3 with the CA file and a projected ServiceAccount token. The URL is https with a host and a port and nothing else;
+// its host:port is what is dialled.
+func checkSealFlags(f *flags) error {
+	if err := exactlyOne("--seal-socket", f.sealSocket, "--seal-url", f.sealURL); err != nil {
+		return err
+	}
+	if f.sealURL == "" {
+		if f.sealCA != "" || f.sealTokenFile != "" || f.sealServerName != "" {
+			return errors.New("--seal-ca, --seal-token-file and --seal-tls-server-name go with --seal-url")
+		}
+		return nil
+	}
+	u, err := url.Parse(f.sealURL)
+	switch {
+	case err != nil || u.Scheme != "https" || u.Hostname() == "" || u.Port() == "" || u.User != nil || (u.Path != "" && u.Path != "/") ||
+		u.RawQuery != "" || u.Fragment != "":
+		return errors.New("--seal-url is https://HOST:PORT: the seal host is reached over TLS only, and nothing follows the port")
+	case f.sealCA == "":
+		return errors.New("--seal-url needs --seal-ca: the writer checks the seal host's certificate")
+	case f.sealTokenFile == "":
+		return errors.New("--seal-url needs --seal-token-file: the seal host admits a caller by its projected ServiceAccount token")
+	}
+	f.sealAddress = u.Host
+	return nil
 }
 
 // allTLS reports whether every server of a comma-separated list is a tls:// URL.

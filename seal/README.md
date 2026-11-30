@@ -30,6 +30,8 @@ Each `--caller UID=ROLE` gives a uid a role. The socket admits those uids and re
 
 Every other call is refused (`permission_denied`, reason `rule`): the writer's `Open` above all, and `Rotate`, `Erase`, `Rewrap` and `MarkCompromised` for every role. `Capabilities` names the purposes only and answers every admitted caller.
 
+Some uids are refused at the start: `0` (root) and `65534` (the overflow uid) for any role, and audit-seal's own uid for the `writer`, which could otherwise read the keys this process holds or trace it ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md), [0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). An emitter on audit-seal's own uid is logged as a warning.
+
 Planned: the indexer and the reader may `Open` under `evidence` when they move here (plan step 3), by the grant of [0013](../docs/decisions/0013-access.md). Until then the roles `indexer` and `reader` cannot be given to a uid.
 
 ## Run it
@@ -49,7 +51,11 @@ audit-seal version
 - **`--installation`** names the installation in every wrap's key derivation. Every seal host of one project names the same.
 - **The key driver** is atoom's `key/awskms` or `key/software`, linked in the process. `key/awskms` never makes a key: the deployment makes the wrapping key (ECC_NIST_P384, key agreement) and the log key (ECC_NIST_P256, sign), found by `alias/<prefix>/<purpose>` or named by `--kms-key`. The two replicas of a project use the same KMS keys, so each opens the wraps the other made. With `key/software` each replica has its own wrapping key, and one cannot open the wraps of the other.
 - **The store of the wraps** is atoom's `store/dynamodb`, linked in the process, or a driver on a socket beside it, such as `store/rqlite`. **A store that does not declare strict durability is refused at the start,** `store/memory` included: a lost wrap is a record that never opens again.
-- **The socket** has mode 0600 by default. A writer in another container reaches it through a shared directory and a group: `--socket-gid` gives the socket its group and the mode 0660.
+- **The socket** has mode 0600 by default. A writer in another container reaches it through a shared directory and a group: `--socket-gid` gives the socket its group and the mode 0660. A mode with a permission for every user is refused.
+
+### Where the sockets sit
+
+audit-seal's own socket and the store driver's socket (`--store-socket`) must sit in directories that the writer's container, and every other caller, can reach but cannot write to: owned by audit-seal's uid (or the store driver's), with the callers' group given read and search only. A caller that can write the directory can replace a socket. In the store's directory it would plant a fake store and see every wrap audit-seal writes; in audit-seal's it would serve the seal port itself, and an emitter would take its pseudonyms from it. In a pod, give audit-seal and the store driver a volume of their own for their sockets, and mount it read-only in the writer's container.
 
 The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#c5-keys-and-wraps-of-the-first-deployment)).
 

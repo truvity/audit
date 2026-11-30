@@ -91,6 +91,10 @@ func TestCallersAdd(t *testing.T) {
 		"10004=reader":  "planned",
 		"10004=root":    "unknown role",
 		"10004=":        "UID=ROLE",
+		"0=writer":      "root",
+		"0=emitter":     "root",
+		"65534=writer":  "overflow uid",
+		"65534=emitter": "overflow uid",
 	} {
 		if err := c.Add(s); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", s, err, want)
@@ -104,7 +108,8 @@ func TestCallersAdd(t *testing.T) {
 	}
 }
 
-// TestRulesNeedAPeer: a call whose context carries no peer of the socket, or a peer with no role, is refused whatever it asks.
+// TestRulesNeedAPeer: a call whose context carries no peer of the socket is refused whatever it asks. A peer with no role is tested over a
+// real socket, where the peer comes from the kernel: TestRulesRefuseAPeerWithNoRole in cmd/audit-seal.
 func TestRulesNeedAPeer(t *testing.T) {
 	c := seal.Callers{}
 	if err := c.Add("10001=writer"); err != nil {

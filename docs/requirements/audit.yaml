@@ -2003,7 +2003,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: every call of a uid with no role is refused with the reason caller over a real socket (TestServeOverASocket)
+    ref: every call of a uid with no role is refused with the reason caller over a real socket (TestServeOverASocket), and with the reason rule behind a guard that admits every uid (TestRulesRefuseAPeerWithNoRole)
 - id: REQ-AUDIT-206
   area: AUDIT
   statement: The rules of the `seal` host MUST admit the writer to Sign and PublicKey under the log purpose and to Seal under the evidence purpose, and to no other call.

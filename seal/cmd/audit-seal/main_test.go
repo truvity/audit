@@ -37,10 +37,15 @@ import (
 	"github.com/truvity/audit/seal"
 )
 
-// TestMain replaces the AWS clients, so that no test reaches AWS: a test that needs one installs its own stand-in. The lines of the
-// servers go nowhere.
+// testSelfUID is the uid audit-seal believes it runs as in the tests: not the test's own, so that the end-to-end test may give the
+// writer's role to the uid it calls from.
+const testSelfUID uint32 = 4000000000
+
+// TestMain replaces the AWS clients, so that no test reaches AWS: a test that needs one installs its own stand-in. It replaces the uid
+// of the process (selfUID), and the lines of the servers go nowhere.
 func TestMain(m *testing.M) {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
+	selfUID = func() uint32 { return testSelfUID }
 	newKMS = func(context.Context) (awskms.API, error) { return nil, errors.New("no AWS in the tests") }
 	newDynamoDB = func(context.Context) (storedyn.API, error) { return nil, errors.New("no AWS in the tests") }
 	os.Exit(m.Run())
@@ -140,6 +145,14 @@ func refusedFor(err error) string {
 
 func ownUID() string { return strconv.Itoa(os.Getuid()) }
 
+// skipForbiddenUID skips a test that gives a role to its own uid when that uid may not have one (root, the overflow uid).
+func skipForbiddenUID(t *testing.T) {
+	t.Helper()
+	if u := os.Getuid(); u == int(seal.RootUID) || u == int(seal.OverflowUID) {
+		t.Skipf("the test runs as uid %d, which no role may be given", u)
+	}
+}
+
 // calls are one of each call of the block, under each of audit's purposes, as a caller sends them. evidence names the envelope that
 // Open is asked to open.
 func calls(c sealv1alpha1connect.SealServiceClient, evidence []byte) map[string]func(context.Context) error {
@@ -209,6 +222,7 @@ func checkCalls(t *testing.T, role string, c sealv1alpha1connect.SealServiceClie
 // The writer signs and seals and opens nothing; an emitter hashes and does nothing else; a uid with no role is refused at the socket;
 // and what the writer sealed opens under the same keys and wraps, so the wraps were kept in the store.
 func TestServeOverASocket(t *testing.T) {
+	skipForbiddenUID(t)
 	dir := shortDir(t)
 	keyDir := filepath.Join(dir, "keys")
 	if err := os.Mkdir(keyDir, 0o700); err != nil {
@@ -333,6 +347,56 @@ func openWith(t *testing.T, keyDir, storeSock string, addr []string, sealed map[
 	return out
 }
 
+// TestRulesRefuseAPeerWithNoRole holds the rules' own check of the peer, behind a socket whose guard admits every uid: the kernel's
+// peer of the call has no role in the rules, so every call is refused with the reason rule, not caller.
+func TestRulesRefuseAPeerWithNoRole(t *testing.T) {
+	dir := shortDir(t)
+	keyDir := filepath.Join(dir, "keys")
+	if err := os.Mkdir(keyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	storeSock := filepath.Join(dir, "store.sock")
+	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), storeSock)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ks, err := software.New(software.Options{StateDir: keyDir, Purposes: seal.KeyPurposes()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	khc, kstop := atoomsocket.InProcess(ks.Handler())
+	defer kstop()
+	callers := seal.Callers{}
+	if err := callers.Add(strconv.Itoa(os.Getuid()+1) + "=writer"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := atoomseal.New(ctx, atoomseal.Options{
+		Keys:     keyv1alpha1connect.NewKeyStoreServiceClient(khc, "http://key", call.ClientOptions()...),
+		Items:    storev1alpha1connect.NewItemServiceClient(atoomsocket.Client(storeSock), "http://store", call.ClientOptions()...),
+		Purposes: seal.Purposes(), Rules: callers.Rules(), Installation: "example-a",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	sock := filepath.Join(dir, "seal.sock")
+	sctx, stop := context.WithCancel(ctx)
+	done, exited := make(chan error, 1), make(chan error, 1)
+	path, h := b.Handler()
+	go func() {
+		err := atoomsocket.Serve(sctx, atoomsocket.Config{Socket: sock, Allow: atoomsocket.AllowAnyUID()}, path, h)
+		done <- err
+		exited <- err
+	}()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Errorf("the seal socket: %v", err)
+		}
+	}()
+	waitSocket(t, sock, exited)
+	checkCalls(t, "no role in the rules", sealClient(sock), []byte{1}, nil)
+}
+
 // TestALossyStoreIsRefused: a store that declares lossy durability, none, or no Capabilities at all is refused at the start, and the
 // socket is never served.
 func TestALossyStoreIsRefused(t *testing.T) {
@@ -375,6 +439,7 @@ type stubDynamoDB struct{ storedyn.API }
 // TestDynamoDBIsLinked: --store-driver dynamodb links store/dynamodb in the process, which declares strict durability, so the host
 // starts. The client is a stand-in, and starting calls nothing of DynamoDB.
 func TestDynamoDBIsLinked(t *testing.T) {
+	skipForbiddenUID(t)
 	old := newDynamoDB
 	newDynamoDB = func(context.Context) (storedyn.API, error) { return stubDynamoDB{}, nil }
 	t.Cleanup(func() { newDynamoDB = old })
@@ -451,6 +516,11 @@ func TestUsage(t *testing.T) {
 		"socket with a table":     {with(nil, "--dynamodb-table", "t"), "--dynamodb-table goes with"},
 		"a bad mode":              {with(nil, "--socket-mode", "999"), "not an octal mode"},
 		"an argument":             {with(nil, "extra"), "no arguments"},
+		"the writer as self":      {with([]string{"--caller"}, "--caller", "4000000000=writer"), "own uid"},
+		"root as a caller":        {with(nil, "--caller", "0=emitter"), "root"},
+		"nobody as a caller":      {with(nil, "--caller", "65534=emitter"), "overflow uid"},
+		"a world bit":             {with(nil, "--socket-mode", "0662"), "every user"},
+		"a world read bit":        {with(nil, "--socket-mode", "0604"), "every user"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stderr bytes.Buffer
@@ -459,6 +529,9 @@ func TestUsage(t *testing.T) {
 				t.Fatalf("exit %d, %q; want 2 and %q", code, stderr.String(), tc.want)
 			}
 		})
+	}
+	if _, err := parseServe(with(nil, "--caller", "4000000000=emitter", "--socket-mode", "0660"), io.Discard); err != nil {
+		t.Fatalf("an emitter as audit-seal's own uid is a warning, not a refusal: %v", err)
 	}
 	f, err := parseServe(with(nil, "--socket-gid", "2000"), io.Discard)
 	if err != nil || f.socket.GID != 2000 || f.socket.Mode != 0o660 {

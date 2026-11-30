@@ -76,8 +76,15 @@ func (r Role) known() bool { return r == RoleWriter || r == RoleEmitter }
 // Callers maps the uid of each caller to its role. A uid that is not in it is refused at the socket.
 type Callers map[uint32]Role
 
-// Add adds one UID=ROLE (the form of the flag --caller). A uid given twice, a role that is not a role and a role that is planned are
-// refused.
+// The uids that no role may be given: root, and the overflow uid that the kernel reports for a uid it cannot map (nobody), which many
+// unrelated processes share.
+const (
+	RootUID     uint32 = 0
+	OverflowUID uint32 = 65534
+)
+
+// Add adds one UID=ROLE (the form of the flag --caller). A uid given twice, root, the overflow uid, a role that is not a role and a role
+// that is planned are refused.
 func (c Callers) Add(s string) error {
 	u, r, ok := strings.Cut(s, "=")
 	if !ok || u == "" || r == "" {
@@ -86,6 +93,12 @@ func (c Callers) Add(s string) error {
 	uid, err := strconv.ParseUint(u, 10, 32)
 	if err != nil {
 		return errors.New("a uid is a number")
+	}
+	switch uint32(uid) {
+	case RootUID:
+		return errors.New("the uid 0 (root) may not be a caller: it reaches every key on the host")
+	case OverflowUID:
+		return errors.New("the uid 65534 (the overflow uid, nobody) may not be a caller: unrelated processes share it")
 	}
 	role := Role(r)
 	switch {

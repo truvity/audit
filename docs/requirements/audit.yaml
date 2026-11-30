@@ -405,7 +405,8 @@ requirements:
   statement: Records MUST be routed to a tenant at write time.
   rationale: Controllers must not read each other's records.
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-222
   owner: audit
   verification:
   - kind: integration-test
@@ -1536,7 +1537,8 @@ requirements:
   statement: A record that concerns no tenant MUST be sealed under the evidence key of the operator's own tenant.
   rationale: Every sealed entry has a tenant key, and the operator is a tenant.
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-223
   owner: audit
   verification:
   - kind: integration-test
@@ -2198,3 +2200,23 @@ requirements:
   verification:
   - kind: integration-test
     ref: an AuditLog of another scope, of no scope or of another project stops the start
+- id: REQ-AUDIT-222
+  area: AUDIT
+  statement: The writer MUST seal a record that names a tenant under that tenant's evidence key, at write time.
+  rationale: Controllers must not read each other's records (records 0011 and 0025).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the records of two tenants open each under its own tenant's address and not under the other's
+- id: REQ-AUDIT-223
+  area: AUDIT
+  statement: The writer MUST seal a record that names no tenant under the scope's own evidence key, with no tenant in its entry or in its quarantine report.
+  rationale: The scope's own key is the seal scope that is empty, and the envelope is a projection of the record (record 0025).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a record with no tenant is sealed with the seal scope empty at the address scope, -, kind, id, and its entry names no tenant; a quarantined message whose record names none is reported without one

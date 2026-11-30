@@ -47,6 +47,8 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0023](0023-the-fields-of-the-configuration-kinds.md) | The fields of the configuration kinds | The fields, words and JSON form of `AuditLog`, `AuditWitnesses`, `AuditCatalogue` and `Meter`: a log's `id` and `origin`, the lock mode once on the bucket, the item `default` with `project`, `retention_days`, tiers in days, the action names until the table's generator moves. Partly supersedes 0015. |
 | [0024](0024-the-seal-host-of-audit-and-who-creates-a-pseudonym-key.md) | The seal host of audit, and who creates a pseudonym key | An emitter's `Mac` under `pseudonym` in `audit-seal` may make a missing key (`MayCreate`), so a new tenant or month needs no other actor. |
 
+| [0025](0025-a-record-with-no-tenant.md) | A record with no tenant | Its entry carries no `metadata.tenant_uid` and its quarantine report no `tenant`; it is sealed under the scope's own `evidence` key (seal scope `""`) at `[scope, "-", kind, id]`. sluis switches writers only when its indexer reads such an entry. Partly supersedes 0011 and 0020. |
+
 ## Records changed by a later record
 
 | Record | Changed by | What changed |
@@ -59,6 +61,8 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0010](0010-lock-modes-retention-and-compliance-floors.md) Lock modes, retention and compliance floors | [0019](0019-floors-are-a-declared-switch.md) | The floors apply by a log's declared `floors`, `enforce` (refuse) or `report` (warn), `enforce` when absent; "in a production scope" is gone. |
 | [0011](0011-evidence-encryption-and-pseudonyms.md) Evidence encryption and pseudonyms | [0018](0018-the-pseudonym-domain-label-is-the-products.md) | The open point on the domain label is decided: per product, configured by the product, no default. |
 | [0011](0011-evidence-encryption-and-pseudonyms.md) Evidence encryption and pseudonyms | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | The open point on the host of `seal` for audit alone is decided: audit ships `audit-seal`, beside each writer instance. |
+| [0011](0011-evidence-encryption-and-pseudonyms.md) Evidence encryption and pseudonyms | [0025](0025-a-record-with-no-tenant.md) | The envelope of a record that names no tenant has no `metadata.tenant_uid`. |
+| [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) The writer moves here first and reads NATS JetStream | [0025](0025-a-record-with-no-tenant.md) | "The same objects" and "the same seal addresses" hold for records that name a tenant; sluis's switch also needs its indexer to read an entry that names none. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | Until a host runs the `state` block, the pieces read the same signed documents through the source port. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0023](0023-the-fields-of-the-configuration-kinds.md) | The open question on the field names and schemas is decided; the lock mode is the bucket's, retention is in days, and the catalogue carries the action names until the table's generator moves. |
 

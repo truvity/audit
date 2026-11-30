@@ -1,6 +1,6 @@
 # 0020. The writer moves here first, as a Go service in its own image that reads NATS JetStream, before the usage step
 
-Status: accepted, 2026-11-25 (owner decisions on the pull request: D90 A, D91 A, D107 B, D108 to D111 A, D112 A, D113 A, D114 A). Partly supersedes [0008](0008-the-log.md), [0011](0011-evidence-encryption-and-pseudonyms.md) and [0015](0015-configuration-kinds.md).
+Status: accepted, 2026-11-25 (owner decisions on the pull request: D90 A, D91 A, D107 B, D108 to D111 A, D112 A, D113 A, D114 A). Partly supersedes [0008](0008-the-log.md), [0011](0011-evidence-encryption-and-pseudonyms.md) and [0015](0015-configuration-kinds.md). Partly superseded by [0025](0025-a-record-with-no-tenant.md): a record that names no tenant has no tenant in its entry and is sealed at `[scope, "-", kind, id]`, so its entry is not sluis's; sluis switches only when its indexer reads such an entry
 
 ## Context
 

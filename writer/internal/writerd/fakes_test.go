@@ -533,6 +533,24 @@ func (f *fakeTransport) ackedCount() int {
 	return len(f.acked)
 }
 
+// idle says that no stream is open: the handler of the last one has returned, so the next Receive is taken.
+func (f *fakeTransport) idle() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.busy
+}
+
+// waitIdle waits until no stream is open, or ctx ends.
+func (f *fakeTransport) waitIdle(ctx context.Context) {
+	for !f.idle() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
 func (f *fakeTransport) pendingCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

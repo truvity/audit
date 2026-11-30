@@ -318,6 +318,8 @@ requirements:
   verification:
   - kind: test-vectors
     ref: port suite transport
+  - kind: integration-test
+    ref: a message with usage delivered again after the writer stored it and before the transport saw the acknowledgement gives one usage record of each event, on the spool, on NATS JetStream (transport/nats) and on SQS (transport/sqs)
 - id: REQ-AUDIT-034
   area: AUDIT
   split_from: REQ-AUDIT-014
@@ -963,11 +965,11 @@ requirements:
   statement: The writer MUST write the usage part of a message to a usage log that has its own prefix, checkpoints and retention, apart from the audit log, in its project's bucket.
   rationale: Usage is read by finance without the audit log, so it needs its own prefix, checkpoints and retention.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: two log kinds test
+    ref: a message with usage writes its record to audit/<log>/ and its events to usage/<log>/, each log with its own checkpoints, and a batch without usage leaves the usage log as it is
 - id: REQ-AUDIT-094
   area: AUDIT
   statement: The writer MUST register the sealed batches of the audit log and the ids it sealed in one conditional write of its state in the project's bucket, and acknowledge the transport only after that write and the checkpoint.
@@ -984,7 +986,7 @@ requirements:
   statement: The writer MUST register the sealed batches of the usage log in the same conditional write of its state as those of the audit log.
   rationale: A crash leaves both logs or neither, so the two logs never disagree about which messages were written.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
@@ -1095,7 +1097,7 @@ requirements:
   statement: The writer MUST refuse a message whose usage part carries a meter that its action table entry does not declare.
   rationale: The action table says what an action may meter, so a writer can check usage without parsing the security record.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
@@ -1262,7 +1264,7 @@ requirements:
   statement: The log key of a writer instance MUST sign the checkpoints of its project's usage log as well as those of its audit log.
   rationale: Both logs of a writer have one audience and one lifetime, so a second key would add a policy for nothing.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
@@ -1272,7 +1274,7 @@ requirements:
   statement: Each signed batch head MUST name the log it belongs to, the audit log or the usage log.
   rationale: With one log key, the name inside the signed head keeps a head of one log from being passed off as a head of the other.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
@@ -1332,13 +1334,13 @@ requirements:
   statement: A usage event MUST NOT carry a field that holds personal data.
   rationale: Usage facts outlive the tenant's personal data, so they must hold none.
   level: MUST
-  status: partial
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
     ref: a usage part with a pseudonym, a subject or free text is refused by the writer
   - kind: test-vectors
-    ref: the emitter refuses an identifier, request id or key that is not an id or has the shape of an e-mail address (emitter/vectors/usage-vectors.json); the writer's refusal is planned
+    ref: the emitter refuses an identifier, request id or key that is not an id or has the shape of an e-mail address (emitter/vectors/usage-vectors.json); the writer refuses a member that is not one of the event, and an identifier, subject or request id that is not an id or has the shape of an e-mail address or a pseudonym
 - id: REQ-AUDIT-136
   area: AUDIT
   statement: The configuration check MUST refuse, in a production scope, a log retention below the floor of the compliance profile that the project declares in AuditLog, naming the profile.
@@ -1499,13 +1501,13 @@ requirements:
   statement: The writer MUST have the `seal` block seal every usage entry under the tenant's evidence key and never under another tenant key.
   rationale: Evidence never shares a key with personal data and outlives it, so an exit deletes everything personal and keeps the evidence.
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
     ref: the data key of the tenant does not open a usage entry; the evidence key does
   - kind: integration-test
-    ref: after the tenant's exit the usage entries still open under the evidence key until the evidence retention ends
+    ref: after the tenant's exit the usage entries still open under the evidence key until the evidence retention ends (planned, the exit is the seal host's)
 - id: REQ-AUDIT-159
   area: AUDIT
   statement: The writer MUST ask `policy` for a grant for each batch of one tenant's records before key@ seals the batch.
@@ -1843,20 +1845,20 @@ requirements:
   statement: Every usage record MUST carry an idempotency key made of its source and its id.
   rationale: A retry after an uncertain answer must neither lose nor double a record.
   level: MUST
-  status: partial
+  status: done
   owner: audit
   verification:
   - kind: integration-test
     ref: a usage record without the key is refused by the writer
   - kind: test-vectors
-    ref: the emitter sets source and id on every usage event (emitter/vectors/usage-vectors.json); the writer's refusal of an event without them is planned
+    ref: the emitter sets source and id on every usage event (emitter/vectors/usage-vectors.json); the writer refuses an event without its id or source, or with ones that are not its record's
 - id: REQ-AUDIT-191
   area: AUDIT
   split_from: REQ-AUDIT-189
   statement: The writer MUST store a usage record whose idempotency key it already holds once.
   rationale: Exactly-once counting needs a repeat to change nothing.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
@@ -1879,7 +1881,7 @@ requirements:
   statement: The writer MUST refuse a usage event that carries no customer identifier or no product identifier, together with its whole message.
   rationale: The customer and the product are the aggregation key that every consumer of the usage stream relies on.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
@@ -1890,7 +1892,7 @@ requirements:
   statement: The writer MUST accept a usage event that carries no organisation identifier.
   rationale: An emitter does not always know an organisation. sluis never uses one, and a made-up value would pollute every grouping by organisation.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
@@ -1901,7 +1903,7 @@ requirements:
   statement: The writer MUST refuse a usage event whose organisation identifier is present and empty.
   rationale: Absent means that the emitter does not know the organisation. An empty value cannot be told from a placeholder, and it would form a group of its own.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
@@ -2045,11 +2047,11 @@ requirements:
   statement: The writer MUST refuse a message whose envelope has an unknown version, a length of zero, above 16 KiB or past the end, a count of zero, above 64 or that disagrees with its frames, or trailing bytes.
   rationale: The envelope is permanent and read without guessing (record 0022).
   level: MUST
-  status: partial
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: the envelope refusals of emitter/vectors/usage-vectors.json, refused by SplitPayload and split_payload; the writer's use of them is planned
+    ref: the envelope refusals of emitter/vectors/usage-vectors.json, refused by SplitPayload and split_payload; the writer splits with SplitPayload and refuses each of them, a count of 65 and an envelope without a usage log included, with the reason usage
 - id: REQ-AUDIT-242
   area: AUDIT
   statement: The emitter MUST refuse a usage part of more than 64 uses.
@@ -2360,3 +2362,63 @@ requirements:
   verification:
   - kind: integration-test
     ref: the checkpoint opens with golang.org/x/mod/sumdb/note, the reference verifier of the signed-note standard and the test verifier, the writer reads its own epoch line and no other extension, and a writer without a lease writes no epoch (TestTheCheckpointCarriesTheEpochAsAnExtensionLine, TestTheWriterReadsOnlyItsOwnEpochLine)
+- id: REQ-AUDIT-244
+  area: AUDIT
+  statement: The writer MUST write the usage log of a batch before its audit log, and a start adopts the entries a crash left in both logs in one write of its state.
+  rationale: A record in the audit log then always has its usage events behind it, so a repeat that is dropped loses no usage (record 0029).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a crash between the two logs, between the logs and the state, and between the state and the checkpoints each leaves one record and one usage record of each event after the repeat
+- id: REQ-AUDIT-245
+  area: AUDIT
+  statement: The writer MUST hold a usage event that a start adopted without its record, and store the record of its message without writing the held event again.
+  rationale: The usage log already holds the event, and its message is delivered again because it was never acknowledged (record 0029).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: after a crash between the usage log and the audit log the state holds the events' ids, and the repeat writes the record, no usage entry, and empties the list
+- id: REQ-AUDIT-246
+  area: AUDIT
+  statement: The writer MUST refuse a usage event whose meter is retired, whose unit is not its Meter document's, or whose meter does not record the outcome of its record.
+  rationale: No release emits a retired meter, a meter never changes its unit, and only a declared outcome becomes usage evidence (record 0007).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a retired meter, another unit and a failed record with a meter that records success are refused with the reason usage, with their messages
+- id: REQ-AUDIT-247
+  area: AUDIT
+  statement: The writer MUST refuse a usage event whose source is not the emitting component of its record or whose time is not its record's time.
+  rationale: The emitter builds both from the record (records 0021 and 0022), so another value is not the emitter's.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: another source, no source and another time are refused with the reason usage, with their messages
+- id: REQ-AUDIT-248
+  area: AUDIT
+  statement: The writer MUST seal the usage log only for a batch that took a usage event, with a seal entry that counts the usage entries of the batch as its records.
+  rationale: An idle usage log signs nothing, and a refusal is traced once, in the audit log's seal entry (record 0029).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a batch without usage writes no usage log; a batch with two usage events ends the usage log with a seal entry of two records; a repeat whose events are held writes no usage entry
+- id: REQ-AUDIT-249
+  area: AUDIT
+  statement: The writer MUST NOT start without a Meter document beside its AuditLog and AuditCatalogue.
+  rationale: The writer checks each usage event against the Meter documents (records 0007 and 0020); a project with no meter publishes a Meter document with no item.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: audit-writer passes the catalogue's action_meters and the Meter items to the writer, and its check fails without a Meter document

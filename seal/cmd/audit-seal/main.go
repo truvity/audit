@@ -82,6 +82,10 @@ var (
 	}
 )
 
+// selfUID is the uid this process runs as. Only a test replaces it (from _test.go), so that the end-to-end test can give the writer's
+// role to its own uid, which audit-seal refuses otherwise.
+var selfUID = func() uint32 { return uint32(os.Geteuid()) }
+
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -290,11 +294,18 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	}
 	if *mode != "" {
 		m, err := strconv.ParseUint(*mode, 8, 32)
-		if err != nil || m > 0o777 || m == 0 {
+		switch {
+		case err != nil || m > 0o777 || m == 0:
 			add("--socket-mode is not an octal mode")
-		} else {
+		case m&0o007 != 0:
+			add("--socket-mode gives every user a permission: the socket is for the callers' uids and group only")
+		default:
 			f.socket.Mode = os.FileMode(m)
 		}
+	}
+	if own := selfUID(); f.callers[own] == seal.RoleWriter {
+		add(fmt.Sprintf("--caller %d=writer: the writer may not run as audit-seal's own uid, or it could read the keys this process "+
+			"holds or trace it (records 0011 and 0020)", own))
 	}
 	if len(problems) > 0 {
 		return f, errors.New(strings.Join(problems, "; "))
@@ -324,8 +335,8 @@ func serve(ctx context.Context, f serveFlags) error {
 	if err := strictStore(ctx, items); err != nil {
 		return err
 	}
-	if own := uint32(os.Geteuid()); f.callers[own] != "" { //nolint:gosec // a uid is non-negative
-		slog.Warn("a caller runs as this process's uid: it could reach the keys this process holds", "uid", own)
+	if own := selfUID(); f.callers[own] != "" {
+		slog.Warn("a caller runs as this process's uid: it could reach the keys this process holds", "uid", own, "role", string(f.callers[own]))
 	}
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(), Installation: f.installation,

@@ -342,6 +342,16 @@ func TestTheWriterRefusesAndAcceptsTheUsageCasesOf0017And0022(t *testing.T) {
 			return withRecord(t, usageMessage(t, em, "acme", nil, twoUses()...), func(r map[string]any) { r["status_id"] = int64(2) })
 		}, path: "usage[0].type"},
 		"another unit": {msg: ev0(func(ev map[string]any) { data(ev)["unit"] = "bytes" }), path: "usage[0].data.unit"},
+		"an amount of exactly 2^53 - 1 is stored": {msg: func(t *testing.T, em *audit.Emitter, _ *env) message {
+			return withAmount(t, usageMessage(t, em, "acme", nil, twoUses()...), "9007199254740991")
+		}},
+		"an amount of exactly -(2^53 - 1) is stored": {msg: func(t *testing.T, em *audit.Emitter, _ *env) message {
+			return withAmount(t, usageMessage(t, em, "acme", nil, twoUses()...), "-9007199254740991")
+		}},
+		"a customer with an @ and no dot after it": {msg: ev0(func(ev map[string]any) { data(ev)["customer_id"] = "someone@localhost" }), path: "usage[0].data.customer_id"},
+		"a customer with a pseudonym behind a prefix": {msg: ev0(func(ev map[string]any) {
+			data(ev)["customer_id"] = "x:p1.202611.AAAAAAAAAAAAAAAAAAAAAA"
+		}), path: "usage[0].data.customer_id"},
 		"an amount above the bound": {msg: func(t *testing.T, em *audit.Emitter, _ *env) message {
 			return withAmount(t, usageMessage(t, em, "acme", nil, twoUses()...), "9007199254740992")
 		}, path: "usage[0]"}, // the canonical form bounds an integer before the amount's own check

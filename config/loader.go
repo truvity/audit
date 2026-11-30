@@ -40,6 +40,10 @@ type Options struct {
 	// Kinds are the documents the host needs; each must be served and valid. Empty means AuditLog and AuditCatalogue, the documents of
 	// the writer (record 0020).
 	Kinds []Kind
+	// Optional are the kinds of Kinds that the source may not serve. An optional document that is not there, and has never been in
+	// force, is absent from the set (Set.Document says so). Once one is in force, a pass that does not find it is Unavailable and keeps
+	// the set in force, as for any other kind: a signed document is replaced, never withdrawn by its absence.
+	Optional []Kind
 	// Project and Scope are the host's own: an AuditLog that names another project or scope is refused. Required when Kinds holds
 	// AuditLog.
 	Project string
@@ -201,6 +205,11 @@ func New(ctx context.Context, opts Options) (*Loader, error) {
 			return nil, fmt.Errorf("config: the kind %s is asked for twice", k)
 		}
 	}
+	for _, k := range opts.Optional {
+		if !slices.Contains(opts.Kinds, k) {
+			return nil, fmt.Errorf("config: the optional kind %s is not one of the kinds asked for", k)
+		}
+	}
 	if slices.Contains(opts.Kinds, KindAuditLog) && (opts.Project == "" || opts.Scope == "") {
 		return nil, errors.New("config: Options.Project and Options.Scope are required with AuditLog")
 	}
@@ -244,6 +253,10 @@ func (l *Loader) pass(ctx context.Context) Outcome {
 	var pollAfter time.Duration
 	for _, k := range l.opts.Kinds {
 		resp, err := l.opts.Source.Read(ctx, connect.NewRequest(&sourcev1alpha1.ReadRequest{Name: k.Name(), IfNoneMatch: l.versions[k]}))
+		inForce, held := next.docs[k]
+		if err != nil && !held && connect.CodeOf(err) == connect.CodeNotFound && slices.Contains(l.opts.Optional, k) {
+			continue // an optional document that has never been served is absent
+		}
 		if err != nil {
 			return Outcome{Result: Unavailable, Err: fmt.Errorf("config: read %s: %w", k.Name(), err)}
 		}
@@ -251,7 +264,6 @@ func (l *Loader) pass(ctx context.Context) Outcome {
 		if pa := m.GetPollAfter(); pa != nil && (pollAfter == 0 || pa.AsDuration() < pollAfter) {
 			pollAfter = pa.AsDuration()
 		}
-		inForce, held := next.docs[k]
 		if m.GetUnchanged() {
 			if !held {
 				return Outcome{Result: Unavailable, Err: fmt.Errorf("config: %s: the source answered unchanged with nothing in force", k)}

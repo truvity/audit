@@ -2046,7 +2046,7 @@ requirements:
     ref: the installation's chart renders two Deployments and two ServiceAccounts per project, and the writer's role names no KMS key and no table of wraps
 - id: REQ-AUDIT-263
   area: AUDIT
-  statement: The `seal` host on the network MUST refuse, before its message is read, a call whose projected ServiceAccount token does not verify against the cluster's key set with the audience `audit-seal`, an accepted issuer and a time before its expiry.
+  statement: The `seal` host on the network MUST refuse, before its message is read, a call whose projected ServiceAccount token does not verify against the cluster's key set with the audience `audit-seal.<project>` of its own project, an accepted issuer and a time before its expiry.
   rationale: On the network there is no peer uid; the caller's identity is the ServiceAccount the API server signed for its pod (record 0031).
   level: MUST
   status: planned
@@ -2055,7 +2055,7 @@ requirements:
   - kubernetes
   verification:
   - kind: integration-test
-    ref: over TLS with a fake key set, a call with no token, a token of another audience or issuer, an expired token or one signed by an unknown key is refused with the reason caller
+    ref: over TLS with a fake key set, a call with no token, a token of another audience (another project's seal host included) or issuer, an expired token or one signed by an unknown key is refused with the reason caller
 - id: REQ-AUDIT-264
   area: AUDIT
   statement: The connection between a caller and the `seal` host on the network MUST be TLS that verifies the seal host's certificate against the configured CA bundle and server name.

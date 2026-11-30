@@ -15,9 +15,28 @@ import (
 // AuditCatalogue through the source of the flags, verifies each as signed configuration against the publisher pins, refuses an
 // AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts without that set.
 
-// checkSet is the writer's own check of a set before the loader applies it: the catalogue as a start reads it.
-func checkSet(s *config.Set) error {
-	return writerd.CheckCatalogue(catalogueOf(s.AuditCatalogue()))
+// checkSet is the writer's own check of a set before the loader applies it: the catalogue as a start reads it, and the bucket of the
+// AuditLog against the blob switch.
+func checkSet(f flags) func(*config.Set) error {
+	return func(s *config.Set) error {
+		if err := writerd.CheckCatalogue(catalogueOf(s.AuditCatalogue())); err != nil {
+			return err
+		}
+		return checkBucket(s.AuditLog().GetBucket(), f)
+	}
+}
+
+// checkBucket compares the AuditLog's bucket with the blob switch (record 0023: the document's bucket is what the flags are checked
+// against). --blob-s3 BUCKET is the driver s3 and the bucket BUCKET. A driver beside the process (--blob-socket) does not say which it
+// is, so that switch is not compared yet.
+func checkBucket(b *configv1alpha1.Bucket, f flags) error {
+	if f.blobS3 == "" {
+		return nil
+	}
+	if b.GetDriver() != "s3" || b.GetName() != f.blobS3 {
+		return errors.New("auditlog: bucket: the bucket is not the one of --blob-s3")
+	}
+	return nil
 }
 
 // openDocuments reads, verifies and checks the documents once, and returns the writer's Documents over the set in force.
@@ -37,7 +56,7 @@ func (h *host) openDocuments(ctx context.Context, f flags) (writerd.Documents, e
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
 	}
 	h.closers = append(h.closers, stop)
-	l, err := config.New(ctx, config.Options{Source: src, Publishers: pins, Project: f.project, Scope: f.scope, Check: checkSet})
+	l, err := config.New(ctx, config.Options{Source: src, Publishers: pins, Project: f.project, Scope: f.scope, Check: checkSet(f)})
 	if err != nil {
 		return nil, err
 	}

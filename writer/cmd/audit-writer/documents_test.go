@@ -51,14 +51,26 @@ func newDocs(t *testing.T) *docs {
 	return d
 }
 
-// pins writes a file of publisher pins with the one key.
+// pins writes a file of publisher pins with the one key, as publisher-1.
 func (d *docs) pins(t *testing.T, name string, pub *ecdsa.PublicKey) string {
+	t.Helper()
+	return d.pinsNamed(t, name, "publisher-1", pub)
+}
+
+// pinsAs replaces the pins with one key under the kid.
+func (d *docs) pinsAs(t *testing.T, kid string, pub *ecdsa.PublicKey) {
+	t.Helper()
+	d.pinsNamed(t, "pins", kid, pub)
+}
+
+// pinsNamed writes a file of publisher pins with one key under the kid.
+func (d *docs) pinsNamed(t *testing.T, name, kid string, pub *ecdsa.PublicKey) string {
 	t.Helper()
 	spki, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(map[string]any{"publishers": []any{pinEntry("publisher-1", spki)}})
+	b, _ := json.Marshal(map[string]any{"publishers": []any{pinEntry(kid, spki)}})
 	p := filepath.Join(d.dir, name)
 	if err := os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
@@ -192,43 +204,76 @@ func TestCheckPassesOnSignedDocumentsOfItsProject(t *testing.T) {
 	}
 }
 
-// No writer starts on documents it cannot take: signed by a key the pins do not name, of another project or scope, or with a catalogue
-// that does not compile. The loader refuses the set, and the writer does not start.
+// No writer starts on documents it cannot take: signed by a key the pins do not name, of another project or scope, with a catalogue
+// that does not compile, or with a bucket that is not the one of the blob switch. The loader refuses the set, says at which step and
+// which field, and the writer does not start.
+//
+// verifies: REQ-AUDIT-221, REQ-AUDIT-229
 func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
-	for name, tc := range map[string]struct {
-		edit func(t *testing.T, d *docs)
-		want string
-	}{
-		"another publisher": {func(t *testing.T, d *docs) {
-			other, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-			if err != nil {
-				t.Fatal(err)
-			}
-			d.pins(t, "pins", &other.PublicKey)
-		}, "the documents"},
-		"another project": {func(t *testing.T, d *docs) {
+	otherKey := func(t *testing.T) *ecdsa.PublicKey {
+		t.Helper()
+		k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &k.PublicKey
+	}
+	withLog := func(edit func(al map[string]any)) func(t *testing.T, d *docs) {
+		return func(t *testing.T, d *docs) {
 			al := auditLogItem()
+			edit(al)
+			d.put(t, "AuditLog", al, 1)
+		}
+	}
+	for name, tc := range map[string]struct {
+		edit  func(t *testing.T, d *docs)
+		flags func(args []string) []string
+		want  string
+	}{
+		"the pinned kid with another key": {edit: func(t *testing.T, d *docs) { d.pinsAs(t, "publisher-1", otherKey(t)) },
+			want: "AuditLog: policy: signed document: step 4: a signature does not verify"},
+		"a kid that is not pinned": {edit: func(t *testing.T, d *docs) { d.pinsAs(t, "publisher-2", otherKey(t)) },
+			want: "AuditLog: policy: signed document: step 3: a kid is not pinned"},
+		"another project": {edit: withLog(func(al map[string]any) {
 			al["project"] = "billing"
 			al["logs"] = []any{map[string]any{"kind": "audit", "id": "main", "origin": "audit.example.com/dev/billing/audit/main", "retention_days": 400}}
-			d.put(t, "AuditLog", al, 1)
-		}, "the documents"},
-		"a catalogue that does not compile": {func(t *testing.T, d *docs) {
+		}), want: `AuditLog item "default": project: is not the host's project`},
+		"another scope": {edit: withLog(func(al map[string]any) {
+			al["scope"] = "prod"
+			al["logs"] = []any{map[string]any{"kind": "audit", "id": "main", "origin": "audit.example.com/prod/example/audit/main", "retention_days": 400}}
+		}), want: `AuditLog item "default": scope: is not the host's scope`},
+		"a catalogue that does not compile": {edit: func(t *testing.T, d *docs) {
 			c := catalogueItem()
 			c["schemas"] = []any{
 				map[string]any{"name": "defs.schema.json", "json": `{"$defs":{}}`},
 				map[string]any{"name": "example.thing.create.schema.json", "json": `{"type":"nonsense"}`},
 			}
 			d.put(t, "AuditCatalogue", c, 1)
-		}, "the documents"},
+		}, want: "the host's check: auditcatalogue: the schemas do not compile"},
+		"another bucket than --blob-s3": {flags: func(args []string) []string {
+			return append(without(args, "--blob-socket"), "--blob-s3", "example-other")
+		}, want: "the host's check: auditlog: bucket: the bucket is not the one of --blob-s3"},
+		"another driver than --blob-s3": {edit: withLog(func(al map[string]any) {
+			al["bucket"] = map[string]any{"driver": "fs", "name": "example-audit", "lock_mode": "compliance"}
+		}), flags: func(args []string) []string {
+			return append(without(args, "--blob-socket"), "--blob-s3", "example-audit")
+		}, want: "the host's check: auditlog: bucket: the bucket is not the one of --blob-s3"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newDocs(t)
 			d.put(t, "AuditLog", auditLogItem(), 1)
 			d.put(t, "AuditCatalogue", catalogueItem(), 1)
-			tc.edit(t, d)
+			if tc.edit != nil {
+				tc.edit(t, d)
+			}
 			d.serveBeside(t)
-			if code, out := d.check(t, d.flags(t)); code != exitFailure || !strings.Contains(out, tc.want) {
-				t.Fatalf("exit %d, want %d: %s", code, exitFailure, out)
+			args := d.flags(t)
+			if tc.flags != nil {
+				args = tc.flags(args)
+			}
+			code, out := d.check(t, args)
+			if code != exitFailure || !strings.Contains(out, "the documents: config: no valid set at start: config: "+tc.want) {
+				t.Fatalf("exit %d, want %d and %q: %s", code, exitFailure, tc.want, out)
 			}
 		})
 	}

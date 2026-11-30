@@ -15,9 +15,12 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/truvity/atoom/policy"
+
+	"github.com/truvity/audit/config"
 )
 
 // The file of --publisher-pins holds sluis's `publishers` block, as sluis's bootstrap file has it (record 0027): one publisher list,
@@ -39,21 +42,52 @@ import (
 // kidPattern is the name of a kid, as in sluis's bootstrap file.
 var kidPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
-// readPins reads the publisher pins of the file at path.
+// kindPattern is a kind name of the shape sluis's registry gives its config kinds: lower-case, dashes between words.
+var kindPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// kindName reports whether a co-signer's kind is one of audit's four kinds or a lower-case kind name (one of sluis's, when the list is
+// shared).
+func kindName(s string) bool {
+	return slices.Contains(config.Kinds, config.Kind(s)) || kindPattern.MatchString(s)
+}
+
+// pinsMax bounds the bytes of a pins file.
+const pinsMax = 1 << 20
+
+// readPins reads the publisher pins of the file at path. The mode and the owner are those of the file it opened, not of a path that
+// could be swapped between a check and the read: a file that group or others can write, or whose owner is neither root nor this
+// process's uid, is refused, as sluis refuses such a bootstrap file.
 func readPins(path string) ([]policy.Publisher, error) {
-	fi, err := os.Stat(path)
+	f, err := os.Open(path) //nolint:gosec // the path is the operator's flag
 	if err != nil {
 		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
 	}
 	if fi.Mode().Perm()&0o022 != 0 {
 		return nil, errors.New("the file can be written by group or others")
 	}
-	b, err := os.ReadFile(path) //nolint:gosec // the path is the operator's flag
+	if uid, ok := ownerOf(fi); ok && !ownerOK(uid, uint32(os.Getuid())) { //nolint:gosec // a uid is non-negative
+		return nil, errors.New("the file's owner is neither root nor this process's user")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, pinsMax+1))
 	if err != nil {
 		return nil, err
 	}
+	if len(b) > pinsMax {
+		return nil, errors.New("the file is too large")
+	}
 	return parsePins(b)
 }
+
+// ownerOK says whether a file of owner uid may pin the keys of a process of uid self: root's, or its own.
+func ownerOK(uid, self uint32) bool { return uid == 0 || uid == self }
 
 // parsePins reads the publishers block.
 func parsePins(b []byte) ([]policy.Publisher, error) {
@@ -141,16 +175,17 @@ func publisherOf(item any) (policy.Publisher, error) {
 	if want := hex.EncodeToString(sum[:]); len(pin) != len(want) || subtle.ConstantTimeCompare([]byte(pin), []byte(want)) != 1 {
 		return policy.Publisher{}, errors.New("spki_sha384: does not match the key")
 	}
+	// No co_signs is a publisher; a co-signer names at least one kind.
 	var coSigns []string
 	if c, present := m["co_signs"]; present {
 		l, ok := c.([]any)
-		if !ok {
-			return policy.Publisher{}, errors.New("co_signs: must be a list")
+		if !ok || len(l) == 0 {
+			return policy.Publisher{}, errors.New("co_signs: must be a list of at least one kind")
 		}
 		for j, k := range l {
 			s, ok := k.(string)
-			if !ok || s == "" {
-				return policy.Publisher{}, fmt.Errorf("co_signs[%d]: must be a kind name", j)
+			if !ok || !kindName(s) {
+				return policy.Publisher{}, fmt.Errorf("co_signs[%d]: must be one of audit's kinds or a lower-case kind name", j)
 			}
 			coSigns = append(coSigns, s)
 		}

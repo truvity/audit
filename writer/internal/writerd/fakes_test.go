@@ -1,10 +1,9 @@
-//go:build sluis_test
-
 package writerd
 
-// The fakes below stand in for the services the writer calls: store@, key@, policy, the blob driver and the audit
-// transport. They are test code only. Each is served over a Unix socket by the kit, so the writer reaches them with
-// the Connect clients it uses in production; none is reached by a function call.
+// The fakes below stand in for the host's side of the writer (ports.go): the documents, the seal port, the blob driver and
+// the transport. They are test code only. The documents, the seal port and the blob are Go values the writer calls, as an
+// in-process block or driver is; the transport is a handler served on atoom's in-process transport, so that the writer
+// reaches it with the generated client and TransportClient, as it reaches a driver beside it.
 
 import (
 	"context"
@@ -16,68 +15,30 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
+	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
+	"github.com/truvity/atoom/common/call"
 	"github.com/truvity/atoom/common/refusal"
+	"github.com/truvity/atoom/socket"
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
 	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
-	configv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/config/v2alpha1"
-	keyv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/key/v2alpha1"
-	"github.com/truvity/sluis/v2/gen/go/sluis/key/v2alpha1/keyv2alpha1connect"
-	policyv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/policy/v2alpha1"
-	"github.com/truvity/sluis/v2/gen/go/sluis/policy/v2alpha1/policyv2alpha1connect"
-	storev2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/store/v2alpha1"
-	"github.com/truvity/sluis/v2/gen/go/sluis/store/v2alpha1/storev2alpha1connect"
-	"github.com/truvity/sluis/v2/kits/go/rpc"
 )
-
-// startServer serves one generated handler on cfg.Socket until the test ends.
-func startServer(t *testing.T, cfg rpc.ServerConfig, path string, h http.Handler) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- rpc.Serve(ctx, cfg, rpc.Handler{Path: path, H: h}) }()
-	wait(t, "the socket of "+cfg.Actor, func() bool {
-		if _, err := os.Stat(cfg.Socket); err == nil {
-			return true
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("serve %s: %v", cfg.Actor, err)
-		default:
-		}
-		return false
-	})
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Errorf("serve %s: %v", cfg.Actor, err)
-			}
-		case <-time.After(10 * time.Second):
-			t.Errorf("%s did not stop", cfg.Actor)
-		}
-	})
-}
 
 // events is an ordered log of what the fakes saw, shared by all of them.
 type events struct {
@@ -107,121 +68,67 @@ func (e *events) index(prefix string, from int) int {
 	return -1
 }
 
-// ---- store@
+// ---- the documents
 
-type fakeStore struct {
-	storev2alpha1connect.UnimplementedStoreServiceHandler
-	mu    sync.Mutex
-	items map[string]proto.Message // by kind segment
+// fakeDocs holds the project's documents as the host gives them, verified. A nil document is one the host does not have.
+type fakeDocs struct {
+	mu  sync.Mutex
+	log *AuditLog
+	cat *AuditCatalogue
 }
 
-func (f *fakeStore) Get(_ context.Context, req *connect.Request[storev2alpha1.GetRequest]) (*connect.Response[storev2alpha1.GetResponse], error) {
+func (f *fakeDocs) AuditLog(context.Context) (AuditLog, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	a := req.Msg.GetAddress()
-	m, ok := f.items[a.GetKind()]
-	if !ok || a.GetId() != "default" || a.GetTenant() != "" {
-		return nil, refusal.New(connect.CodeNotFound, "absent", "")
+	if f.log == nil {
+		return AuditLog{}, errors.New("absent")
 	}
-	b, err := proto.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&storev2alpha1.GetResponse{Item: &storev2alpha1.Item{Address: a, Version: 1, Value: b}}), nil
+	l := *f.log
+	l.Logs = slices.Clone(l.Logs)
+	return l, nil
 }
 
-// ---- policy
-
-type fakePolicy struct {
-	policyv2alpha1connect.UnimplementedPolicyServiceHandler
-	ev *events
-	mu sync.Mutex
-	// mode: "" allows; "deny" denies; "fail" answers unavailable.
-	mode string
-	reqs []*policyv2alpha1.DecideRequest
-	// now is the clock the grant is made on; nil means time.Now. life is how long a grant lives; zero means 60 s.
-	now  func() time.Time
-	life time.Duration
-	// noExpiry leaves expires_at out of the answer, as a policy that does not state it.
-	noExpiry bool
-	// statedLife, when set, is the life that expires_at states while the grant itself lives `life`: a policy whose
-	// word is wrong, which key@ does not believe.
-	statedLife time.Duration
-}
-
-func (f *fakePolicy) setClock(now func() time.Time) {
+func (f *fakeDocs) AuditCatalogue(context.Context) (AuditCatalogue, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.now = now
+	if f.cat == nil {
+		return AuditCatalogue{}, errors.New("absent")
+	}
+	c := *f.cat
+	c.Actions = slices.Clone(c.Actions)
+	c.Schemas = maps.Clone(c.Schemas)
+	return c, nil
 }
 
-func (f *fakePolicy) Decide(_ context.Context, req *connect.Request[policyv2alpha1.DecideRequest]) (*connect.Response[policyv2alpha1.DecideResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.reqs = append(f.reqs, req.Msg)
-	f.ev.add("policy.decide:%s", req.Msg.GetTenant())
-	switch f.mode {
-	case "fail":
-		return nil, refusal.New(connect.CodeUnavailable, "engine", "")
-	case "deny":
-		return connect.NewResponse(&policyv2alpha1.DecideResponse{Decision: policyv2alpha1.Decision_DENY}), nil
-	}
-	now := time.Now
-	if f.now != nil {
-		now = f.now
-	}
-	life := f.life
-	if life == 0 {
-		life = 60 * time.Second
-	}
-	// The grant says its tenant, its expiry and the number of the decision: the fake key@ refuses an expired one, as key@ does.
-	expires := now().Add(life)
-	res := &policyv2alpha1.DecideResponse{
-		Decision: policyv2alpha1.Decision_ALLOW, DecisionId: fmt.Sprintf("d%d", len(f.reqs)),
-		SealedGrant: fmt.Appendf(nil, "grant:%s:%d:%d", req.Msg.GetTenant(), expires.UnixMilli(), len(f.reqs)),
-	}
-	if !f.noExpiry {
-		stated := expires
-		if f.statedLife != 0 {
-			stated = now().Add(f.statedLife)
-		}
-		res.ExpiresAt = timestamppb.New(stated)
-	}
-	return connect.NewResponse(res), nil
-}
+// ---- the seal port
 
-func (f *fakePolicy) requests() []*policyv2alpha1.DecideRequest {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.reqs)
-}
-
-// ---- key@
-
-// fakeKey seals with AES-256-GCM bound to the address, as key@ does, and signs as key@ does for the audit-log purpose: a P-256 key made for the test, ES256 over the SHA-256 of the content (D-25).
-// It accepts a Seal only with a grant "grant:<tenant>:<expiry>:<n>" that the fake policy gave, for the tenant of the
-// address and not expired on its clock, as key@ refuses an expired grant; it keeps the grants it was shown.
+// fakeKey is the seal port of the writer's seal host: it seals with AES-256-GCM bound to the purpose, the scope and the
+// address, and signs as the purpose log does, with a P-256 key made for the test, ES256 over the SHA-256 of the content. It
+// refuses a Seal of any purpose but evidence and a Sign or PublicKey of any purpose but log, as the rules of audit's seal host
+// do, and keeps every Seal it was asked.
 type fakeKey struct {
-	keyv2alpha1connect.UnimplementedKeyServiceHandler
 	ev   *events
 	priv *ecdsa.PrivateKey
 	aead cipher.AEAD
 	mu   sync.Mutex
 	// failSign, when set, is returned by Sign.
 	failSign error
-	seals    int
-	// now is the clock the grants are judged on; nil means time.Now.
-	now func() time.Time
-	// failSeal, when set, is returned by Seal for a grant that is good, as a refusal that is not about the grant.
+	// failSeal, when set, is returned by Seal.
 	failSeal error
-	// granted is the grant of each seal, in order.
-	granted []string
+	seals    int
 	// asked is every Seal request, accepted or not, in order.
 	asked []sealCall
 }
 
-// sealCall is what a Seal request named: the purpose, the tenant and the kind of the address.
-type sealCall struct{ purpose, tenant, kind string }
+var _ Keys = (*fakeKey)(nil)
+
+// sealCall is what a Seal request named: the purpose, the scope (the tenant) and the address, and whether it presented an
+// authorization (a grant).
+type sealCall struct {
+	purpose, tenant, kind string
+	address               []string
+	authorized            bool
+}
 
 // sealCalls is the Seal requests so far, in order.
 func (f *fakeKey) sealCalls() []sealCall {
@@ -230,35 +137,10 @@ func (f *fakeKey) sealCalls() []sealCall {
 	return slices.Clone(f.asked)
 }
 
-func (f *fakeKey) setClock(now func() time.Time) {
+func (f *fakeKey) setFailSeal(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.now = now
-}
-
-// grantsShown is the grants of the seals so far, in order.
-func (f *fakeKey) grantsShown() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.granted)
-}
-
-// grantOK says whether g is a grant for the tenant that has not expired.
-func (f *fakeKey) grantOK(g, tenant string) bool {
-	rest, ok := strings.CutPrefix(g, "grant:"+tenant+":")
-	if !ok {
-		return false
-	}
-	ms, _, _ := strings.Cut(rest, ":")
-	n, err := strconv.ParseInt(ms, 10, 64)
-	if err != nil {
-		return false
-	}
-	now := time.Now
-	if f.now != nil {
-		now = f.now
-	}
-	return time.UnixMilli(n).After(now())
+	f.failSeal = err
 }
 
 func newFakeKey(t *testing.T, ev *events) *fakeKey {
@@ -282,28 +164,39 @@ func newFakeKey(t *testing.T, ev *events) *fakeKey {
 	return &fakeKey{ev: ev, priv: priv, aead: aead}
 }
 
-func aad(tenant, kind, id string) []byte { return []byte(tenant + "|" + kind + "|" + id) }
+// aad binds the purpose, the scope and every part of the address, each with its length, as the seal block does.
+func aad(purpose, scope string, address []string) []byte {
+	var b []byte
+	for _, p := range append([]string{purpose, scope}, address...) {
+		b = binary.BigEndian.AppendUint16(b, uint16(len(p))) //nolint:gosec // a test address is short
+		b = append(b, p...)
+	}
+	return b
+}
 
-func (f *fakeKey) PublicKey(_ context.Context, req *connect.Request[keyv2alpha1.PublicKeyRequest]) (*connect.Response[keyv2alpha1.PublicKeyResponse], error) {
-	if req.Msg.GetPurpose() != "audit-log" {
+func (f *fakeKey) PublicKey(_ context.Context, req *connect.Request[sealv1alpha1.PublicKeyRequest]) (*connect.Response[sealv1alpha1.PublicKeyResponse], error) {
+	if req.Msg.GetPurpose() != "log" {
 		return nil, refusal.New(connect.CodeInvalidArgument, "purpose", "purpose")
 	}
 	spki, err := x509.MarshalPKIXPublicKey(&f.priv.PublicKey)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&keyv2alpha1.PublicKeyResponse{SpkiDer: spki, KeyId: "k", Algorithm: "ES256"}), nil
+	return connect.NewResponse(&sealv1alpha1.PublicKeyResponse{SpkiDer: spki, KeyId: "k", Algorithm: "ES256"}), nil
 }
 
-func (f *fakeKey) Sign(_ context.Context, req *connect.Request[keyv2alpha1.SignRequest]) (*connect.Response[keyv2alpha1.SignResponse], error) {
+func (f *fakeKey) Sign(_ context.Context, req *connect.Request[sealv1alpha1.SignRequest]) (*connect.Response[sealv1alpha1.SignResponse], error) {
 	m := req.Msg
-	if m.GetPurpose() != "audit-log" || m.GetAlgorithm() != "ES256" {
+	if m.GetPurpose() != "log" {
 		return nil, refusal.New(connect.CodeInvalidArgument, "purpose", "purpose")
 	}
-	if f.failSign != nil {
-		return nil, f.failSign
+	f.mu.Lock()
+	failSign := f.failSign
+	f.mu.Unlock()
+	if failSign != nil {
+		return nil, failSign
 	}
-	// key@ signs only a checkpoint body (actors/key/internal/content).
+	// The seal host signs only a checkpoint body under log.
 	if _, err := parseCheckpoint(string(m.GetContent())); err != nil {
 		return nil, refusal.New(connect.CodeInvalidArgument, "content", "content")
 	}
@@ -313,47 +206,48 @@ func (f *fakeKey) Sign(_ context.Context, req *connect.Request[keyv2alpha1.SignR
 		return nil, err
 	}
 	f.ev.add("key.sign")
-	return connect.NewResponse(&keyv2alpha1.SignResponse{SignatureDer: der, KeyId: "k"}), nil
+	return connect.NewResponse(&sealv1alpha1.SignResponse{SignatureDer: der, KeyId: "k", Algorithm: "ES256"}), nil
 }
 
-func (f *fakeKey) Seal(_ context.Context, req *connect.Request[keyv2alpha1.SealRequest]) (*connect.Response[keyv2alpha1.SealResponse], error) {
+func (f *fakeKey) Seal(_ context.Context, req *connect.Request[sealv1alpha1.SealRequest]) (*connect.Response[sealv1alpha1.SealResponse], error) {
 	m := req.Msg
-	a := m.GetAddress()
+	c := sealCall{purpose: m.GetPurpose(), tenant: m.GetScope(), address: slices.Clone(m.GetAddress()), authorized: len(m.GetAuthorization()) > 0}
+	if len(c.address) == 4 {
+		c.kind = c.address[2]
+	}
 	f.mu.Lock()
-	f.asked = append(f.asked, sealCall{m.GetPurpose(), a.GetTenant(), a.GetKind()})
+	f.asked = append(f.asked, c)
+	failSeal := f.failSeal
 	f.mu.Unlock()
-	if m.GetPurpose() != "evidence" || a.GetTenant() == "" {
+	if m.GetPurpose() != "evidence" || len(c.address) != 4 || c.address[0] != testScope {
 		return nil, refusal.New(connect.CodeInvalidArgument, "purpose", "purpose")
 	}
+	if failSeal != nil {
+		return nil, failSeal
+	}
 	f.mu.Lock()
-	ok := f.grantOK(string(m.GetGrant()), a.GetTenant())
-	if ok {
-		f.seals++
-		f.granted = append(f.granted, string(m.GetGrant()))
-	}
+	f.seals++
+	aead := f.aead
 	f.mu.Unlock()
-	if !ok {
-		return nil, refusal.New(connect.CodePermissionDenied, "grant", "grant")
-	}
-	if f.failSeal != nil {
-		return nil, f.failSeal
-	}
-	nonce := make([]byte, f.aead.NonceSize())
+	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&keyv2alpha1.SealResponse{
-		Envelope: f.aead.Seal(nonce, nonce, m.GetPlaintext(), aad(a.GetTenant(), a.GetKind(), a.GetId())),
+	return connect.NewResponse(&sealv1alpha1.SealResponse{
+		Envelope: aead.Seal(nonce, nonce, m.GetPlaintext(), aad(m.GetPurpose(), m.GetScope(), m.GetAddress())),
 	}), nil
 }
 
-// open opens an envelope for the address, as the reader will.
+// open opens an envelope of the tenant ("" for the scope's own) at the address of the kind and id, as the reader will.
 func (f *fakeKey) open(env []byte, tenant, kind, id string) ([]byte, error) {
-	n := f.aead.NonceSize()
+	f.mu.Lock()
+	aead := f.aead
+	f.mu.Unlock()
+	n := aead.NonceSize()
 	if len(env) < n {
 		return nil, errors.New("short")
 	}
-	return f.aead.Open(nil, env[:n], env[n:], aad(tenant, kind, id))
+	return aead.Open(nil, env[:n], env[n:], aad("evidence", tenant, SealAddress(testScope, tenant, kind, id)))
 }
 
 func (f *fakeKey) sealCount() int {
@@ -378,17 +272,18 @@ func (f *fakeKey) verifier(t *testing.T, origin string) string {
 
 // ---- the blob
 
-// fakeBlob keeps the objects as files below root, in the layout of the fs driver, so that `sluis audit verify`
-// reads them. It follows the port: create-if-absent through link, a conditional put only on the two pointers, and
-// the entity tag the SHA-384 of the content.
+// fakeBlob keeps the objects as files below root, in the layout of the fs driver, so that a verifier reads them as a
+// directory. It follows the port: create-if-absent through link, a conditional put only on the two pointers the host
+// declares (Pointers), and the entity tag the SHA-384 of the content.
 type fakeBlob struct {
-	blobv1alpha1connect.UnimplementedBlobServiceHandler
 	ev   *events
 	root string
 	mu   sync.Mutex
 	// before, when set, is called with the operation and the path before it is done; an error is the answer.
 	before func(op, path string) error
 }
+
+var _ Blob = (*fakeBlob)(nil)
 
 func (f *fakeBlob) path(p string) (string, error) {
 	parts := strings.Split(p, "/")
@@ -440,7 +335,7 @@ func (f *fakeBlob) link(p string, data []byte) error {
 	return nil
 }
 
-// blobRequestMax is the largest request body the blob driver takes (connectrpc's default, 4 MiB).
+// blobRequestMax is the largest request body a blob driver behind a socket takes (connectrpc's default, 4 MiB).
 const blobRequestMax = 4194304
 
 // tooBig is the driver's refusal of a request over its limit, as the real one words it.
@@ -478,7 +373,7 @@ func (f *fakeBlob) Put(_ context.Context, req *connect.Request[blobv1alpha1.PutR
 		return nil, err
 	}
 	name := m.GetPath()[strings.LastIndex(m.GetPath(), "/")+1:]
-	if name != "checkpoint" && name != "writer-state" {
+	if !slices.Contains(Pointers, name) {
 		return nil, refusal.New(connect.CodePermissionDenied, "rule", "path")
 	}
 	full, err := f.path(m.GetPath())
@@ -562,7 +457,7 @@ func newFakeTransport(ev *events, emitter string) *fakeTransport {
 	return &fakeTransport{ev: ev, emitter: emitter, wake: make(chan struct{}, 1), next: 1}
 }
 
-func (f *fakeTransport) push(m *transportv1alpha1.AuditMessage) {
+func (f *fakeTransport) push(m *transportv1alpha1.Message) {
 	f.mu.Lock()
 	f.pending = append(f.pending, &transportv1alpha1.Delivery{DeliveryId: f.next, Emitter: f.emitter, Message: m})
 	f.next++
@@ -639,28 +534,22 @@ func (f *fakeTransport) pendingCount() int {
 // ---- the environment
 
 const (
-	testBoundary = "dev"
-	testOrigin   = "sluis.local.test/dev/sluis/audit/main"
-	testTenant   = "acme"
-	testDefault  = "operator"
+	testScope   = "dev"
+	testProject = "example"
+	testOrigin  = "example.test/dev/example/audit/main"
+	testTenant  = "acme"
 )
 
 // env is one installation of fakes.
 type env struct {
-	t     *testing.T
-	ev    *events
-	store *fakeStore
-	pol   *fakePolicy
-	key   *fakeKey
-	blob  *fakeBlob
-	tr    *fakeTransport
-	root  string // the blob's root directory
-	cfg   Config
-}
-
-func asSelf() rpc.NameResolver {
-	self := uint32(os.Getuid()) //nolint:gosec // a uid is non-negative
-	return func(uid uint32) (string, uint32, bool) { return "writer", 0, uid == self }
+	t    *testing.T
+	ev   *events
+	docs *fakeDocs
+	key  *fakeKey
+	blob *fakeBlob
+	tr   *fakeTransport
+	root string // the blob's root directory
+	cfg  Config
 }
 
 func shortDir(t *testing.T) string {
@@ -673,6 +562,14 @@ func shortDir(t *testing.T) string {
 	return d
 }
 
+// testAuditLog is the AuditLog of the test project: its audit log and a usage log the writer does not write yet.
+func testAuditLog() *AuditLog {
+	return &AuditLog{Scope: testScope, Project: testProject, LockMode: "none", Logs: []LogDecl{
+		{Kind: "audit", ID: "main", Origin: testOrigin},
+		{Kind: "usage", ID: "main", Origin: "example.test/dev/example/usage/main"},
+	}}
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	ev := &events{}
@@ -681,42 +578,18 @@ func newEnv(t *testing.T) *env {
 	if err := os.MkdirAll(e.root, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	e.store = &fakeStore{items: map[string]proto.Message{
-		"audit-log": &configv2alpha1.AuditLog{Project: "sluis", LockMode: "none", Logs: []*configv2alpha1.LogDecl{
-			{Kind: "audit", Id: "main", Origin: testOrigin},
-			{Kind: "usage", Id: "main", Origin: "sluis.local.test/dev/sluis/usage/main"},
-		}},
-		"audit-catalogue": openCatalogue("0.0.0", "key.sign", "store.start"),
-		"boundary":        &configv2alpha1.Boundary{Name: testBoundary, DefaultTenant: testDefault},
-	}}
-	e.pol = &fakePolicy{ev: ev}
+	e.docs = &fakeDocs{log: testAuditLog(), cat: openCatalogue("0.0.0", "key.sign", "store.start")}
 	e.key = newFakeKey(t, ev)
 	e.blob = &fakeBlob{ev: ev, root: e.root}
-	e.tr = newFakeTransport(ev, "key@"+testBoundary)
+	e.tr = newFakeTransport(ev, "key@"+testScope)
 
-	sp := func(name string) string { return filepath.Join(dir, name+".sock") }
-	serveOn := func(name string, path string, h http.Handler) {
-		cfg := rpc.WithNameResolver(rpc.ServerConfig{
-			Actor: name, Boundary: testBoundary, Socket: sp(name),
-			Allow: func(rpc.Peer, string) bool { return true },
-		}, asSelf())
-		startServer(t, cfg, path, h)
-	}
-	p, h := storev2alpha1connect.NewStoreServiceHandler(e.store)
-	serveOn("store", p, h)
-	p, h = keyv2alpha1connect.NewKeyServiceHandler(e.key)
-	serveOn("key", p, h)
-	p, h = policyv2alpha1connect.NewPolicyServiceHandler(e.pol)
-	serveOn("policy", p, h)
-	p, h = blobv1alpha1connect.NewBlobServiceHandler(e.blob)
-	serveOn("blob", p, h)
-	p, h = transportv1alpha1connect.NewTransportServiceHandler(e.tr)
-	serveOn("transport", p, h)
+	hc, stop := socket.InProcess(transportv1alpha1connect.NewTransportServiceHandler(e.tr))
+	t.Cleanup(stop)
+	tr := TransportClient(transportv1alpha1connect.NewTransportServiceClient(hc, "http://transport", call.ClientOptions()...))
 
 	e.cfg = Config{
-		Boundary: testBoundary, Instance: "node-1",
-		StoreSocket: sp("store"), KeySocket: sp("key"), PolicySocket: sp("policy"),
-		BlobSocket: sp("blob"), TransportSocket: sp("transport"),
+		Scope: testScope, Project: testProject, Instance: "node-1",
+		Documents: e.docs, Keys: e.key, Blob: e.blob, Transport: tr,
 		BatchMax: 256, BatchWindow: 100 * time.Millisecond,
 		Clock: func() clockObservation { return clockObservation{Observed: true, Synced: true, OffsetMicros: 12} },
 	}
@@ -726,9 +599,6 @@ func newEnv(t *testing.T) *env {
 // writer builds a writer on the environment; cfg may be adjusted by the caller first.
 func (e *env) writer() *Server {
 	e.t.Helper()
-	// The fakes judge a grant on the clock the writer is given, so that a simulated hour expires it.
-	e.pol.setClock(e.cfg.Now)
-	e.key.setClock(e.cfg.Now)
 	s, err := New(e.cfg)
 	if err != nil {
 		e.t.Fatal(err)
@@ -789,7 +659,7 @@ func wait(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// logDir is the directory of the audit log in the blob, which `sluis audit verify` takes.
+// logDir is the directory of the audit log in the blob, which the verifier takes.
 func (e *env) logDir() string { return filepath.Join(e.root, "audit", "main") }
 
 func (e *env) verifier() string { return e.key.verifier(e.t, testOrigin) }

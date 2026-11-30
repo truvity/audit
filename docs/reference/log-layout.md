@@ -85,4 +85,4 @@ The memory of a verification grows with the number of checkpoints (8 octets each
 
 ## Built and planned
 
-Built: the layout, the checkpoint history and its reader, in sluis (with `blob/fs` from atoom). Planned: the layout on S3, the cosignature lines, the move of the tests here.
+Built: the layout, the checkpoint history and the writer's reader of it, in the writer, which moved here from sluis with its tests ([writer/](../../writer/README.md)); the test of the earlier writer's bytes reads checkpoints that sluis's writer made. sluis's `sluis audit verify` reads the same layout. Planned: the layout on S3 (atoom's `blob/s3` fits the writer's blob port; linking it is a later pull request), the cosignature lines, and audit's own `audit verify` ([plan](../plan.md) step 4).

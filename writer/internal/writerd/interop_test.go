@@ -1,17 +1,13 @@
-//go:build sluis_test
-
 package writerd
 
 import (
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -41,34 +37,15 @@ func (v *c2spECDSAVerifier) Verify(msg, sig []byte) bool {
 	return ecdsa.VerifyASN1(v.pub, d[:], sig)
 }
 
-// newC2SPVerifier parses a verifier key the way the standard says, and refuses a key that is not type 0x02 over P-256.
+// newC2SPVerifier parses a verifier key the way the standard says (parseC2SPVerifier), and fails the test on a key that is not
+// type 0x02 over P-256.
 func newC2SPVerifier(t *testing.T, vkey string) *c2spECDSAVerifier {
 	t.Helper()
-	parts := strings.SplitN(vkey, "+", 3)
-	if len(parts) != 3 {
-		t.Fatalf("not name+hash+key: %q", vkey)
-	}
-	h, err := hex.DecodeString(parts[1])
-	if err != nil || len(h) != 4 {
-		t.Fatalf("the key hash is not eight hex digits: %q", parts[1])
-	}
-	data, err := base64.StdEncoding.DecodeString(parts[2])
-	if err != nil || len(data) < 2 || data[0] != 0x02 {
-		t.Fatalf("the key data is not 0x02 || SubjectPublicKeyInfo: %v", err)
-	}
-	sum := sha256.Sum256(data[1:])
-	if binary.BigEndian.Uint32(sum[:4]) != binary.BigEndian.Uint32(h) {
-		t.Fatal("the key hash is not SHA-256(SubjectPublicKeyInfo)[:4]")
-	}
-	k, err := x509.ParsePKIXPublicKey(data[1:])
+	v, err := parseC2SPVerifier(vkey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, ok := k.(*ecdsa.PublicKey)
-	if !ok || pub.Curve != elliptic.P256() {
-		t.Fatal("the log key is not a P-256 key")
-	}
-	return &c2spECDSAVerifier{name: parts[0], hash: binary.BigEndian.Uint32(h), pub: pub}
+	return v
 }
 
 // TestCheckpointsVerifyWithAnIndependentStandardVerifier is the interop test of D-25: every checkpoint the writer

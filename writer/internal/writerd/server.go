@@ -1,7 +1,12 @@
 // Package writerd is the audit writer (ADR 0028, 0029, 0030): it takes the messages of its project from the audit
 // transport, validates them, drops the ones it has already sealed, seals each record under its tenant's evidence key
-// at key@, appends the entries to a C2SP tiled log in the audit blob, and has key@ sign a checkpoint for every batch.
-// It acknowledges the transport only once the checkpoint that covers a message is durable.
+// at the seal port, appends the entries to a C2SP tiled log in the audit blob, and has the seal port sign a checkpoint
+// for every batch. It acknowledges the transport only once the checkpoint that covers a message is durable.
+//
+// The package moved from sluis's actors/writer (audit's record 0020). The ADR numbers in its comments (0028, 0029, 0030)
+// are sluis's records, kept so that a fix carries between the two copies while sluis has not switched; audit's records of
+// the same rules are 0008 (the log), 0011 (the seal) and 0004 (the record). Only the side that faces the host changed:
+// ports.go.
 //
 // The write order of a batch is fixed (0029, "The write-once fence"): entry bundles, hash tiles, the checkpoint at
 // checkpoints/<size>, the writer's state (one conditional put: the new size and the ids sealed), the checkpoint
@@ -15,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,17 +29,10 @@ import (
 	"filippo.io/torchwood"
 	"golang.org/x/mod/sumdb/note"
 
-	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
+	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
-	configv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/config/v2alpha1"
-	keyv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/key/v2alpha1"
-	"github.com/truvity/sluis/v2/gen/go/sluis/key/v2alpha1/keyv2alpha1connect"
-	"github.com/truvity/sluis/v2/gen/go/sluis/policy/v2alpha1/policyv2alpha1connect"
-	"github.com/truvity/sluis/v2/gen/go/sluis/store/v2alpha1/storev2alpha1connect"
-	"github.com/truvity/sluis/v2/kits/go/audit"
-	"github.com/truvity/sluis/v2/kits/go/rpc"
-	"github.com/truvity/sluis/v2/kits/go/store"
+
+	audit "github.com/truvity/audit/emitter"
 )
 
 const (
@@ -44,24 +41,25 @@ const (
 	// DefaultBatchWindow ... or 5 seconds after the first, whichever comes first.
 	DefaultBatchWindow = 5 * time.Second
 
-	// logKeyPurpose is the key@ purpose that signs the checkpoints of the audit and usage logs.
-	logKeyPurpose = "audit-log"
+	// logKeyPurpose is the purpose of the seal port that signs the checkpoints of the audit and usage logs (record 0020, "The
+	// seal host": sluis's writer signed under audit-log, and sluis's host maps one to the other).
+	logKeyPurpose = "log"
 	// logKeyAlgorithm is the algorithm of the log key: P-256 with SHA-256, the one exception to P-384 (ADR 0006,
 	// "Named exceptions"; D-25), so that a checkpoint is a standard C2SP signed note of type 0x02.
 	logKeyAlgorithm = "ES256"
 	// evidencePurpose seals the entries (0029, "Encryption and crypto-shredding").
 	evidencePurpose = "evidence"
-	// SealKind is the kind of the address an entry is sealed at. The id is SealID. key@ binds the boundary, the
-	// tenant, the kind and the id into the envelope, so a record copied to another log or tenant does not open
-	// (0029). The indexer and the reader open with the same address.
+	// SealKind is the kind of the address an entry is sealed at. The id is SealID. The envelope is bound to the scope, the
+	// tenant, the kind and the id (SealAddress), so a record copied to another log or tenant does not open (0029). The
+	// indexer and the reader open with the same address.
 	SealKind = "audit-entry"
 	// auditKind is the kind of the log the writer writes tonight (the usage log comes with the meters).
 	auditKind = "audit"
 
 	// firstRetry and longestRetry bound the wait before the stream is opened again after a failure: it starts at firstRetry,
 	// doubles at each failure in a row and stops at longestRetry. A stream that did a batch, or stayed open for longestRetry,
-	// starts it again from firstRetry. Every try that reaches policy is a decision and an audit record, so a writer that
-	// cannot seal (key@ locked) must not try every second for an hour.
+	// starts it again from firstRetry. A writer that cannot seal (its seal host is down or locked) must not try every
+	// second for an hour.
 	firstRetry   = time.Second
 	longestRetry = 30 * time.Second
 )
@@ -71,14 +69,34 @@ func SealID(project, kind, log, uid string) string {
 	return project + "/" + kind + "/" + log + "/" + uid
 }
 
+// NoTenant is the tenant part of the address of a record that names no tenant.
+const NoTenant = "-"
+
+// SealAddress is the address of the seal port an entry or a quarantined message is bound to: the scope, the tenant or NoTenant,
+// the kind and the id, the parts of the address of sluis's key@, so that a log that sluis's writer began goes on with the same
+// addresses (record 0020, "sluis's switch"). The seal scope is the tenant, and the scope's own ("") for a record that names
+// none.
+func SealAddress(scope, tenant, kind, id string) []string {
+	if tenant == "" {
+		tenant = NoTenant
+	}
+	return []string{scope, tenant, kind, id}
+}
+
 // Config configures a writer.
 type Config struct {
-	Boundary string
-	// Instance names this writer in the entries it stamps: the node on a board, "node-1" locally.
+	// Scope is the scope the writer serves: metadata.log_name of its records. The AuditLog must name it.
+	Scope string
+	// Project is the project the writer serves. The AuditLog must name it.
+	Project string
+	// Instance names this writer in the entries it stamps: the replica, or the node on a board.
 	Instance string
 
-	// The sockets of the services the writer calls (PLAN.md, "Socket layout"). The writer serves none.
-	StoreSocket, KeySocket, PolicySocket, BlobSocket, TransportSocket string
+	// The host's side (ports.go): the documents, the seal port, the blob driver and the transport. The writer serves nothing.
+	Documents Documents
+	Keys      Keys
+	Blob      Blob
+	Transport Transport
 
 	// BatchMax and BatchWindow close a batch; zero means the defaults.
 	BatchMax    int
@@ -101,15 +119,13 @@ type Server struct {
 	now   func() time.Time
 	clock func() clockObservation
 
-	store storev2alpha1connect.StoreServiceClient
-	keys  keyv2alpha1connect.KeyServiceClient
-	pol   policyv2alpha1connect.PolicyServiceClient
-	blob  blobIO
-	tr    transportv1alpha1connect.TransportServiceClient
+	docs Documents
+	keys Keys
+	blob blobIO
+	tr   Transport
 
 	// Set by Init, read-only afterwards.
 	project, logID, origin, prefix, logName string
-	defaultTenant                           string
 	chk                                     checker
 	key                                     *logKey
 
@@ -123,9 +139,6 @@ type Server struct {
 	cur         treeState
 	state       *writerState
 	pointerETag string
-	// held is the grant kept for each tenant (batch.go, grantFor); only the consuming goroutine uses it. A new writer
-	// holds none.
-	held map[string]heldGrant
 
 	mono func() time.Duration
 	gate clockGate
@@ -137,33 +150,16 @@ type fatalError struct{ err error }
 func (e *fatalError) Error() string { return e.err.Error() }
 func (e *fatalError) Unwrap() error { return e.err }
 
-// New dials the services and returns a writer that has not started.
+// New returns a writer on the host's side that has not started.
 func New(cfg Config) (*Server, error) {
-	for name, v := range map[string]string{
-		"boundary": cfg.Boundary, "instance": cfg.Instance, "store-socket": cfg.StoreSocket, "key-socket": cfg.KeySocket,
-		"policy-socket": cfg.PolicySocket, "blob-socket": cfg.BlobSocket, "transport-socket": cfg.TransportSocket,
-	} {
+	for name, v := range map[string]string{"scope": cfg.Scope, "project": cfg.Project, "instance": cfg.Instance} {
 		if v == "" {
 			return nil, fmt.Errorf("writerd: %s is required", name)
 		}
 	}
-	dial := func(socket string) (connect.HTTPClient, string) { return rpc.Dial(socket) }
-	sh, su := dial(cfg.StoreSocket)
-	kh, ku := dial(cfg.KeySocket)
-	ph, pu := dial(cfg.PolicySocket)
-	bh, bu := dial(cfg.BlobSocket)
-	th, tu := dial(cfg.TransportSocket)
-	return newServer(cfg,
-		storev2alpha1connect.NewStoreServiceClient(sh, su, rpc.ClientOptions()...),
-		keyv2alpha1connect.NewKeyServiceClient(kh, ku, rpc.ClientOptions()...),
-		policyv2alpha1connect.NewPolicyServiceClient(ph, pu, rpc.ClientOptions()...),
-		blobv1alpha1connect.NewBlobServiceClient(bh, bu, rpc.ClientOptions()...),
-		transportv1alpha1connect.NewTransportServiceClient(th, tu, rpc.ClientOptions()...)), nil
-}
-
-func newServer(cfg Config, st storev2alpha1connect.StoreServiceClient, keys keyv2alpha1connect.KeyServiceClient,
-	pol policyv2alpha1connect.PolicyServiceClient, blob blobv1alpha1connect.BlobServiceClient,
-	tr transportv1alpha1connect.TransportServiceClient) *Server {
+	if cfg.Documents == nil || cfg.Keys == nil || cfg.Blob == nil || cfg.Transport == nil {
+		return nil, errors.New("writerd: the documents, the keys, the blob and the transport are required")
+	}
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -183,104 +179,87 @@ func newServer(cfg Config, st storev2alpha1connect.StoreServiceClient, keys keyv
 		began := time.Now()
 		mono = func() time.Duration { return time.Since(began) }
 	}
-	return &Server{cfg: cfg, now: now, clock: clk, mono: mono, store: st, keys: keys, pol: pol, blob: blobIO{blob}, tr: tr}
+	return &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{cfg.Blob}, tr: cfg.Transport}, nil
 }
 
-// Init reads the documents the writer needs through the data port (AuditLog, AuditCatalogue, Boundary) and the
-// public half of the log key. A missing document or key is no start.
+// Init reads the documents the writer needs (AuditLog, AuditCatalogue) and the public half of the log key. A missing
+// document or key is no start.
 func (s *Server) Init(ctx context.Context) error {
-	logs, err := store.New(s.store, "AuditLog", func() *configv2alpha1.AuditLog { return &configv2alpha1.AuditLog{} })
+	al, err := s.docs.AuditLog(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("auditlog: %w", err)
 	}
-	cats, err := store.New(s.store, "AuditCatalogue", func() *configv2alpha1.AuditCatalogue { return &configv2alpha1.AuditCatalogue{} })
+	cat, err := s.docs.AuditCatalogue(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("auditcatalogue: %w", err)
 	}
-	bnds, err := store.New(s.store, "Boundary", func() *configv2alpha1.Boundary { return &configv2alpha1.Boundary{} })
-	if err != nil {
-		return err
+	if al.Scope != s.cfg.Scope {
+		return errors.New("auditlog: the scope is not the scope this writer serves")
 	}
-	al, err := logs.Get(ctx, "", "default")
-	if err != nil {
-		return fmt.Errorf("auditlog/default: %w", err)
+	if al.Project != s.cfg.Project {
+		return errors.New("auditlog: the project is not the project this writer serves")
 	}
-	cat, err := cats.Get(ctx, "", "default")
-	if err != nil {
-		return fmt.Errorf("auditcatalogue/default: %w", err)
-	}
-	bnd, err := bnds.Get(ctx, "", "default")
-	if err != nil {
-		return fmt.Errorf("boundary/default: %w", err)
-	}
-	if n := bnd.Value.GetName(); n != s.cfg.Boundary {
-		return errors.New("boundary/default: the name is not the boundary this writer serves")
-	}
-	if !tenantID(bnd.Value.GetDefaultTenant()) {
-		return errors.New("boundary/default: default_tenant is not a tenant id")
-	}
-	s.defaultTenant = bnd.Value.GetDefaultTenant()
 
-	s.project = al.Value.GetProject()
-	if err := store.ValidateID(s.project); err != nil || strings.Contains(s.project, "/") {
-		return errors.New("auditlog/default: project is not a name")
+	s.project = al.Project
+	if !validName(s.project) {
+		return errors.New("auditlog: project is not a name")
 	}
-	switch al.Value.GetLockMode() { // REQ-AUDIT-008: the lock mode is explicit (store@ checks it too)
+	switch al.LockMode { // REQ-AUDIT-008: the lock mode is explicit
 	case "none", "removable", "compliance":
 	default:
-		return errors.New("auditlog/default: lock_mode is not none, removable or compliance")
+		return errors.New("auditlog: lock_mode is not none, removable or compliance")
 	}
 	var found bool
-	for _, l := range al.Value.GetLogs() {
-		if l.GetKind() != auditKind {
-			slog.Warn("a log of another kind is declared and is not written by this writer", "kind", l.GetKind(), "log", l.GetId())
+	for _, l := range al.Logs {
+		if l.Kind != auditKind {
+			slog.Warn("a log of another kind is declared and is not written by this writer", "kind", bounded(l.Kind), "log", bounded(l.ID))
 			continue
 		}
 		if found {
-			return errors.New("auditlog/default: more than one audit log; this writer writes one")
+			return errors.New("auditlog: more than one audit log; this writer writes one")
 		}
 		found = true
-		s.logID, s.origin = l.GetId(), l.GetOrigin()
+		s.logID, s.origin = l.ID, l.Origin
 	}
 	if !found {
-		return errors.New("auditlog/default: no log of kind audit")
+		return errors.New("auditlog: no log of kind audit")
 	}
-	if err := store.ValidateID(s.logID); err != nil || strings.Contains(s.logID, "/") || s.origin == "" {
-		return errors.New("auditlog/default: the audit log needs an id and an origin")
+	if !validName(s.logID) || s.origin == "" {
+		return errors.New("auditlog: the audit log needs an id and an origin")
 	}
 	s.prefix = auditKind + "/" + s.logID + "/"
 	s.logName = auditKind + "/" + s.logID
 
 	actions := catalogue{}
-	for _, a := range cat.Value.GetActions() {
+	for _, a := range cat.Actions {
 		actions[a] = struct{}{}
 	}
 	if len(actions) == 0 {
-		return errors.New("auditcatalogue/default: no action")
+		return errors.New("auditcatalogue: no action")
 	}
-	release := "v" + cat.Value.GetRelease()
-	if !audit.ValidRelease(cat.Value.GetRelease()) {
-		return errors.New("auditcatalogue/default: release is not a semantic version")
+	release := "v" + cat.Release
+	if !audit.ValidRelease(cat.Release) {
+		return errors.New("auditcatalogue: release is not a semantic version")
 	}
-	if cat.Value.GetPolicy() == 0 || cat.Value.GetPolicy() > audit.PolicyVersion {
-		return errors.New("auditcatalogue/default: policy is not one this writer reads (it needs a newer writer, or the catalogue names none)")
+	if cat.Policy == 0 || cat.Policy > audit.PolicyVersion {
+		return errors.New("auditcatalogue: policy is not one this writer reads (it needs a newer writer, or the catalogue names none)")
 	}
 	files := map[string]string{}
-	for _, d := range cat.Value.GetSchemas() {
-		files[d.GetName()] = d.GetJson()
+	for name, doc := range cat.Schemas {
+		files[name] = doc
 	}
 	for a := range actions {
 		if _, ok := files[a+".schema.json"]; !ok {
-			return errors.New("auditcatalogue/default: an action has no schema")
+			return errors.New("auditcatalogue: an action has no schema")
 		}
 	}
 	schemas, err := audit.ParseSchemas(files)
 	if err != nil {
-		return errors.New("auditcatalogue/default: the schemas do not compile")
+		return errors.New("auditcatalogue: the schemas do not compile")
 	}
-	s.chk = checker{boundary: s.cfg.Boundary, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32)}
+	s.chk = checker{scope: s.cfg.Scope, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32)}
 
-	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&keyv2alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
+	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
 	if err != nil {
 		return fmt.Errorf("the public key of the log key: %w", err)
 	}
@@ -290,7 +269,7 @@ func (s *Server) Init(ctx context.Context) error {
 	if s.key, err = newLogKey(s.origin, pk.Msg.GetSpkiDer()); err != nil {
 		return err
 	}
-	// The verifier key is public; an auditor needs it to run `sluis audit verify`.
+	// The verifier key is public; an auditor needs it to verify the log.
 	slog.Info("the log key", "log", s.logName, "origin", s.origin, "verifier_key", s.key.verifierKey())
 	return nil
 }
@@ -456,7 +435,7 @@ func (s *Server) openNote(data []byte) (torchwood.Checkpoint, error) {
 }
 
 // checkpointAt makes sure checkpoints/<size> exists and returns its bytes. One that is there is used, after its
-// signature and root are checked; otherwise key@ signs one and it is created once.
+// signature and root are checked; otherwise the seal port signs one and it is created once.
 func (s *Server) checkpointAt(ctx context.Context, size int64, root [32]byte) ([]byte, error) {
 	if cp, data, err := s.readCheckpoint(ctx, size); err == nil {
 		if cp.Hash != root {
@@ -468,9 +447,7 @@ func (s *Server) checkpointAt(ctx context.Context, size int64, root [32]byte) ([
 	}
 	body := checkpointBody(s.origin, size, root)
 	data, err := s.key.signedNote(body, func(body []byte) ([]byte, error) {
-		res, err := s.keys.Sign(ctx, connect.NewRequest(&keyv2alpha1.SignRequest{
-			Purpose: logKeyPurpose, Content: body, Algorithm: logKeyAlgorithm,
-		}))
+		res, err := s.keys.Sign(ctx, connect.NewRequest(&sealv1alpha1.SignRequest{Purpose: logKeyPurpose, Content: body}))
 		if err != nil {
 			return nil, fmt.Errorf("sign the checkpoint: %w", err)
 		}
@@ -529,7 +506,7 @@ func (s *Server) movePointer(ctx context.Context, data []byte, size int64) error
 func (s *Server) consume(ctx context.Context) (worked bool, _ error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stream, err := s.tr.Receive(sctx, connect.NewRequest(&transportv1alpha1.ReceiveRequest{MaxBatch: uint32(s.cfg.BatchMax)})) //nolint:gosec // a small positive number
+	stream, err := s.tr.Receive(sctx, s.cfg.BatchMax)
 	if err != nil {
 		return false, fmt.Errorf("receive: %w", err)
 	}

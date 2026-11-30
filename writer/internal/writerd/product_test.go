@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -12,7 +10,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	configv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/config/v2alpha1"
 )
 
 // asProduct returns the message with metadata.product.name changed, in canonical form as an emitter writes it.
@@ -27,20 +24,21 @@ func asProduct(t *testing.T, m message, name string) message {
 }
 
 // A project's log holds the records of the product its AuditLog declares and no other (ADR 0030). The writer of the
-// project `sluis` refuses a record of another product, whole: it is quarantined, sealed, reported with the field and
+// project `example` refuses a record of another product, whole: it is quarantined, sealed, reported with the field and
 // acknowledged, and nothing of it is in the log. The writer of another project takes that product and refuses
-// `sluis`, so the refusal follows the declaration and not a fixed word.
+// `example`, so the refusal follows the declaration and not a fixed word.
 //
 // verifies: REQ-AUDIT-148
 func TestARecordOfAProductTheProjectDoesNotDeclareIsRefusedAndOneOfItsOwnIsSealed(t *testing.T) {
-	for _, project := range []string{"sluis", "billing"} {
+	for _, project := range []string{testProject, "billing"} {
 		t.Run("project="+project, func(t *testing.T) {
 			e := newEnv(t)
-			e.store.items["audit-log"].(*configv2alpha1.AuditLog).Project = project
+			e.docs.log.Project = project
+			e.cfg.Project = project
 			em := emitterOf(t, e)
 			e.start()
 			other := "globex"
-			if project == "sluis" {
+			if project == testProject {
 				// the emitter of a product writes product.name: the project it declares
 				other = "billing"
 			}
@@ -68,11 +66,11 @@ func TestARecordOfAProductTheProjectDoesNotDeclareIsRefusedAndOneOfItsOwnIsSeale
 			if err != nil {
 				t.Fatalf("the quarantined message does not open: %v", err)
 			}
-			var kept transportv1alpha1.AuditMessage
+			var kept transportv1alpha1.Message
 			if err := proto.Unmarshal(pt, &kept); err != nil {
 				t.Fatal(err)
 			}
-			if rep["reason"] != reasonProduct || rep["path"] != "metadata.product.name" || rep["uid"] != foreign.uid || string(kept.GetRecord()) != string(foreign.rec) {
+			if rep["reason"] != reasonProduct || rep["path"] != "metadata.product.name" || rep["uid"] != foreign.uid || string(kept.GetPayload()) != string(foreign.rec) {
 				t.Fatalf("report = %v", rep)
 			}
 			recs := recordEntries(logEntries(t, e.logDir()))

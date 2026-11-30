@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -278,11 +276,11 @@ func TestTilesKeepTheWireBytes(t *testing.T) {
 	}
 }
 
-// The checkpoints a writer made before the move to the libraries (tests/testdata/audit-log/old-writer, written by the
-// writer at a01e20863) are read by this one: the signature, the origin and the size.
+// The checkpoints a writer made before the move to the libraries (testdata/old-writer, written by sluis's writer at
+// a01e20863, before the move to this repository) are read by this one: the signature, the origin and the size.
 // verifies: REQ-SEC-018, REQ-AUDIT-040
 func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
-	const dir = "../../../../tests/testdata/audit-log/old-writer"
+	const dir = "testdata/old-writer"
 	vkeyText, err := os.ReadFile(filepath.Join(dir, "vkey"))
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +325,7 @@ func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
 	}
 }
 
-// The writer's reader refuses a note in which any signature line of the log key fails, as the CLI and the Rust
+// The writer's reader refuses a note in which any signature line of the log key fails, as sluis's CLI and the Rust
 // verifier do: the library alone would open a good line followed by a bad repeat of the same key.
 // verifies: REQ-SEC-018, REQ-AUDIT-040
 func TestOpenNoteRefusesABadRepeatOfTheLogKey(t *testing.T) {

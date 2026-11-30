@@ -63,4 +63,4 @@ The state size is measured with the real JSON of the writer at that bound, and t
 
 ## Built
 
-All of this is built in the writer in sluis. The segment-rebuild tool is planned.
+All of this is built in the writer, which moved here from sluis with these rules unchanged ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)); sluis's frozen copy runs the same rules until sluis switches. The segment-rebuild tool is planned.

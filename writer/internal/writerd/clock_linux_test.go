@@ -1,4 +1,4 @@
-//go:build linux && sluis_test
+//go:build linux
 
 package writerd
 

@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -106,7 +104,7 @@ func TestASealedBatchIsNeverChangedByTheBatchesAfterIt(t *testing.T) {
 	if err := os.WriteFile(p, b, 0o640); err != nil { //nolint:gosec // a test file
 		t.Fatal(err)
 	}
-	if out, code := verifyWithCLI(t, e.logDir(), e.verifier()); code == 0 {
+	if out, err := verifyLog(e.logDir(), e.verifier()); err == nil {
 		t.Fatalf("a changed tile still verifies: %s", out)
 	}
 }

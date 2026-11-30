@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect"
 
 	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
 )
 
 // The answers of the blob port that the writer acts on.
@@ -21,7 +20,7 @@ var (
 
 // blobIO is the blob port as the writer uses it (0029, "The write-once fence").
 type blobIO struct {
-	c blobv1alpha1connect.BlobServiceClient
+	c Blob
 }
 
 // create writes an object that must not exist. errExists says it did.

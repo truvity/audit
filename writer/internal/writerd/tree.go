@@ -28,7 +28,7 @@ const (
 
 // tilePath is the path of a hash tile, or of an entry bundle when level is -1, below the log's prefix (C2SP
 // tlog-tiles, "Merkle Tree"): tile/<L>/<N> and tile/entries/<N>, with N as groups of three digits led by x, and a
-// partial tile as <N>.p/<W>. It is the path `sluis audit verify` reads. torchwood writes it.
+// partial tile as <N>.p/<W>. It is the path a verifier reads. torchwood writes it.
 func tilePath(level int, n int64, width int) string {
 	return torchwood.TilePath(tlog.Tile{H: tileHeight, L: level, N: n, W: width})
 }

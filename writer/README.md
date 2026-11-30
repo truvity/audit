@@ -1,0 +1,34 @@
+# writer
+
+The audit writer ([0002](../docs/decisions/0002-pieces-and-holders.md), [0008](../docs/decisions/0008-the-log.md)): it takes the messages of its project from the transport, checks them against the project's catalogue, drops the ones it has already sealed, seals each record under its tenant's evidence key, appends the entries to a C2SP tiled log in the project's bucket, and has the `seal` port sign a checkpoint for every batch. It acknowledges a message only once the checkpoint that covers it is durable.
+
+The Go module is `github.com/truvity/audit/writer`, and the package `internal/writerd`. It moved from sluis's `actors/writer` ([0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)). The log, the [writer state](../docs/reference/writer-state.md), the segments, the quarantine and the clock rules did not change, so a log that sluis's writer began and one this writer writes are the same objects. The checks over the catalogue use the [emitter module](../emitter/README.md) (`Canonical`, `ParseSchemas`, `ValidRelease`). Only the side that faced sluis changed.
+
+## The host's side
+
+The writer serves nothing and knows no socket. Its host fills four ports (`internal/writerd/ports.go`):
+
+| Port | What the writer calls | What fits it |
+|---|---|---|
+| `Documents` | `AuditLog` and `AuditCatalogue` of its project, as plain Go values, already verified by the host. The writer refuses an `AuditLog` that names another scope or project than its own. | An adapter over the signed loader of audit's kinds (planned) |
+| `Keys` | atoom's `seal` port: `PublicKey` and `Sign` under the purpose `log`, and `Seal` under `evidence`. It has no `Open`, and the writer presents no grant: the rules of its seal host admit it. A record that names no tenant is sealed under the scope's own key, the seal scope `""`. | The generated client of the seal port, or the in-process `*seal.Block` (atoom 0.12.0) |
+| `Blob` | atoom's blob port: `Create` is the write-once fence, and `Put` replaces only the two pointers that the host declares to its driver (`writerd.Pointers`: `checkpoint` and `writer-state`). | The generated client of a driver's socket, or the in-process `*s3.Service` of `blob/s3` (atoom 0.12.0) |
+| `Transport` | atoom's transport port: one receive stream at a time, and the acknowledgement. The message is `Message { id, payload }`; a payload that begins with `{` is a bare record, and any other is refused with the reason `usage` until the usage step. | `TransportClient` over the generated client, on a socket or atoom's in-process transport |
+
+## State
+
+| Part | State |
+|---|---|
+| The package and its tests | Built. Every test that moved from sluis passes here, except those of sluis's policy grant, which is gone ([0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). |
+| The go-writer fixture | Built: `internal/writerd/testdata/go-writer`, a log this writer made, for the interoperability test of sluis's Rust indexer. `TestExportFixture` makes it again. |
+| The binary `audit-writer`, its flags and its image | Planned |
+| The linking of `transport/nats`, `blob/s3` and the source port, the lease and its epoch | Planned |
+| `audit-seal`, the host of the `seal` block | Planned |
+
+## Run the tests
+
+```sh
+devbox run -- just go-test
+```
+
+The tests read the shared vectors of `../emitter/vectors/`. They verify every log they write with a verifier of their own that shares no code with the writer, until `audit verify` moves here ([plan](../docs/plan.md) step 4).

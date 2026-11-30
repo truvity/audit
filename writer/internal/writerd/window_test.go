@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -16,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
 // The tests in this file move the clock of the writer and of the emitter by days. Both are injected; nothing waits.
@@ -228,7 +226,7 @@ func TestARecordOlderThanTheWindowIsQuarantinedAndReported(t *testing.T) {
 	if rep["reason"] != reasonStale || rep["path"] != "time" || rep["uid"] != tooOld.uid || rep["tenant"] != "acme" {
 		t.Fatalf("report = %v", rep)
 	}
-	if !bytes.Equal(m.GetRecord(), tooOld.rec) {
+	if !bytes.Equal(m.GetPayload(), tooOld.rec) {
 		t.Fatal("the quarantined message is not the message that was delivered")
 	}
 

@@ -45,7 +45,8 @@ Every program of [`tools/release/binaries.tsv`](../tools/release/binaries.tsv) i
 - **A tarball** holds the executable, `LICENSE` and the program's `README.md`, with an SPDX SBOM beside it (syft, from the executable's build information).
 - **A package** puts the executable at `/usr/bin/<program>` and its documents under `/usr/share/doc` (and the licence under `/usr/share/licenses` for an rpm). It has no maintainer script, makes no user and no directory, and ships no systemd unit: how a program runs is its installation's.
 - **An image** is `gcr.io/distroless/static-debian12:nonroot`, pinned by digest, with the executable of the tarball at `/usr/bin/<program>` as its entrypoint and no default command: every setting is a flag. It runs as uid and gid 65532, not root. It is a multi-architecture manifest for `linux/amd64` and `linux/arm64`, tagged `X.Y.Z` only (no `latest`, no floating tag), with a BuildKit provenance attestation (mode max) and the OCI labels of title, description, version, revision (the commit), source and licence. A tag is never moved: the release keeps an image this commit pushed and refuses one of another commit. Nothing is signed beyond that, as in atoom.
-- **Open:** the uid of each container in a writer's pod. Both images run as 65532, and record 0020 gives `audit-writer` and `audit-seal` each its own uid, so the deployment sets them (`runAsUser`); `audit-seal` refuses to give a role to its own uid.
+- **The uid of each container of a writer's pod** is the deployment's (the owner, 2026-11-30): both images run as 65532, and record 0020 gives `audit-writer` and `audit-seal` each its own uid, so the deployment sets `runAsUser` for each; `audit-seal` refuses to give a role to its own uid.
+- **Linux only** (the owner, 2026-11-30): records 0016 and 0020 name no other system, so no darwin tarball is built, unlike atoom's pure-Go drivers.
 
 ## The rehearsals
 

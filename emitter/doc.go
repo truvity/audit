@@ -23,6 +23,13 @@
 // takes it with it. EmitRequired is Emit for a caller that fails its operation on an error: that fact is not lost and is
 // not counted.
 //
+// The usage part (records 0006, 0007, 0017 and 0021): an event of a metered action carries Event.Usage, the measurements of
+// the meters its row declares. The same call builds one usage event, a CloudEvents 1.0 event as RFC 8785 JSON with the id
+// <metadata.uid>/<n>, for each use whose meter records the outcome, and the message carries the record and its events in
+// the versioned envelope (EncodePayload). Only EmitRequired and EmitBlocking carry a usage part; a message with usage events
+// waits until the transport holds it durably, and Emit and EmitBlockingBestEffort refuse an event with usage, because a
+// usage record is never dropped and never counted as lost.
+//
 // The Rust crate audit-emitter of the same directory produces the same bytes from the same input, and the shared vectors
 // of vectors/ keep the two in step.
 package emitter

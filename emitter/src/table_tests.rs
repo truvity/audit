@@ -21,6 +21,7 @@ static ROWS: &[Row] = &[Row {
         name: "Sign",
     }],
     outcomes: &[1],
+    meters: &[],
 }];
 
 /// The schemas of the example table, in the shape a generator makes: the record's product object is closed, and the note

@@ -158,6 +158,11 @@ type Event struct {
 	// for a refusal, which is audited whatever else fails (record 0005); a fact that must name its subject leaves it false and fails
 	// when the pseudonym cannot be made.
 	SubjectBestEffort bool
+	// Usage is the usage part (records 0006 and 0007): the measurements of the action, built into usage events under the
+	// record's message id, for the outcomes their meters record. nil for an action that used nothing. Only EmitRequired and
+	// EmitBlocking carry it, and a message with usage events waits until the transport holds it durably; Emit and
+	// EmitBlockingBestEffort refuse an event that carries it.
+	Usage *Usage
 }
 
 // A MacRequest is one Mac of the pseudonym purpose: what the emitter asks of the host of atoom's seal block (record 0011,
@@ -356,18 +361,29 @@ func (e *Emitter) Lost() int64 {
 // Nothing is taken or put back: a total only grows, and a record that carries it and reaches the transport, even if
 // its caller then times out, is repeated harmlessly by the next record, which carries the same total or a larger one.
 func (e *Emitter) emit(ctx context.Context, ev Event, blocking, counted bool) (err error) {
+	if ev.Usage != nil && counted {
+		// Record 0006: a usage record is never dropped and never counted as lost, so only a call that fails its operation may
+		// carry one. A best-effort call with usage is the caller's mistake: it is refused, not sent without its usage, and not
+		// counted as a lost fact.
+		return refusal.New(connect.CodeFailedPrecondition, "call", "usage")
+	}
 	defer func() {
 		if err != nil && counted {
 			e.recordLoss(ev.Tenant, e.now().UnixMilli(), factsIn(ev))
 		}
 	}()
-	rec, uid, carried, err := e.build(ctx, ev, e.noteFor(ev.Tenant))
+	rec, uid, carried, events, err := e.build(ctx, ev, e.noteFor(ev.Tenant))
+	if err != nil {
+		return err
+	}
+	payload, err := EncodePayload(rec, events)
 	if err != nil {
 		return err
 	}
 	req := &transportv1alpha1.EmitRequest{
-		Message:  &transportv1alpha1.Message{Id: uid, Payload: rec},
-		Blocking: blocking,
+		Message: &transportv1alpha1.Message{Id: uid, Payload: payload},
+		// REQ-AUDIT-189: a message with usage events is answered only once the transport holds it durably.
+		Blocking: blocking || len(events) > 0,
 	}
 	if _, err := e.cfg.Transport.Emit(ctx, connect.NewRequest(req)); err != nil {
 		return fmt.Errorf("audit: emit: %w", err)
@@ -478,20 +494,41 @@ func BuildRecord(in RecordInput) ([]byte, error) {
 // Record builds the message of an event without sending it: the record as RFC 8785 bytes, and its metadata.uid.
 // Tests and the command line use it. It carries no note and changes no total.
 func (e *Emitter) Record(ctx context.Context, ev Event) ([]byte, string, error) {
-	rec, uid, _, err := e.build(ctx, ev, lostNote{})
+	rec, uid, _, _, err := e.build(ctx, ev, lostNote{})
 	return rec, uid, err
 }
 
-// build makes the record. When the note makes the record larger than RecordMax, the record is built without it and the
-// note stays owed: a fact is never lost to the note, and the note is not lost to a large fact. It returns the note the
-// record carries.
-func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, string, lostNote, error) {
+// Message builds the payload of an event without sending it, as EmitRequired would send it: the bare record, or the envelope of
+// the record and its usage events, and the message id. It carries no note and changes no total.
+func (e *Emitter) Message(ctx context.Context, ev Event) ([]byte, string, error) {
+	rec, uid, _, events, err := e.build(ctx, ev, lostNote{})
+	if err != nil {
+		return nil, "", err
+	}
+	payload, err := EncodePayload(rec, events)
+	return payload, uid, err
+}
+
+// build makes the record and its usage events. When the note makes the record larger than RecordMax, the record is built
+// without it and the note stays owed: a fact is never lost to the note, and the note is not lost to a large fact. It returns
+// the note the record carries.
+func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, string, lostNote, [][]byte, error) {
 	if err := validateEvent(ev, e.cfg.Product); err != nil {
-		return nil, "", lostNote{}, err
+		return nil, "", lostNote{}, nil, err
 	}
 	// REQ-AUDIT-022: an action that is not in the table has no schema to hold its record to.
 	if err := e.table.CheckAction(ev.Action); err != nil {
-		return nil, "", lostNote{}, err
+		return nil, "", lostNote{}, nil, err
+	}
+	var meters []Meter
+	if ev.Usage != nil {
+		// Record 0007: a meter the action's row does not declare, or an amount out of bounds, is refused before anything is
+		// asked of the Mac.
+		row, _ := e.table.Row(ev.Action.Name)
+		meters = row.Meters
+		if err := validateUsage(ev.Usage, meters); err != nil {
+			return nil, "", lostNote{}, nil, err
+		}
 	}
 	t := e.now()
 	var pseudonym string
@@ -503,7 +540,7 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 		case ev.SubjectBestEffort:
 			e.warnSubjectUnnamed(t, ev.Action.Name)
 		default:
-			return nil, "", lostNote{}, err
+			return nil, "", lostNote{}, nil, err
 		}
 	}
 	uid := NewUUIDv7(t)
@@ -521,14 +558,25 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 		rec, err = buildRecord(in)
 	}
 	if err != nil {
-		return nil, "", lostNote{}, err
+		return nil, "", lostNote{}, nil, err
 	}
 	// REQ-AUDIT-099: the record, the note of lost facts included, validates against the schema of its action before
 	// it leaves the process.
 	if err := e.table.Validate(rec); err != nil {
-		return nil, "", lostNote{}, err
+		return nil, "", lostNote{}, nil, err
 	}
-	return rec, uid, note, nil
+	// REQ-AUDIT-108, REQ-AUDIT-110: the usage events, under the record's message id, at the record's time.
+	var events [][]byte
+	if ev.Usage != nil {
+		events, err = BuildUsage(UsageInput{
+			Component: e.cfg.Component, UID: uid, TimeMS: in.timeMS, Tenant: ev.Tenant, Status: ev.Status, Meters: meters,
+			Usage: *ev.Usage,
+		})
+		if err != nil {
+			return nil, "", lostNote{}, nil, err
+		}
+	}
+	return rec, uid, note, events, nil
 }
 
 // newProcessID is 16 random hex digits: the name of one emitter for the life of its process, so that a reader can tell

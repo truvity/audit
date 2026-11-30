@@ -283,6 +283,7 @@ fn event_of(v: &Value) -> Event {
         subject_best_effort: false,
         caller: text(v, "caller").into(),
         operation: text(v, "operation").into(),
+        usage: None,
     }
 }
 

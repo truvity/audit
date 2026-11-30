@@ -29,6 +29,15 @@
 //! [`Emitter::emit_required`] is `emit` for a caller that fails its operation on an error: that
 //! fact is not lost and is not counted.
 //!
+//! The usage part (records 0006, 0007, 0017 and 0021): an event of a metered action carries
+//! [`Event::usage`], the measurements of the meters its row declares. The same call builds one
+//! usage event, a CloudEvents 1.0 event as RFC 8785 JSON with the id `<metadata.uid>/<n>`, for
+//! each use whose meter records the outcome, and the message carries the record and its events in
+//! the versioned envelope ([`encode_payload`]). Only [`Emitter::emit_required`] and
+//! [`Emitter::emit_blocking`] carry a usage part; a message with usage events waits until the
+//! transport holds it durably, and the best-effort calls refuse an event with usage, because a
+//! usage record is never dropped and never counted as lost.
+//!
 //! The Go package of the same directory produces the same bytes from the same input, and the
 //! shared vectors of `vectors/` keep the two in step.
 
@@ -36,6 +45,7 @@ mod canonical;
 mod policy;
 mod record;
 mod table;
+mod usage;
 mod uuid;
 
 use std::collections::HashMap;
@@ -58,6 +68,10 @@ use serde_json::{Map, Value};
 pub use canonical::canonical;
 pub use policy::{POLICY_VERSION, check_policy, max_cost, valid_release};
 pub use table::{Activity, DEFS_NAME, Row, Table, check_documents};
+pub use usage::{
+    ENVELOPE_VERSION, MAX_USAGE_EVENTS, Meter, MeterKind, Parts, Usage, UsageInput, Use,
+    build_usage, encode_payload, split_payload,
+};
 pub use uuid::new_uuid_v7;
 
 /// The result of every call: a Connect error with atoom's `Refusal` detail, whose reason and field
@@ -222,6 +236,12 @@ pub struct Event {
     /// refusal, which is audited whatever else fails (record 0005); a fact that must name its subject leaves it `false` and
     /// fails when the pseudonym cannot be made.
     pub subject_best_effort: bool,
+    /// The usage part (records 0006 and 0007): the measurements of the action, built into usage events under the record's
+    /// message id, for the outcomes their meters record. `None` for an action that used nothing. Only
+    /// [`Emitter::emit_required`] and [`Emitter::emit_blocking`] carry it, and a message with usage events waits until the
+    /// transport holds it durably; [`Emitter::emit`] and [`Emitter::emit_blocking_best_effort`] refuse an event that
+    /// carries it.
+    pub usage: Option<Usage>,
 }
 
 /// One `Mac` of the `pseudonym` purpose: what the emitter asks of the host of atoom's `seal` block
@@ -684,6 +704,12 @@ impl Emitter {
     /// back: a total only grows, and a record that carries it and reaches the transport, even if
     /// its caller then times out, is repeated harmlessly by the next record.
     async fn send(&self, ev: Event, blocking: bool, counted: bool) -> Result<()> {
+        if ev.usage.is_some() && counted {
+            // Record 0006: a usage record is never dropped and never counted as lost, so only a call that fails its
+            // operation may carry one. A best-effort call with usage is the caller's mistake: it is refused, not sent
+            // without its usage, and not counted as a lost fact.
+            return Err(refusal(ErrorCode::FailedPrecondition, "call", "usage"));
+        }
         let tenant = ev.tenant.clone();
         let mut attempt = Attempt {
             emitter: self,
@@ -692,15 +718,17 @@ impl Emitter {
             delivered: false,
         };
         let note = self.lost.note_for(&tenant);
-        let (record, uid, carried) = self.build(ev, note).await?;
+        let (record, uid, carried, events) = self.build(ev, note).await?;
+        let payload = encode_payload(&record, &events)?;
         let req = EmitRequest {
             message: Message {
                 id: uid,
-                payload: record,
+                payload,
                 ..Message::default()
             }
             .into(),
-            blocking,
+            // REQ-AUDIT-189: a message with usage events is answered only once the transport holds it durably.
+            blocking: blocking || !events.is_empty(),
             ..EmitRequest::default()
         };
         self.transport.emit(req).await?;
@@ -716,17 +744,39 @@ impl Emitter {
     ///
     /// A refusal of the event, or the [`Mac`]'s error.
     pub async fn record(&self, ev: Event) -> Result<(Vec<u8>, String)> {
-        let (rec, uid, _) = self.build(ev, LostNote::default()).await?;
+        let (rec, uid, _, _) = self.build(ev, LostNote::default()).await?;
         Ok((rec, uid))
     }
 
-    /// Makes the record. When the note makes it larger than `RECORD_MAX`, the record is built
-    /// without it and the note stays owed: a fact is never lost to the note, and the note is not
-    /// lost to a large fact. Returns the note the record carries.
-    async fn build(&self, ev: Event, note: LostNote) -> Result<(Vec<u8>, String, LostNote)> {
+    /// Builds the payload of an event without sending it, as [`emit_required`](Self::emit_required) would send it: the
+    /// bare record, or the envelope of the record and its usage events, and the message id. It carries no note and
+    /// changes no total.
+    ///
+    /// # Errors
+    ///
+    /// A refusal of the event, or the [`Mac`]'s error.
+    pub async fn message(&self, ev: Event) -> Result<(Vec<u8>, String)> {
+        let (rec, uid, _, events) = self.build(ev, LostNote::default()).await?;
+        Ok((encode_payload(&rec, &events)?, uid))
+    }
+
+    /// Makes the record and its usage events. When the note makes the record larger than
+    /// `RECORD_MAX`, the record is built without it and the note stays owed: a fact is never lost
+    /// to the note, and the note is not lost to a large fact. Returns the note the record carries.
+    async fn build(
+        &self,
+        ev: Event,
+        note: LostNote,
+    ) -> Result<(Vec<u8>, String, LostNote, Vec<Vec<u8>>)> {
         record::validate_event(&ev, &self.product)?;
         // REQ-AUDIT-022: an action that is not in the table has no schema to hold its record to.
         self.table.check_action(&ev.action)?;
+        let meters: &[Meter] = self.table.row(&ev.action.name).map_or(&[], |r| r.meters);
+        if let Some(u) = &ev.usage {
+            // Record 0007: a meter the action's row does not declare, or an amount out of bounds, is refused before
+            // anything is asked of the Mac.
+            usage::validate_usage(u, meters)?;
+        }
         let time_ms = unix_ms((self.now)());
         let pseudonym = match &ev.subject {
             Some(s) => match self.pseudonym(s, time_ms).await {
@@ -769,7 +819,20 @@ impl Emitter {
         // REQ-AUDIT-099: the record, the note of lost facts included, validates against the schema of its action
         // before it leaves the process.
         self.table.validate(&rec)?;
-        Ok((rec, uid.clone(), carried))
+        // REQ-AUDIT-108, REQ-AUDIT-110: the usage events, under the record's message id, at the record's time.
+        let events = match &ev.usage {
+            Some(u) => build_usage(&UsageInput {
+                component: &self.component,
+                uid: &uid,
+                time_ms,
+                tenant: &ev.tenant,
+                status: ev.status,
+                meters,
+                usage: u,
+            })?,
+            None => Vec::new(),
+        };
+        Ok((rec, uid.clone(), carried, events))
     }
 
     /// Asks the [`Mac`] for the keyed hash of the subject under the tenant's `pseudonym` key, with
@@ -824,3 +887,5 @@ fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
 mod table_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod usage_tests;

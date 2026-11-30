@@ -13,8 +13,8 @@ A product describes an action once: the action, the outcome, the tenant, the fie
 5. validates the record against the schema of its action, and refuses it if it does not validate;
 6. builds the canonical bytes (RFC 8785);
 7. sets one message id, a UUIDv7, used as `metadata.uid` and as the prefix of each usage event;
-8. builds the usage events, only for an outcome that the meter lists ([0007](../decisions/0007-meters.md));
-9. hands one message to the transport.
+8. builds the usage events, only for an outcome that the meter lists ([0007](../decisions/0007-meters.md)): each is a [usage event](usage-event.md) whose `id` is the message id, a slash and its position among the events built, from 0;
+9. hands one message to the transport: the bare record, or the envelope of the record and its usage events ([below](#the-message)).
 
 A browser emitter does not validate. The writer is authoritative.
 
@@ -22,8 +22,21 @@ A browser emitter does not validate. The writer is authoritative.
 
 The transport port's message is an id and an opaque payload, `Message { id, payload }` (atoom 0.9.0, [atoom record 0025](https://github.com/truvity/atoom/blob/v0.9.0/docs/decisions/0025-generic-blob-transport-and-index.md)). What the payload holds is audit's.
 
-- **Built:** the id is the message id (`metadata.uid`), and the payload is the security record's canonical bytes alone, a bare record. A bare record is RFC 8785 JSON and begins with `{`.
-- **Planned with the usage part (step 2 of [the plan](../plan.md)):** a message that carries usage events has a payload in a versioned envelope, which a writer tells apart from a bare record by its first byte without guessing: a version byte that is not `{` (`0x01` for the first form), then the security record and the usage events, each one length-prefixed. A payload that begins with `{` stays a bare record with no usage part, so a message emitted before the change and one emitted after it are read the same. The exact form is fixed in step 2.
+- **The id** is the message id (`metadata.uid`).
+- **A message without usage events** has the security record's canonical bytes alone as its payload, a bare record. A bare record is RFC 8785 JSON and begins with `{`. It is byte for byte the payload of a message emitted before the usage part was built.
+- **A message with usage events** has a payload in a versioned envelope, which a writer tells apart from a bare record by its first byte without guessing:
+
+| Bytes | Holds |
+|---|---|
+| 1 | The version, `0x01` |
+| 4 | The length of the security record, big-endian |
+| that length | The security record |
+| 4 | The count of usage events, big-endian: 1 to 64 |
+| for each event: 4, then that length | The length of the event, big-endian, then the event ([usage event](usage-event.md)) |
+
+A reader refuses an unknown version, a length of zero or above 16 KiB, a length that runs past the end, a count of zero or above 64, a count that disagrees with the events, and trailing bytes. The Go function `EncodePayload` and the Rust function `encode_payload` make it, and `SplitPayload` and `split_payload` read it; the [usage vectors](../../emitter/README.md#the-vectors) fix its bytes.
+
+**Open: the framing of the envelope** (the width and the byte order of the lengths, the count, and the bound of 64 events) is the maintainer's to decide. The emitters build the form above until then, behind the one function in each language.
 
 ## The three calls
 
@@ -31,6 +44,8 @@ The transport port's message is an id and an opaque payload, `Message { id, payl
 |---|---|---|
 | Best effort | No | The failure is counted. It is returned to the caller, who logs it. |
 | Required | Until the message is durable in the transport | The call returns an error and the operation fails. This call is used for every usage part. |
+
+In code, best effort is `Emit` (Rust `emit`), wait-never-fail is `EmitBlockingBestEffort` (`emit_blocking_best_effort`), and the required call is `EmitRequired` or `EmitBlocking` (`emit_required`, `emit_blocking`). Only the required call carries a usage part, and a message with usage events is always sent with `blocking`, so that it is answered once it is durable. A best-effort or wait-never-fail call whose event carries a usage part is refused (`failed_precondition`, reason `call`, path `usage`): nothing is sent, and nothing is counted as lost, because a usage record is never counted as lost ([0006](../decisions/0006-the-usage-class.md)).
 | Wait, never fail | Asks for the wait | The answer says the fact was not audited. The caller carries on. |
 
 An emit is answered only when the message is durable, whichever call is used.
@@ -41,7 +56,9 @@ An emit is answered only when the message is durable, whichever call is used.
 |---|---|
 | An unknown action | Not a row of the table |
 | A record that does not validate | The schema of its action |
-| A meter that no `Meter` document declares, or an amount out of bounds | [0007](../decisions/0007-meters.md) |
+| A meter that the action's row does not declare, or a retired one (reason `meter`), or an amount outside plus or minus (2^53 - 1) (reason `bound`) | [0007](../decisions/0007-meters.md) |
+| A usage part without uses, or with more than 64; without the customer or the product; with an empty organisation; or an identifier, request id or key that is not an id of 1 to 256 characters of `[A-Za-z0-9._:/+=@~*-]` or has the shape of an e-mail address | [usage event](usage-event.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md) |
+| A usage part on a best-effort or wait-never-fail call | [0006](../decisions/0006-the-usage-class.md) |
 | A string with the shape of an e-mail address | [0004](../decisions/0004-the-record-format.md) |
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
 | The `lost` field in an event from a caller | Only the emitter writes it |
@@ -51,6 +68,8 @@ An emit is answered only when the message is durable, whichever call is used.
 | What | Bound |
 |---|---|
 | Record | 16 KiB |
+| Usage event | 16 KiB |
+| Usage events in one message | 64 |
 | Free text | 1,024 characters |
 | Pseudonym | `p1.<YYYYMM>.<22 characters of base64url>` |
 | Tenants with a note of lost facts | 256 per emitter |
@@ -68,4 +87,4 @@ The emitter talks to atoom's [transport port](https://github.com/truvity/atoom/b
 
 ## Built and planned
 
-Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Planned: the usage part in both.
+Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Built in both, in step 2 of [the plan](../plan.md): the usage part, the envelope and the meters of a row. Planned: the writer's side of the usage part.

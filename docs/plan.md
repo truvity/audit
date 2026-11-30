@@ -5,9 +5,10 @@ What is built and what comes next, in order. The decisions are the [records](dec
 ## Built
 
 - **The emitters, security part.** The Go module `github.com/truvity/audit/emitter` and the Rust crate `audit-emitter`, moved from sluis with the same bytes and held to the same shared vectors ([emitter/](../emitter/README.md), [emitters](reference/emitters.md)). They build OCSF security records with the three calls, the counted loss and pseudonyms through a `Mac` the host supplies.
+- **The emitters, usage part** (step 2). One call builds the security record and its usage events under one message id, from the meters of the action's row; a message with usage is sent in the versioned envelope and waits until the transport holds it durably; a best-effort or wait-never-fail call with usage is refused. Both languages pass the same [usage vectors](../emitter/vectors/usage-vectors.json) ([emitters](reference/emitters.md#the-message), [usage event](reference/usage-event.md)).
 - **The release flow and three releases:** 0.17.0 (the first, with the emitters), 0.18.0 and 0.19.0 (atoom 0.4.0 and 0.5.0). See [CHANGELOG.md](../CHANGELOG.md) and [releasing](release.md).
 
-Not built here: the usage part of the emitters, and every process. The writer, the first indexer and reader, and `audit verify` run inside [sluis](https://github.com/truvity/sluis) today (the writer moves here in step 1); the blob, transport and index ports and their first drivers are atoom's.
+Not built here: every process. The writer, the first indexer and reader, and `audit verify` run inside [sluis](https://github.com/truvity/sluis) today (the writer moves here in step 1); the blob, transport and index ports and their first drivers are atoom's.
 
 ## The steps
 

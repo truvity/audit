@@ -15,6 +15,7 @@ use connectrpc::error::ErrorCode;
 use jsonschema::{Retrieve, Uri, Validator};
 use serde_json::Value;
 
+use crate::usage::{Meter, check_meters};
 use crate::{Action, Result};
 
 /// One OCSF activity an action may have; `name` is `activity_name`, empty when the record carries none.
@@ -39,6 +40,9 @@ pub struct Row {
     pub activities: &'static [Activity],
     /// The `status_id` values the action may report: 1 success, 2 failure.
     pub outcomes: &'static [i64],
+    /// The meters the action may carry (record 0007); empty for an action that is not metered. A meter named by several
+    /// rows is declared alike in each.
+    pub meters: &'static [Meter],
 }
 
 /// The name of the document of shared definitions.
@@ -136,7 +140,18 @@ impl Table {
         let docs = Arc::new(docs);
         let mut by_name = HashMap::new();
         let mut validators = HashMap::new();
+        let mut meters: HashMap<&'static str, Meter> = HashMap::new();
         for r in rows {
+            check_meters(r.name, r.meters)?;
+            for m in r.meters {
+                if meters.get(m.name).is_some_and(|p| !p.same_as(m)) {
+                    return Err(format!(
+                        "audit table: the meter {:?} is declared differently by two actions",
+                        m.name
+                    ));
+                }
+                meters.insert(m.name, *m);
+            }
             if by_name.insert(r.name, *r).is_some() {
                 return Err(format!(
                     "audit table: the action {:?} is twice in the table",

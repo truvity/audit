@@ -24,6 +24,9 @@ type Row struct {
 	Class      int
 	Activities []Activity
 	Outcomes   []Status
+	// Meters are the meters the action may carry (record 0007); none for an action that is not metered. A meter named by
+	// several rows is declared alike in each.
+	Meters []Meter
 }
 
 // A Table is the action table of one product's release with the schemas generated from it (record 0004, "The action
@@ -46,7 +49,17 @@ func NewTable(rows []Row, schemas map[string]string) (*Table, error) {
 		return nil, err
 	}
 	t := &Table{rows: map[string]Row{}, schemas: s}
+	meters := map[string]Meter{}
 	for _, r := range rows {
+		if err := checkMeters(r.Name, r.Meters); err != nil {
+			return nil, err
+		}
+		for _, m := range r.Meters {
+			if prev, ok := meters[m.Name]; ok && !sameMeter(prev, m) {
+				return nil, fmt.Errorf("audit table: the meter %q is declared differently by two actions", m.Name)
+			}
+			meters[m.Name] = m
+		}
 		if _, dup := t.rows[r.Name]; dup {
 			return nil, fmt.Errorf("audit table: the action %q is twice in the table", r.Name)
 		}

@@ -79,10 +79,6 @@ var (
 // minAckWait is the bound an ack wait must be longer than: the writer's batch bound of 30 seconds (record 0026). Deployments use 60.
 const minAckWait = writerd.BatchBound
 
-// natsSubject is the subject given to the driver, which requires one for Emit. The writer only receives and acknowledges, so nothing is
-// ever published to it.
-const natsSubject = "audit-writer.receives-only"
-
 // host is a writer with its side built, and what to close after it.
 type host struct {
 	server  *writerd.Server
@@ -117,7 +113,10 @@ func build(ctx context.Context, f flags) (*host, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys := sealv1alpha1connect.NewSealServiceClient(h.dial(f.sealSocket), "http://seal", call.ClientOptions()...)
+	keys, err := h.seal(f)
+	if err != nil {
+		return nil, err
+	}
 	lease, err := h.lease(ctx, f)
 	if err != nil {
 		return nil, err
@@ -141,6 +140,21 @@ func (h *host) dial(path string) connect.HTTPClient {
 	return c
 }
 
+// seal is the client of the seal switch: the socket of a seal host beside the process, or the project's seal host on the network
+// (record 0031), over TLS 1.3 with the server's certificate checked against the CA file and the server name, and the projected
+// ServiceAccount token of the token file, read at every call, on every request.
+func (h *host) seal(f flags) (sealv1alpha1connect.SealServiceClient, error) {
+	if f.sealURL == "" {
+		return sealv1alpha1connect.NewSealServiceClient(h.dial(f.sealSocket), "http://seal", call.ClientOptions()...), nil
+	}
+	c, err := socket.DialTLS(socket.DialConfig{Address: f.sealAddress, ServerName: f.sealServerName, CAFile: f.sealCA, TokenFile: f.sealTokenFile})
+	if err != nil {
+		return nil, fmt.Errorf("the seal host: %w", err)
+	}
+	h.closers = append(h.closers, c.CloseIdleConnections)
+	return sealv1alpha1connect.NewSealServiceClient(c, "https://seal", call.ClientOptions()...), nil
+}
+
 // transport is the transport switch: atoom's transport/nats in the process, or the receive socket of a driver beside it.
 func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error) {
 	if f.transportSocket != "" {
@@ -160,7 +174,7 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 	if err := checkConsumer(c.CachedInfo()); err != nil {
 		return nil, err
 	}
-	svc, err := nats.New(nats.Options{JetStream: js, Stream: f.natsStream, Subject: natsSubject, Consumer: f.natsConsumer, Emitter: "audit-writer"})
+	svc, err := nats.New(nats.Options{JetStream: js, Role: nats.RoleReceive, Stream: f.natsStream, Consumer: f.natsConsumer})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
 	}

@@ -20,6 +20,7 @@ require (
 	github.com/truvity/atoom/policy v0.12.0
 	github.com/truvity/atoom/socket v0.12.0
 	github.com/truvity/atoom/source/appconfig v0.12.0
+	github.com/truvity/atoom/store v0.12.0
 	github.com/truvity/atoom/transport v0.12.0
 	github.com/truvity/atoom/transport/nats v0.12.0
 	github.com/truvity/audit/config v0.22.0
@@ -56,7 +57,6 @@ require (
 	github.com/truvity/atoom/key v0.12.0 // indirect
 	github.com/truvity/atoom/source v0.12.0 // indirect
 	github.com/truvity/atoom/source/file v0.12.0 // indirect
-	github.com/truvity/atoom/store v0.12.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/exp v0.0.0-20260603202125-055de637280b // indirect
 	golang.org/x/sync v0.25.0 // indirect

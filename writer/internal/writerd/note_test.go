@@ -121,7 +121,7 @@ func signSHA256(priv *ecdsa.PrivateKey) func([]byte) ([]byte, error) {
 func TestSignedNoteKeepsTheWireBytes(t *testing.T) {
 	lk, priv := testLogKey(t)
 	root := tlog.Hash(sha256.Sum256([]byte("root")))
-	body := checkpointBody(testOrigin, 12345, root)
+	body := checkpointBody(testOrigin, 12345, root, 0)
 	if want := testOrigin + "\n12345\n" + base64.StdEncoding.EncodeToString(root[:]) + "\n"; string(body) != want {
 		t.Fatalf("body = %q, want %q", body, want)
 	}
@@ -151,7 +151,7 @@ func TestSignedNoteKeepsTheWireBytes(t *testing.T) {
 func TestKeySignerRefusesASignatureThatDoesNotVerify(t *testing.T) {
 	lk, priv := testLogKey(t)
 	_, other := testLogKey(t)
-	body := checkpointBody(testOrigin, 1, tlog.Hash{1})
+	body := checkpointBody(testOrigin, 1, tlog.Hash{1}, 0)
 	for name, sign := range map[string]func([]byte) ([]byte, error){
 		"another key": signSHA256(other),
 		"another digest": func(b []byte) ([]byte, error) {
@@ -217,6 +217,7 @@ func FuzzParseCheckpoint(f *testing.F) {
 		testOrigin + "\n7\n" + root + "\n",
 		testOrigin + "\n0\n" + root + "\n",
 		testOrigin + "\n7\n" + root + "\nextension\n",
+		testOrigin + "\n7\n" + root + "\nepoch 3\n",
 		"\n\n\n\n", "a\n1\n\n", "a\n9223372036854775807\n" + root + "\n",
 	} {
 		f.Add(s)
@@ -226,11 +227,13 @@ func FuzzParseCheckpoint(f *testing.F) {
 		if err != nil {
 			return
 		}
-		// What is accepted is exactly the form the writer writes: it re-encodes to the same bytes.
-		if cp.Origin == "" || cp.Extension != "" || cp.N < 0 {
+		// What is accepted is exactly the form the writer writes, with no extension or the epoch line of a writer under a
+		// lease: it re-encodes to the same bytes.
+		epoch, ok := checkpointEpoch(cp.Extension)
+		if cp.Origin == "" || !ok || cp.N < 0 {
 			t.Fatalf("accepted %q as %+v", text, cp)
 		}
-		if got := checkpointBody(cp.Origin, cp.N, cp.Hash); string(got) != text {
+		if got := checkpointBody(cp.Origin, cp.N, cp.Hash, epoch); string(got) != text {
 			t.Fatalf("%q re-encodes to %q", text, got)
 		}
 	})
@@ -331,13 +334,13 @@ func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
 func TestOpenNoteRefusesABadRepeatOfTheLogKey(t *testing.T) {
 	lk, priv := testLogKey(t)
 	s := &Server{key: lk, origin: testOrigin}
-	body := checkpointBody(testOrigin, 3, tlog.Hash{3})
+	body := checkpointBody(testOrigin, 3, tlog.Hash{3}, 0)
 	good, err := lk.signedNote(body, signSHA256(priv))
 	if err != nil {
 		t.Fatal(err)
 	}
 	goodLine := string(good[len(body)+1:])
-	other := checkpointBody(testOrigin, 4, tlog.Hash{4})
+	other := checkpointBody(testOrigin, 4, tlog.Hash{4}, 0)
 	otherNote, err := lk.signedNote(other, signSHA256(priv))
 	if err != nil {
 		t.Fatal(err)

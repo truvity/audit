@@ -2290,3 +2290,63 @@ requirements:
   verification:
   - kind: integration-test
     ref: the owner rule for root, the process's own uid and another uid, and the mode read from the opened file
+- id: REQ-AUDIT-231
+  area: AUDIT
+  statement: A writer under a lease MUST hold it as one item of the store port per project, created and renewed only by a conditional write under the store's version guard, in a store that declares strict durability, and not start over any other store.
+  rationale: Two replicas must never both believe they hold the lease, and a store that can forget a write can forget the lease (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a lease store that declares lossy durability, none, or no capabilities stops the start and the check, with no stream, no write and no lease (TestALossyLeaseStoreIsRefusedAtTheStart); two replicas over one store make one takeover (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice)
+- id: REQ-AUDIT-232
+  area: AUDIT
+  statement: The writer MUST refuse lease settings whose renewal period is more than a third of the lease, whose lease or renewal period is not positive, or whose clock margin is negative; the defaults are a lease of 30 seconds, a renewal every 10 seconds and a margin of 5 seconds.
+  rationale: A holder must be able to miss a renewal and still stop before its lease expires (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the settings that cannot hold and the defaults (TestLeaseSettingsThatCannotHoldAreRefused)
+- id: REQ-AUDIT-233
+  area: AUDIT
+  statement: A writer that holds the lease MUST stop taking deliveries, abandon its batch without acknowledging it, write nothing more and close its stream when no renewal has been confirmed for two thirds of the lease, counted on the clock that does not step, or when a renewal finds that another replica wrote the lease.
+  rationale: A replica that cannot renew must stop before a standby may take over (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: with its store cut, the holder closes its stream before its lease expires, writes and acknowledges nothing while it cannot renew, and takes the lease again with a new epoch when the store is back (TestARenewalFailureStopsWritingBeforeTheExpiry)
+- id: REQ-AUDIT-234
+  area: AUDIT
+  statement: A writer that does not hold the lease MUST stay out of the transport's stream and the blob, and take the lease over only after its expiry and the clock margin on its own clock, by a conditional write on the version it read.
+  rationale: Only the holder consumes; the durable consumer keeps what was not acknowledged for the next holder, which drops what was already sealed as repeats (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: two replicas over one store, blob and transport; the holder dies after it sealed a batch and before it acknowledged it; the standby, which opened no stream and wrote nothing, takes over after the expiry and the margin, drops the batch delivered again, and every record is in the log once (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice)
+- id: REQ-AUDIT-235
+  area: AUDIT
+  statement: The writer MUST refuse to put a state, sign a checkpoint or move a pointer when the writer's state names a higher epoch than its own lease, with a refusal that names both epochs; a writer without a lease is of epoch 0.
+  rationale: A stale writer must fail at its first write and say why (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a paused holder whose lease was taken over is refused before it writes anything, and so is a start on that state with an older lease or none (TestAStaleWriterFailsAtItsFirstWriteAndSaysWhy); a lost put of the state names the newer epoch (TestALostPutOfTheStateNamesTheNewerEpoch)
+- id: REQ-AUDIT-236
+  area: AUDIT
+  statement: A writer under a lease MUST name the epoch of its lease in the writer's state, as the extension line `epoch <n>` of every checkpoint and in every seal entry, and keep every path of the log as it is.
+  rationale: The epoch fences a stale writer, and an epoch in a path would let two writers create objects side by side without colliding (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the checkpoint opens with golang.org/x/mod/sumdb/note, the reference verifier of the signed-note standard and the test verifier, the writer reads its own epoch line and no other extension, and a writer without a lease writes no epoch (TestTheCheckpointCarriesTheEpochAsAnExtensionLine, TestTheWriterReadsOnlyItsOwnEpochLine)

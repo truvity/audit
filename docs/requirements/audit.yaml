@@ -2220,3 +2220,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: a record with no tenant is sealed with the seal scope empty at the address scope, -, kind, id, and its entry names no tenant; a quarantined message whose record names none is reported without one
+- id: REQ-AUDIT-224
+  area: AUDIT
+  statement: The writer MUST NOT start on a JetStream consumer whose ack wait is 30 seconds or less.
+  rationale: The ack wait must outlast the writer's batch bound of 30 seconds, or a batch is delivered again while it is sealed (record 0026).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: ack waits of 0, 1, 5 and 30 seconds are refused, and one just over 30 seconds and one of 60 are taken

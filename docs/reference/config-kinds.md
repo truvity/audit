@@ -65,8 +65,9 @@ One document for each project, with one item, `default` (a singleton). The field
 | `policy` | The version of the schema policy ([action table and catalogue](action-table-and-catalogue.md#the-catalogue)) | At least 1. A reader refuses a version it does not know. |
 | `actions` | The action names, `metadata.event_code` of every record the project may emit | At least one, each once: two or more lower-case words joined by dots |
 | `schemas` | The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, each a `name` and its `json` | One for each action and the definitions, and nothing else. Each is a JSON object. Whether they compile is the writer's check. |
+| `action_meters` | The meters each metered action may carry ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)): a list of `{action, meters}`, `meters` being the names of `Meter` items | Optional. Each `action` one of `actions` and listed once; at least one meter, each once. An action with no entry carries no usage. Whether a `Meter` document declares each meter is the writer's check of a message. |
 
-**Planned:** `table`, the action table itself, when its generator moves here ([0023](../decisions/0023-the-fields-of-the-configuration-kinds.md)).
+**Planned:** `table`, the action table itself, when its generator moves here ([0023](../decisions/0023-the-fields-of-the-configuration-kinds.md)). The generator then writes `action_meters` from it.
 
 ## Meter
 

@@ -1,0 +1,409 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"github.com/truvity/atoom/policy"
+	"github.com/truvity/atoom/socket"
+	sourcev1alpha1 "github.com/truvity/atoom/source/gen/atoom/source/v1alpha1"
+	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
+)
+
+func TestAValidSetIsLoadedAndTyped(t *testing.T) {
+	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c.writerSet()
+	var told []Outcome
+	opts := c.options()
+	opts.OnReload = func(o Outcome) { told = append(told, o) }
+	l := c.load(opts)
+
+	s := l.Current()
+	al := s.AuditLog()
+	if al.GetProject() != testProject || al.GetScope() != testScope || al.GetBucket().GetLockMode() != "compliance" {
+		t.Fatalf("AuditLog: %v", al)
+	}
+	if got := al.GetLogs()[0]; got.GetOrigin() != "audit.example.com/dev/example-a/audit/main" || got.GetRetentionDays() != 400 ||
+		got.GetTiers()[0].GetStorageClass() != "GLACIER_IR" {
+		t.Fatalf("the audit log: %v", got)
+	}
+	if cat := s.AuditCatalogue(); cat.GetRelease() != "1.4.0" || len(cat.GetActions()) != 2 || len(cat.GetSchemas()) != 3 {
+		t.Fatalf("AuditCatalogue: %v", cat)
+	}
+	if s.AuditWitnesses() != nil || s.Meters() != nil {
+		t.Fatal("a kind the host did not ask for is in the set")
+	}
+	d, ok := s.Document(KindAuditLog)
+	if !ok || d.Seq != 1 || len(d.DigestHex()) != 96 || !slices.Equal(d.KIDs, []string{"publisher-a"}) {
+		t.Fatalf("the AuditLog document: %+v", d)
+	}
+	if len(told) != 1 || told[0].Result != Applied || !slices.Equal(told[0].Changed, []Kind{KindAuditLog, KindAuditCatalogue}) {
+		t.Fatalf("the start is told as %+v", told)
+	}
+}
+
+func TestAllFourKinds(t *testing.T) {
+	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c.writerSet()
+	c.put(KindAuditWitnesses, 1, map[string]any{"audit/main": witnessesItem()})
+	gauge := meterItem("example.storage.bytes")
+	gauge["unit"], gauge["kind"], gauge["combine"] = "bytes", "gauge", "max"
+	c.put(KindMeter, 1, map[string]any{"example.api.requests": meterItem("example.api.requests"), "example.storage.bytes": gauge})
+	opts := c.options()
+	opts.Kinds = Kinds
+	s := c.load(opts).Current()
+	if w := s.AuditWitnesses()["audit/main"]; w.GetRequired() != 1 || w.GetWitnesses()[0].GetVerifierKey() != verifierKey {
+		t.Fatalf("AuditWitnesses: %v", s.AuditWitnesses())
+	}
+	m := s.Meters()
+	if !slices.Equal(m["example.api.requests"].GetOutcomes(), []string{"success"}) {
+		t.Fatalf("a meter with no outcomes records %v, want success alone", m["example.api.requests"].GetOutcomes())
+	}
+	if m["example.storage.bytes"].GetCombine() != "max" {
+		t.Fatalf("the gauge: %v", m["example.storage.bytes"])
+	}
+}
+
+func TestColdStartRefusesWithoutAValidSet(t *testing.T) {
+	pub, other := newSigner(t, "publisher-a"), newSigner(t, "publisher-b")
+	cases := []struct {
+		name  string
+		setup func(c *configDir)
+		want  func(error) bool
+	}{
+		{"no documents", func(*configDir) {}, func(err error) bool { return connect.CodeOf(err) == connect.CodeNotFound }},
+		{"no catalogue", func(c *configDir) { c.put(KindAuditLog, 1, one(auditLogItem())) },
+			func(err error) bool { return connect.CodeOf(err) == connect.CodeNotFound }},
+		{"a signature of a key that is not pinned", func(c *configDir) {
+			c.writerSet()
+			c.raw(KindAuditLog, other.sign(t, KindAuditLog, 1, mustJSON(t, one(auditLogItem()))))
+		}, refusedAt(3)},
+		{"a document of another kind", func(c *configDir) {
+			c.writerSet()
+			c.putAs(KindAuditLog, KindAuditCatalogue, 1, one(auditLogItem()))
+		}, refusedAt(2)},
+		{"a payload that does not fit its kind", func(c *configDir) {
+			c.writerSet()
+			al := auditLogItem()
+			delete(al, "bucket")
+			c.put(KindAuditLog, 1, one(al))
+		}, invalidField("bucket")},
+		{"another project", func(c *configDir) {
+			c.writerSet()
+			al := auditLogItem()
+			al["project"] = "example-b"
+			c.put(KindAuditLog, 1, one(al))
+		}, invalidField("logs[0].origin")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newConfigDir(t, pub)
+			tc.setup(c)
+			l, err := New(context.Background(), c.options())
+			if l != nil || err == nil || !tc.want(err) {
+				t.Fatalf("New = %v, %v", l, err)
+			}
+		})
+	}
+}
+
+func refusedAt(step int) func(error) bool {
+	return func(err error) bool {
+		var r *policy.Refused
+		return errors.As(err, &r) && r.Step == step
+	}
+}
+
+func invalidField(field string) func(error) bool {
+	return func(err error) bool {
+		var iv *Invalid
+		return errors.As(err, &iv) && iv.Field == field
+	}
+}
+
+func TestTheDocumentMustNameTheHostsProjectAndScope(t *testing.T) {
+	for _, f := range []string{"project", "scope"} {
+		t.Run(f, func(t *testing.T) {
+			c := newConfigDir(t, newSigner(t, "publisher-a"))
+			c.writerSet()
+			opts := c.options()
+			if f == "project" {
+				opts.Project = "example-b"
+			} else {
+				opts.Scope = "stage"
+			}
+			if _, err := New(context.Background(), opts); !invalidField(f)(err) {
+				t.Fatalf("New: %v, want the %s refused", err, f)
+			}
+		})
+	}
+}
+
+// reloadCase is a loader with a good set at seq 1 and the outcomes it told.
+type reloadCase struct {
+	c    *configDir
+	l    *Loader
+	mu   sync.Mutex
+	told []Outcome
+}
+
+func newReloadCase(t *testing.T) *reloadCase {
+	r := &reloadCase{c: newConfigDir(t, newSigner(t, "publisher-a"))}
+	r.c.writerSet()
+	opts := r.c.options()
+	opts.OnReload = func(o Outcome) { r.mu.Lock(); r.told = append(r.told, o); r.mu.Unlock() }
+	r.l = r.c.load(opts)
+	return r
+}
+
+func (r *reloadCase) reload(t *testing.T, want Result) Outcome {
+	t.Helper()
+	before := r.l.Current()
+	out := r.l.Reload(context.Background())
+	if out.Result != want {
+		t.Fatalf("Reload = %v (%v), want %v", out.Result, out.Err, want)
+	}
+	if want != Applied && r.l.Current() != before {
+		t.Fatal("a pass that was not applied changed the set in force")
+	}
+	return out
+}
+
+func TestAReloadAppliesANewerDocument(t *testing.T) {
+	r := newReloadCase(t)
+	al := auditLogItem()
+	al["products"] = []string{"example", "example-two"}
+	r.c.put(KindAuditLog, 2, one(al))
+	out := r.reload(t, Applied)
+	if !slices.Equal(out.Changed, []Kind{KindAuditLog}) {
+		t.Fatalf("changed %v", out.Changed)
+	}
+	if got := r.l.Current().AuditLog().GetProducts(); len(got) != 2 {
+		t.Fatalf("products %v", got)
+	}
+	if d, _ := r.l.Current().Document(KindAuditLog); d.Seq != 2 {
+		t.Fatalf("seq %d", d.Seq)
+	}
+	r.reload(t, Unchanged)
+	if n := len(r.told); n != 2 || r.told[1].Result != Applied {
+		t.Fatalf("the host was told %+v", r.told)
+	}
+}
+
+func TestABadSignatureIsRefused(t *testing.T) {
+	r := newReloadCase(t)
+	doc := r.c.by.sign(t, KindAuditLog, 2, mustJSON(t, one(auditLogItem())))
+	doc[len(doc)-5] ^= 0x01 // a character of the signature
+	r.c.raw(KindAuditLog, doc)
+	out := r.reload(t, Rejected)
+	if !refusedAt(4)(out.Err) && !refusedAt(1)(out.Err) {
+		t.Fatalf("err %v, want a refused signature", out.Err)
+	}
+	other := newSigner(t, "publisher-a") // the same kid, another key
+	r.c.raw(KindAuditLog, other.sign(t, KindAuditLog, 3, mustJSON(t, one(auditLogItem()))))
+	if out := r.reload(t, Rejected); !refusedAt(4)(out.Err) {
+		t.Fatalf("err %v, want step 4", out.Err)
+	}
+}
+
+func TestADocumentOfTheWrongKindIsRefused(t *testing.T) {
+	r := newReloadCase(t)
+	r.c.putAs(KindAuditCatalogue, KindAuditLog, 2, one(catalogueItem()))
+	if out := r.reload(t, Rejected); !refusedAt(2)(out.Err) {
+		t.Fatalf("err %v, want step 2", out.Err)
+	}
+}
+
+func TestTheSequenceMustNotGoBack(t *testing.T) {
+	r := newReloadCase(t)
+	r.c.put(KindAuditLog, 5, one(auditLogItem()))
+	r.reload(t, Applied)
+
+	r.c.put(KindAuditLog, 4, one(auditLogItem()))
+	if out := r.reload(t, Rejected); !errors.Is(out.Err, policy.ErrOlder) {
+		t.Fatalf("an older seq: %v", out.Err)
+	}
+	al := auditLogItem()
+	al["products"] = []string{"example-two"}
+	r.c.put(KindAuditLog, 5, one(al))
+	if out := r.reload(t, Rejected); !errors.Is(out.Err, policy.ErrConflict) {
+		t.Fatalf("the same seq with another payload: %v", out.Err)
+	}
+	r.c.put(KindAuditLog, 5, one(auditLogItem())) // the same seq and payload, signed again
+	r.reload(t, Unchanged)
+}
+
+func TestAFailedReloadKeepsTheLastGoodSet(t *testing.T) {
+	r := newReloadCase(t)
+	good := r.l.Current()
+
+	// A newer good catalogue and a bad AuditLog in the same pass: neither is applied.
+	cat := catalogueItem()
+	cat["release"] = "1.5.0"
+	r.c.put(KindAuditCatalogue, 2, one(cat))
+	al := auditLogItem()
+	al["bucket"].(map[string]any)["lock_mode"] = "strict"
+	r.c.put(KindAuditLog, 2, one(al))
+	if out := r.reload(t, Rejected); !invalidField("bucket.lock_mode")(out.Err) {
+		t.Fatalf("err %v", out.Err)
+	}
+	if r.l.Current() != good || r.l.Current().AuditCatalogue().GetRelease() != "1.4.0" {
+		t.Fatal("a refused pass changed the set")
+	}
+
+	// The host's own check refuses a set.
+	r.c.put(KindAuditLog, 3, one(auditLogItem()))
+	r.l.opts.Check = func(s *Set) error {
+		if s.AuditCatalogue().GetRelease() == "1.5.0" {
+			return errors.New("a schema does not compile")
+		}
+		return nil
+	}
+	r.reload(t, Rejected)
+	r.l.opts.Check = nil
+
+	// Once both are good, both are applied together.
+	out := r.reload(t, Applied)
+	if !slices.Equal(out.Changed, []Kind{KindAuditLog, KindAuditCatalogue}) || r.l.Current().AuditCatalogue().GetRelease() != "1.5.0" {
+		t.Fatalf("changed %v", out.Changed)
+	}
+}
+
+// downSource is a source whose reads fail.
+type downSource struct {
+	sourcev1alpha1connect.UnimplementedSourceServiceHandler
+	inner sourcev1alpha1connect.SourceServiceClient
+	mu    sync.Mutex
+	down  bool
+}
+
+func (d *downSource) Read(ctx context.Context, req *connect.Request[sourcev1alpha1.ReadRequest]) (*connect.Response[sourcev1alpha1.ReadResponse], error) {
+	d.mu.Lock()
+	down := d.down
+	d.mu.Unlock()
+	if down {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("down"))
+	}
+	return d.inner.Read(ctx, req)
+}
+
+func (d *downSource) Capabilities(context.Context, *connect.Request[sourcev1alpha1.CapabilitiesRequest]) (*connect.Response[sourcev1alpha1.CapabilitiesResponse], error) {
+	return connect.NewResponse(&sourcev1alpha1.CapabilitiesResponse{Watch: sourcev1alpha1.Watch_POLL}), nil
+}
+
+func TestAnUnavailableSourceKeepsTheLastGoodSet(t *testing.T) {
+	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c.writerSet()
+	opts := c.options()
+	ds := &downSource{inner: opts.Source}
+	hc, stop := socket.InProcess(sourcev1alpha1connect.NewSourceServiceHandler(ds))
+	t.Cleanup(stop)
+	opts.Source = sourcev1alpha1connect.NewSourceServiceClient(hc, "http://source")
+	l := c.load(opts)
+	good := l.Current()
+
+	ds.mu.Lock()
+	ds.down = true
+	ds.mu.Unlock()
+	c.put(KindAuditLog, 2, one(auditLogItem()))
+	if out := l.Reload(context.Background()); out.Result != Unavailable || connect.CodeOf(out.Err) != connect.CodeUnavailable {
+		t.Fatalf("Reload = %+v", out)
+	}
+	if l.Current() != good {
+		t.Fatal("an unavailable source changed the set")
+	}
+	ds.mu.Lock()
+	ds.down = false
+	ds.mu.Unlock()
+	if out := l.Reload(context.Background()); out.Result != Applied {
+		t.Fatalf("Reload = %+v", out)
+	}
+}
+
+func TestWitnessesMustNameALogOfTheAuditLog(t *testing.T) {
+	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c.writerSet()
+	c.put(KindAuditWitnesses, 1, map[string]any{"audit/other": witnessesItem()})
+	opts := c.options()
+	opts.Kinds = []Kind{KindAuditLog, KindAuditWitnesses}
+	var iv *Invalid
+	if _, err := New(context.Background(), opts); !errors.As(err, &iv) || iv.Kind != KindAuditWitnesses || iv.Item != "audit/other" {
+		t.Fatalf("New: %v", err)
+	}
+}
+
+func TestOptionsAreChecked(t *testing.T) {
+	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c.writerSet()
+	good := c.options()
+	cases := map[string]func(o *Options){
+		"no source":                func(o *Options) { o.Source = nil },
+		"no publisher":             func(o *Options) { o.Publishers = nil },
+		"only a co-signer":         func(o *Options) { o.Publishers = []policy.Publisher{c.by.publisher("AuditLog")} },
+		"an unknown kind":          func(o *Options) { o.Kinds = []Kind{"Boundary"} },
+		"a kind twice":             func(o *Options) { o.Kinds = []Kind{KindMeter, KindMeter} },
+		"AuditLog with no project": func(o *Options) { o.Project = "" },
+		"AuditLog with no scope":   func(o *Options) { o.Scope = "" },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			o := good
+			change(&o)
+			if l, err := New(context.Background(), o); l != nil || err == nil {
+				t.Fatalf("New = %v, %v", l, err)
+			}
+		})
+	}
+}
+
+func TestTheSourceIsExactlyOne(t *testing.T) {
+	cases := map[string]SourceOptions{
+		"neither": {},
+		"both":    {ConfigDir: t.TempDir(), AppConfig: "example-app/example-env"},
+	}
+	for name, o := range cases {
+		if _, _, err := OpenSource(o); !errors.Is(err, ErrSource) {
+			t.Errorf("%s: %v, want ErrSource", name, err)
+		}
+	}
+	for _, v := range []string{"example-app", "/example-env", "example-app/", "a/b/c"} {
+		if _, _, err := OpenSource(SourceOptions{AppConfig: v, AppConfigAPI: nil}); err == nil {
+			t.Errorf("AppConfig %q was accepted", v)
+		}
+	}
+	if _, _, err := OpenSource(SourceOptions{AppConfig: "example-app/example-env"}); err == nil {
+		t.Error("an AppConfig source without a client was accepted")
+	}
+	if _, _, err := OpenSource(SourceOptions{ConfigDir: "/nonexistent/example"}); err == nil {
+		t.Error("a missing directory was accepted")
+	}
+}
+
+func TestRunFollowsTheDirectory(t *testing.T) {
+	r := newReloadCase(t)
+	r.l.opts.MinInterval = 10 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.l.Run(ctx) }()
+
+	cat := catalogueItem()
+	cat["release"] = "1.6.0"
+	r.c.put(KindAuditCatalogue, 2, one(cat))
+	deadline := time.Now().Add(10 * time.Second)
+	for r.l.Current().AuditCatalogue().GetRelease() != "1.6.0" {
+		if time.Now().After(deadline) {
+			t.Fatal("Run did not apply the new catalogue")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}

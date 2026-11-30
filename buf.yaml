@@ -1,0 +1,11 @@
+version: v2
+# One module per Go library with a contract, listed explicitly: a library's proto files are <library>/proto/audit/<library>/v1alpha1/*.proto.
+# The generated code of a library is committed next to it (<library>/gen), made by <library>/buf.gen.yaml (`just gen`).
+modules:
+  - path: config/proto
+lint:
+  use:
+    - STANDARD
+# The kinds are v1alpha1 and may change before a v1 exists: breaking checks are off until then.
+breaking:
+  use: []

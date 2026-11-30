@@ -14,8 +14,27 @@ check: docs lint test check-licenses check-advisories release-rehearsal release-
 docs:
     python3 .github/scripts/check.py
 
-# Format and lint: Go, Rust, the shell scripts and the workflows.
-lint: go-lint rust-lint shell-lint workflow-lint
+# Format and lint: the proto files and their generated code, Go, Rust, the shell scripts and the workflows.
+lint: proto-lint gen-check go-lint rust-lint shell-lint workflow-lint
+
+# Lint the proto files of every library (buf.yaml).
+proto-lint:
+    buf lint
+
+# Generate the code of every library with a contract: each <library>/buf.gen.yaml makes <library>/gen from <library>/proto.
+gen:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for t in $(git ls-files -- '*/buf.gen.yaml' | sort); do
+        lib=${t%/buf.gen.yaml}
+        echo "buf generate: $lib"
+        buf generate "$lib/proto" --template "$t"
+    done
+
+# The generated code is what `just gen` makes from the proto files.
+gen-check: gen
+    git diff --exit-code -- ':(glob)*/gen/**' ':(glob)*/proto/**' || { echo "gen-check: the generated code is not current: run just gen" >&2; exit 1; }
+    test -z "$(git ls-files --others --exclude-standard -- ':(glob)*/gen/**')" || { echo "gen-check: generated files are not committed" >&2; exit 1; }
 
 # Build every library.
 build: go-build rust-build

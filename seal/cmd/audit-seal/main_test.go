@@ -497,7 +497,7 @@ func TestUsage(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no socket":               {with([]string{"--socket"}), "--socket is required"},
+		"no socket":               {with([]string{"--socket"}), "one of --socket and --listen is required"},
 		"no installation":         {with([]string{"--installation"}), "--installation is required"},
 		"no caller":               {with([]string{"--caller"}), "at least one --caller"},
 		"a planned role":          {with(nil, "--caller", "10002=indexer"), "planned"},

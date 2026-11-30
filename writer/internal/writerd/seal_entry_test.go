@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -14,7 +12,7 @@ import (
 	"time"
 
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
 // The tests in this file read the seal entry that ends every batch and the bounds that close a batch. Most of them
@@ -28,8 +26,8 @@ func deliveries(ms ...message) []*transportv1alpha1.Delivery {
 	out := make([]*transportv1alpha1.Delivery, len(ms))
 	for i, m := range ms {
 		out[i] = &transportv1alpha1.Delivery{
-			DeliveryId: deliverySeq.Add(1), Emitter: "key@" + testBoundary,
-			Message: &transportv1alpha1.AuditMessage{Uid: m.uid, Record: m.rec},
+			DeliveryId: deliverySeq.Add(1), Emitter: "key@" + testScope,
+			Message: &transportv1alpha1.Message{Id: m.uid, Payload: m.rec},
 		}
 	}
 	return out
@@ -60,7 +58,7 @@ func process(t *testing.T, s *Server, ms ...message) {
 // emitterAt makes records the way an actor does, with the emitter's clock injected.
 func emitterAt(t *testing.T, now func() time.Time) *audit.Emitter {
 	t.Helper()
-	em, err := audit.New(audit.Config{Actor: "key", Boundary: testBoundary, Release: "0.0.0-dev", Transport: dummyTransport{}, Table: openAuditTable(t), Now: now})
+	em, err := audit.New(audit.Config{Product: testProject, Component: "key", Scope: testScope, Release: "0.0.0-dev", Transport: dummyTransport{}, Table: openAuditTable(t), Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +176,7 @@ func TestEveryBatchEndsWithASealEntryInsideTheTree(t *testing.T) {
 		}
 	}
 
-	// Inside the tree: the signed size counts the seal entries (6 records and 3 seal entries), and the CLI
+	// Inside the tree: the signed size counts the seal entries (6 records and 3 seal entries), and the verifier
 	// recomputes the root from the tiles, which hold the seal entries, and finds the signed root.
 	cp, err := os.ReadFile(filepath.Join(e.logDir(), "checkpoint"))
 	if err != nil {
@@ -252,7 +250,7 @@ func TestABatchOfRepeatsOnlyIsNotSealed(t *testing.T) {
 		t.Fatalf("the log grew from %d to %d entries with no new record", entriesBefore, n)
 	}
 	if n := countEvents(e, "key.sign"); n != signsBefore || n != 1 {
-		t.Fatalf("key@ signed %d times, was %d: a batch of repeats is not signed", n, signsBefore)
+		t.Fatalf("the seal port signed %d times, was %d: a batch of repeats is not signed", n, signsBefore)
 	}
 	if n := e.tr.ackedCount(); n != 1+2 {
 		t.Fatalf("%d acknowledged: a batch that seals nothing is still acknowledged", n)
@@ -288,7 +286,7 @@ func TestABatchThatOnlyRefusesIsSealedWithTheCountAndTheReasons(t *testing.T) {
 
 	// An emitter of a release newer than the catalogue's (REQ-AUDIT-146), one whose action the catalogue lacks, and one
 	// whose record fails the schema of its action (REQ-AUDIT-113): three reasons, no record taken.
-	newer, err := audit.New(audit.Config{Actor: "key", Boundary: testBoundary, Release: "9.0.0", Transport: dummyTransport{}, Table: openAuditTable(t)})
+	newer, err := audit.New(audit.Config{Product: testProject, Component: "key", Scope: testScope, Release: "9.0.0", Transport: dummyTransport{}, Table: openAuditTable(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,19 +320,14 @@ func TestABatchThatOnlyRefusesIsSealedWithTheCountAndTheReasons(t *testing.T) {
 
 // verifies: REQ-AUDIT-113, REQ-AUDIT-146
 //
-// The same through processBatch for the two reasons of the catalogue, with the real schemas of the table: a record that
+// The same through processBatch for the two reasons of the catalogue, with the example schemas: a record that
 // fails the schema of its action, and a record of a newer release, are refused, quarantined and sealed into the log.
 func TestABatchOfRecordsTheCatalogueRefusesIsQuarantinedAndSealed(t *testing.T) {
 	e := newEnv(t)
 	e.cfg.Now = func() time.Time { return time.UnixMilli(1_793_750_400_000) } // the time of the examples
-	e.store.items["audit-catalogue"] = realCatalogue(t, "0.0.0")
+	e.docs.cat = exampleCatalogue(t, "0.0.0")
 	s := e.direct(t)
-	var base exampleCase
-	for _, ex := range exampleCases(t) {
-		if ex.Name == "key.sign" {
-			base = ex
-		}
-	}
+	base := exampleOf(t, exampleWithObject)
 	// A UUIDv7 whose time is the record's (the writer refuses an id of another time), n telling them apart.
 	uidOf := func(n int) string { return fmt.Sprintf("%s-7000-8000-%012d", exampleUIDTime, n) }
 	msg := func(n int, mut func(map[string]any)) message {
@@ -357,7 +350,7 @@ func TestABatchOfRecordsTheCatalogueRefusesIsQuarantinedAndSealed(t *testing.T) 
 		r["metadata"].(map[string]any)["product"].(map[string]any)["version"] = "0.0.1"
 	})
 	bad := msg(3, func(r map[string]any) {
-		r["unmapped"].(map[string]any)["sluis"].(map[string]any)["extra"] = "x"
+		r["unmapped"].(map[string]any)["example"].(map[string]any)["extra"] = "x"
 	})
 	process(t, s, newer, bad)
 	seals := sealEntries(logEntries(t, e.logDir()))

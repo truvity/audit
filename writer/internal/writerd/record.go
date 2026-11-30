@@ -12,8 +12,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"github.com/truvity/sluis/v2/kits/go/audit"
-	"github.com/truvity/sluis/v2/kits/go/store"
+	audit "github.com/truvity/audit/emitter"
 )
 
 // A rejection is why the writer refused a message: a word from the closed list below and the path of the field at
@@ -29,7 +28,7 @@ const (
 	reasonBound     = "bound"     // larger than the writer takes
 	reasonAction    = "action"    // metadata.event_code is not in the catalogue
 	reasonRelease   = "release"   // metadata.product.version is newer than the catalogue's release, or not a version
-	reasonBoundary  = "boundary"  // metadata.log_name is another boundary
+	reasonBoundary  = "boundary"  // metadata.log_name is another scope (the word of sluis's boundary is kept)
 	reasonProduct   = "product"   // metadata.product.name is not the project's
 	reasonEmitter   = "emitter"   // actor.user.uid is not the emitter the transport saw
 	reasonTenant    = "tenant"    // metadata.tenant_uid is not a tenant id
@@ -60,10 +59,10 @@ type catalogue map[string]struct{}
 // checker validates the messages of one project's log against its AuditCatalogue: the action table of the newest
 // release, with the JSON Schema of each action's records (0030, "The catalogue is the table with its schemas").
 type checker struct {
-	boundary, project string
-	release           string // the release of the catalogue, a semantic version with a "v"
-	actions           catalogue
-	schemas           *audit.Schemas
+	scope, project string
+	release        string // the release of the catalogue, a semantic version with a "v"
+	actions        catalogue
+	schemas        *audit.Schemas
 	// The backstop of validation (see validate): how long one record may take, zero for the default, how many timed-out
 	// validations may still be running, and a replacement for the schemas' own Validate, for tests.
 	budget  time.Duration
@@ -72,7 +71,7 @@ type checker struct {
 }
 
 // validateBudget is how long the schema validation of one record may take before the writer gives up on this attempt. The
-// policy of the catalogue (kits/go/audit/policy.go) bounds the work to a few milliseconds, so this limit protects nothing the
+// policy of the catalogue (the emitter module's policy.go) bounds the work to a few milliseconds, so this limit protects nothing the
 // cost limit does not; it is a backstop for an engine that misbehaves, and so it is generous: wall-clock on a small board
 // stalls under a re-sync or a load of the CPU, and a slow moment must not take a legitimate record out of the log.
 const validateBudget = 5 * time.Second
@@ -165,7 +164,7 @@ func (c checker) check(uid, emitter string, rec []byte, usage int) (recordInfo, 
 	if _, known := c.actions[info.event]; !known {
 		return zero, &rejection{reasonAction, "metadata.event_code"}
 	}
-	if name, _ := md["log_name"].(string); name != c.boundary {
+	if name, _ := md["log_name"].(string); name != c.scope {
 		return zero, &rejection{reasonBoundary, "metadata.log_name"}
 	}
 	prod, ok := md["product"].(map[string]any)
@@ -218,7 +217,7 @@ func (c checker) check(uid, emitter string, rec []byte, usage int) (recordInfo, 
 		}
 		*f.dst = n
 	}
-	// REQ-AUDIT-113: the whole record against the schema of its action, unmapped.sluis included. The path names the
+	// REQ-AUDIT-113: the whole record against the schema of its action, the product object unmapped.<product> included. The path names the
 	// member and never a value.
 	if err := c.validate(info.event+".schema.json", rec); err != nil {
 		if errors.Is(err, errValidateStuck) {
@@ -254,9 +253,25 @@ func schemaPath(err error) string {
 	return p
 }
 
-// tenantID reports whether s is a tenant id: one part of an address, and not the "-" of a kind with no tenant.
+// tenantID reports whether s is a tenant id: one part of an address, and not the "-" of a record with no tenant.
 func tenantID(s string) bool {
-	return s != store.NoTenant && store.ValidateID(s) == nil && !bytes.ContainsRune([]byte(s), '/')
+	return s != NoTenant && validName(s)
+}
+
+// validName reports whether s is one part of an address, as a tenant, a project and a log are: 1 to 128 characters of
+// lower-case letters, digits, "-", "_" and ".", and never "." or "..". It is the rule of sluis's store addresses, which the
+// records and the seal addresses of sluis's logs follow.
+func validName(s string) bool {
+	if s == "" || len(s) > 128 || s == "." || s == ".." {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.' {
+			return false
+		}
+	}
+	return true
 }
 
 var errNotCanonical = errors.New("not a record")

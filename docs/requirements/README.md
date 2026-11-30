@@ -37,6 +37,8 @@ REQ-AUDIT-193 to 195 are new in audit. They say which identifiers a usage event 
 
 REQ-AUDIT-196 to 203 are new in audit ([0019](../decisions/0019-floors-are-a-declared-switch.md), proposed). They replace REQ-AUDIT-058, 059, 060, 136, 137 and 172, which named a production scope and are withdrawn: the floors apply by a log's declared `floors`, `enforce` or `report`, `enforce` when absent, and no name is a switch.
 
+REQ-AUDIT-204 and 205 are new in audit, with the move of the writer ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)): the writer seals without a grant, and starts only on the documents of its own scope and project. REQ-AUDIT-159, 181 and 182, the writer's grants of sluis's policy, stay sluis's: audit's writer asks no policy service.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

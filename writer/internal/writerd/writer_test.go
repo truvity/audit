@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -8,11 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,9 +19,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/truvity/atoom/common/refusal"
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
 	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
 func TestMain(m *testing.M) {
@@ -41,7 +38,7 @@ func TestMain(m *testing.M) {
 func emitterOf(t *testing.T, _ *env) *audit.Emitter {
 	t.Helper()
 	// Record builds a message without a transport; the library requires one to be configured, so give it the fake's.
-	em, err := audit.New(audit.Config{Actor: "key", Boundary: testBoundary, Release: "0.0.0-dev", Transport: dummyTransport{}, Table: openAuditTable(t)})
+	em, err := audit.New(audit.Config{Product: testProject, Component: "key", Scope: testScope, Release: "0.0.0-dev", Transport: dummyTransport{}, Table: openAuditTable(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +64,7 @@ func newMessage(t *testing.T, em *audit.Emitter, action, tenant string) message 
 }
 
 func (e *env) push(m message) {
-	e.tr.push(&transportv1alpha1.AuditMessage{Uid: m.uid, Record: m.rec})
+	e.tr.push(&transportv1alpha1.Message{Id: m.uid, Payload: m.rec})
 }
 
 // logEntries reads every entry of the audit log from its files, in order.
@@ -125,73 +122,18 @@ func openEntry(t *testing.T, e *env, entry map[string]any) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pt, err := e.key.open(sealed, md["tenant_uid"].(string), SealKind, SealID("sluis", "audit", "main", md["uid"].(string)))
+	tenant, _ := md["tenant_uid"].(string)
+	pt, err := e.key.open(sealed, tenant, SealKind, SealID(testProject, "audit", "main", md["uid"].(string)))
 	if err != nil {
 		t.Fatalf("the record does not open at its address: %v", err)
 	}
 	return pt
 }
 
-var (
-	cliOnce sync.Once
-	cliPath string
-	cliErr  error
-)
-
-// verifyWithCLI runs the merged `sluis audit verify` on the log directory and returns its output and exit code.
-func verifyWithCLI(t *testing.T, dir, key string) (string, int) {
-	t.Helper()
-	cliOnce.Do(func() {
-		goBin, err := exec.LookPath("go")
-		if err != nil {
-			cliErr = errors.New("no go tool on the path")
-			return
-		}
-		root, err := exec.Command(goBin, "env", "GOMOD").Output() //nolint:gosec // the go tool of the path
-		if err != nil {
-			cliErr = err
-			return
-		}
-		tmp, err := os.MkdirTemp("", "sluis-cli")
-		if err != nil {
-			cliErr = err
-			return
-		}
-		cliPath = filepath.Join(tmp, "sluis")
-		cmd := exec.Command(goBin, "build", "-o", cliPath, "./cli/sluis") //nolint:gosec // the go tool of the path builds the CLI of this module
-		cmd.Dir = filepath.Dir(strings.TrimSpace(string(root)))
-		if out, err := cmd.CombinedOutput(); err != nil {
-			cliErr = fmt.Errorf("build the CLI: %w: %s", err, out)
-		}
-	})
-	if cliErr != nil {
-		t.Fatalf("the CLI is not built: %v", cliErr)
-	}
-	cmd := exec.Command(cliPath, "audit", "verify", "--key", key, dir) //nolint:gosec // the CLI this test built
-	out, err := cmd.CombinedOutput()
-	code := 0
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		code = ee.ExitCode()
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	return string(out), code
-}
-
-func (e *env) mustVerify(t *testing.T) string {
-	t.Helper()
-	out, code := verifyWithCLI(t, e.logDir(), e.verifier())
-	if code != 0 {
-		t.Fatalf("sluis audit verify exited %d: %s", code, out)
-	}
-	return out
-}
-
 // ---- tests
 
 // verifies: REQ-SEC-018, REQ-AUDIT-020, REQ-AUDIT-055, REQ-AUDIT-087, REQ-AUDIT-152
-func TestWriterWritesALogTheCLIVerifies(t *testing.T) {
+func TestWriterWritesALogThatVerifies(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
 	r := e.start()
@@ -199,7 +141,7 @@ func TestWriterWritesALogTheCLIVerifies(t *testing.T) {
 	want := []message{
 		newMessage(t, em, "key.sign", "acme"),
 		newMessage(t, em, "key.sign", "globex"),
-		newMessage(t, em, "store.start", ""), // no tenant: the operator's own
+		newMessage(t, em, "store.start", ""), // no tenant: the scope's own
 		newMessage(t, em, "key.sign", "acme"),
 	}
 	for _, m := range want {
@@ -244,9 +186,10 @@ func TestWriterWritesALogTheCLIVerifies(t *testing.T) {
 			t.Fatalf("writer stamps = %v", w)
 		}
 	}
-	// A record with no tenant is routed to the operator's own tenant (REQ-AUDIT-020).
-	if got := recs[2]["metadata"].(map[string]any)["tenant_uid"]; got != testDefault {
-		t.Fatalf("tenant of a tenantless record = %v, want %s", got, testDefault)
+	// A record with no tenant names none in its envelope, and is sealed under the scope's own evidence key (REQ-AUDIT-020;
+	// audit's record 0020: the seal scope that is empty).
+	if got, named := recs[2]["metadata"].(map[string]any)["tenant_uid"]; named {
+		t.Fatalf("the envelope of a tenantless record names tenant %v", got)
 	}
 	if got := recs[0]["metadata"].(map[string]any)["tenant_uid"]; got != "acme" {
 		t.Fatalf("tenant = %v", got)
@@ -266,16 +209,14 @@ func TestWriterWritesALogTheCLIVerifies(t *testing.T) {
 	}
 	// A record sealed for one tenant does not open as another's (0029: bound to the tenant).
 	sealed, _ := base64.StdEncoding.DecodeString(recs[0]["sealed"].(string))
-	if _, err := e.key.open(sealed, "globex", SealKind, SealID("sluis", "audit", "main", want[0].uid)); err == nil {
+	if _, err := e.key.open(sealed, "globex", SealKind, SealID(testProject, "audit", "main", want[0].uid)); err == nil {
 		t.Fatal("a record opened under another tenant")
 	}
 
-	// The writer asked policy for audit.seal as itself, once per tenant per batch.
-	for _, q := range e.pol.requests() {
-		if q.GetAction() != "audit.seal" || q.GetPrincipal().GetType() != "Actor" || q.GetPrincipal().GetId() != "writer" ||
-			q.GetResource().GetType() != "Boundary" || q.GetResource().GetId() != testBoundary ||
-			len(q.GetGrantKeyOps()) != 1 || q.GetGrantKeyOps()[0] != "seal" {
-			t.Fatalf("policy was asked %v", q)
+	// The writer presented no grant: the seal host admits it by who it is (audit's record 0020).
+	for _, c := range e.key.sealCalls() {
+		if c.purpose != "evidence" {
+			t.Fatalf("a Seal of purpose %q", c.purpose)
 		}
 	}
 }
@@ -296,16 +237,16 @@ func (f *flakyTransport) Emit(_ context.Context, r *connect.Request[transportv1a
 	return connect.NewResponse(&transportv1alpha1.EmitResponse{}), nil
 }
 
-// A record that carries the count of lost facts (unmapped.sluis.lost, 0030 "The sluis fields") is a record like any
+// A record that carries the count of lost facts (unmapped.<product>.lost, 0030 "The sluis fields") is a record like any
 // other for the writer: its bytes are canonical, it is sealed and stored unchanged, its hash is the hash of those bytes,
-// and the log, with the record in it, verifies with the command line.
+// and the log, with the record in it, verifies.
 //
 // verifies: REQ-AUDIT-186, REQ-AUDIT-004
 func TestARecordThatCarriesTheCountOfLostFactsIsWrittenUnchangedAndTheLogVerifies(t *testing.T) {
 	e := newEnv(t)
 	e.start()
 	ft := &flakyTransport{down: true}
-	em, err := audit.New(audit.Config{Actor: "key", Boundary: testBoundary, Release: "0.0.0-dev", Transport: ft, Table: openAuditTable(t)})
+	em, err := audit.New(audit.Config{Product: testProject, Component: "key", Scope: testScope, Release: "0.0.0-dev", Transport: ft, Table: openAuditTable(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +262,7 @@ func TestARecordThatCarriesTheCountOfLostFactsIsWrittenUnchangedAndTheLogVerifie
 	}
 	// Only the message the transport took reaches the writer; the two refused ones are the lost facts.
 	took := ft.got[2].GetMessage()
-	e.push(message{took.GetUid(), took.GetRecord()})
+	e.push(message{took.GetId(), took.GetPayload()})
 	wait(t, "the message to be acknowledged", func() bool { return e.tr.ackedCount() == 1 })
 
 	e.mustVerify(t)
@@ -330,23 +271,23 @@ func TestARecordThatCarriesTheCountOfLostFactsIsWrittenUnchangedAndTheLogVerifie
 		t.Fatalf("%d record entries, want 1", len(recs))
 	}
 	got := openEntry(t, e, recs[0])
-	if !bytes.Equal(got, took.GetRecord()) {
+	if !bytes.Equal(got, took.GetPayload()) {
 		t.Fatal("the stored bytes are not the bytes the emitter made")
 	}
 	var rec struct {
 		Unmapped struct {
-			Sluis struct {
+			Example struct {
 				Lost struct {
 					Process      string
 					Total, Since int64
 				} `json:"lost"`
-			} `json:"sluis"`
+			} `json:"example"`
 		} `json:"unmapped"`
 	}
 	if err := json.Unmarshal(got, &rec); err != nil {
 		t.Fatal(err)
 	}
-	if l := rec.Unmapped.Sluis.Lost; l.Total != 2 || l.Since == 0 || len(l.Process) != 16 {
+	if l := rec.Unmapped.Example.Lost; l.Total != 2 || l.Since == 0 || len(l.Process) != 16 {
 		t.Fatalf("lost = %+v, want a total of 2, the time of the first and a process", l)
 	}
 }
@@ -451,7 +392,7 @@ func TestWriteOrderAndAckAfterDurability(t *testing.T) {
 	if lastTile < 0 || cp < 0 || st < 0 || ptr < 0 || ack < 0 || sign < 0 {
 		t.Fatalf("events missing: %v", e.ev.all())
 	}
-	// The state is put before key@ is asked to sign, so a writer that loses the put never signs.
+	// The state is put before the seal port is asked to sign, so a writer that loses the put never signs.
 	if lastTile >= st || st >= sign || sign >= cp || cp >= ptr || ptr >= ack {
 		t.Fatalf("order is not tiles, state, signature, checkpoint, pointer, ack: %v", e.ev.all())
 	}
@@ -474,7 +415,7 @@ func TestWriteOrderAndAckAfterDurability(t *testing.T) {
 func TestNothingIsAcknowledgedWhenTheCheckpointFails(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
-	e.key.failSign = connect.NewError(connect.CodeUnavailable, errors.New("key@ is down"))
+	e.key.failSign = connect.NewError(connect.CodeUnavailable, errors.New("the seal host is down"))
 	r := e.start()
 	e.push(newMessage(t, em, "key.sign", "acme"))
 	// The writer stops: it began a write, so its next start recovers.
@@ -490,7 +431,7 @@ func TestNothingIsAcknowledgedWhenTheCheckpointFails(t *testing.T) {
 }
 
 // openQuarantine opens the sealed message of a quarantine object.
-func openQuarantine(t *testing.T, e *env, path string) (map[string]any, *transportv1alpha1.AuditMessage) {
+func openQuarantine(t *testing.T, e *env, path string) (map[string]any, *transportv1alpha1.Message) {
 	t.Helper()
 	b, err := os.ReadFile(path) //nolint:gosec // a test path under a temporary directory
 	if err != nil {
@@ -504,11 +445,12 @@ func openQuarantine(t *testing.T, e *env, path string) (map[string]any, *transpo
 	if err != nil {
 		t.Fatal(err)
 	}
-	pt, err := e.key.open(env, rep["tenant"].(string), quarantineKind, SealID("sluis", "quarantine", "main", rep["sha384"].(string)))
+	tenant, _ := rep["tenant"].(string)
+	pt, err := e.key.open(env, tenant, quarantineKind, SealID(testProject, "quarantine", "main", rep["sha384"].(string)))
 	if err != nil {
 		t.Fatalf("the quarantined message does not open at its address: %v", err)
 	}
-	var m transportv1alpha1.AuditMessage
+	var m transportv1alpha1.Message
 	if err := proto.Unmarshal(pt, &m); err != nil {
 		t.Fatal(err)
 	}
@@ -541,16 +483,12 @@ func TestAnUnknownActionIsQuarantinedSealedAndReported(t *testing.T) {
 		t.Fatalf("report = %s", b)
 	}
 	// Not lost: an operator who may open the tenant's evidence gets the bytes the emitter made.
-	if !bytes.Equal(m.GetRecord(), bad.rec) || m.GetUid() != bad.uid {
+	if !bytes.Equal(m.GetPayload(), bad.rec) || m.GetId() != bad.uid {
 		t.Fatal("the quarantined message is not the message that was delivered")
 	}
-	// The seal was made under a grant from policy for that tenant.
-	var granted bool
-	for _, q := range e.pol.requests() {
-		granted = granted || (q.GetAction() == "audit.seal" && q.GetTenant() == "acme")
-	}
-	if !granted {
-		t.Fatal("no grant was asked for the tenant of the quarantined record")
+	// The seal was made under the evidence key of that tenant.
+	if c := e.key.sealCalls(); len(c) != 1 || c[0].purpose != "evidence" || c[0].tenant != "acme" || c[0].kind != quarantineKind {
+		t.Fatalf("seals = %+v, want one under acme's evidence key", c)
 	}
 	// The batch that only refused is sealed: the log is not silent about it (see seal_entry_test.go).
 	if seals := sealEntries(logEntries(t, e.logDir())); len(seals) != 1 || seals[0]["records"] != float64(0) || seals[0]["refused"] != float64(1) {
@@ -568,20 +506,24 @@ func TestAnUnknownActionIsQuarantinedSealedAndReported(t *testing.T) {
 	e.mustVerify(t)
 }
 
+// A payload that does not begin with "{" is not a bare record: it is the versioned envelope of a message that carries usage
+// (docs/reference/emitters.md, "The message"), which this writer does not read yet. It is refused with the reason usage and
+// kept whole, as sluis's writer refused a message with a usage part; the tenant of an envelope is not read, so it is kept
+// under the scope's own evidence key.
 func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
 	e.start()
 	m := newMessage(t, em, "key.sign", "globex")
-	usage := []byte(`{"id":"x/0"}`)
-	e.tr.push(&transportv1alpha1.AuditMessage{Uid: m.uid, Record: m.rec, Usage: [][]byte{usage}})
+	payload := append([]byte{0x01}, m.rec...)
+	e.tr.push(&transportv1alpha1.Message{Id: m.uid, Payload: payload})
 	wait(t, "the message to be acknowledged", func() bool { return e.tr.ackedCount() == 1 })
 	reports, _ := filepath.Glob(filepath.Join(e.root, "quarantine", "*"))
 	if len(reports) != 1 {
 		t.Fatalf("reports = %v", reports)
 	}
 	rep, got := openQuarantine(t, e, reports[0])
-	if rep["reason"] != reasonUsage || rep["tenant"] != "globex" || len(got.GetUsage()) != 1 || !bytes.Equal(got.GetUsage()[0], usage) {
+	if _, named := rep["tenant"]; rep["reason"] != reasonUsage || rep["path"] != "usage" || named || !bytes.Equal(got.GetPayload(), payload) {
 		t.Fatalf("report = %v, message = %v", rep, got)
 	}
 	if e.key.sealCount() != 1 {
@@ -589,28 +531,31 @@ func TestAMessageWithAUsagePartIsQuarantinedWithIt(t *testing.T) {
 	}
 }
 
-func TestAMessageWithoutAReadableTenantIsQuarantinedUnderTheOperators(t *testing.T) {
+func TestAMessageWithoutAReadableTenantIsQuarantinedUnderTheScopesOwnKey(t *testing.T) {
 	e := newEnv(t)
 	e.start()
-	e.tr.push(&transportv1alpha1.AuditMessage{Uid: "u1", Record: []byte("not json")})
+	e.tr.push(&transportv1alpha1.Message{Id: "u1", Payload: []byte("{not json")})
 	wait(t, "the message to be acknowledged", func() bool { return e.tr.ackedCount() == 1 })
 	reports, _ := filepath.Glob(filepath.Join(e.root, "quarantine", "*"))
 	if len(reports) != 1 {
 		t.Fatalf("reports = %v", reports)
 	}
 	rep, got := openQuarantine(t, e, reports[0])
-	if rep["tenant"] != testDefault || rep["reason"] != reasonCanonical || string(got.GetRecord()) != "not json" {
+	if _, named := rep["tenant"]; named || rep["reason"] != reasonCanonical || string(got.GetPayload()) != "{not json" {
 		t.Fatalf("report = %v", rep)
+	}
+	if c := e.key.sealCalls(); len(c) != 1 || c[0].tenant != "" || c[0].address[1] != NoTenant {
+		t.Fatalf("seals = %+v, want one under the scope's own evidence key", c)
 	}
 }
 
 func TestNothingIsAcknowledgedWhenAQuarantineCannotBeSealed(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
-	e.pol.mode = "deny"
+	e.key.setFailSeal(refusal.New(connect.CodePermissionDenied, "rule", ""))
 	e.start()
 	e.push(newMessage(t, em, "key.nothing", "acme"))
-	wait(t, "policy to be asked", func() bool { return len(e.pol.requests()) > 0 })
+	wait(t, "the seal port to be asked", func() bool { return len(e.key.sealCalls()) > 0 })
 	time.Sleep(200 * time.Millisecond)
 	if e.tr.ackedCount() != 0 {
 		t.Fatal("a refused message was acknowledged without being kept")
@@ -633,25 +578,26 @@ func TestAnIdleLogSignsNothing(t *testing.T) {
 	}
 }
 
+// The seal host refuses the writer (its rules do not admit it, or it is locked): nothing is sealed, written or
+// acknowledged, and the message is sealed once the seal host takes the writer again.
+//
 // verifies: REQ-AUDIT-159
-func TestWithoutAGrantNothingIsSealedOrAcknowledged(t *testing.T) {
+func TestWithoutASealNothingIsWrittenOrAcknowledged(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
-	e.pol.mode = "deny"
+	e.key.setFailSeal(refusal.New(connect.CodePermissionDenied, "rule", ""))
 	e.start()
 	e.push(newMessage(t, em, "key.sign", "acme"))
-	wait(t, "policy to be asked", func() bool { return len(e.pol.requests()) > 0 })
+	wait(t, "the seal port to be asked", func() bool { return len(e.key.sealCalls()) > 0 })
 	time.Sleep(200 * time.Millisecond)
 	if e.key.sealCount() != 0 || e.tr.ackedCount() != 0 {
-		t.Fatalf("sealed %d, acknowledged %d, without a grant", e.key.sealCount(), e.tr.ackedCount())
+		t.Fatalf("sealed %d, acknowledged %d, while the seal host refused", e.key.sealCount(), e.tr.ackedCount())
 	}
 	if _, err := os.Stat(filepath.Join(e.root, "audit")); err == nil {
-		t.Fatal("the log was written without a grant")
+		t.Fatal("the log was written without a seal")
 	}
-	// Policy comes back: the stream is opened again, the message is delivered again and sealed.
-	e.pol.mu.Lock()
-	e.pol.mode = ""
-	e.pol.mu.Unlock()
+	// The seal host takes the writer again: the stream is opened again, the message is delivered again and sealed.
+	e.key.setFailSeal(nil)
 	wait(t, "the message to be sealed after the retry", func() bool { return e.tr.ackedCount() == 1 })
 	e.mustVerify(t)
 }
@@ -682,7 +628,7 @@ func TestASecondWriterCannotFork(t *testing.T) {
 
 	m := newMessage(t, em, "key.sign", "acme")
 	err := b.processBatch(ctx, []*transportv1alpha1.Delivery{{DeliveryId: 99, Emitter: "key@dev",
-		Message: &transportv1alpha1.AuditMessage{Uid: m.uid, Record: m.rec}}})
+		Message: &transportv1alpha1.Message{Id: m.uid, Payload: m.rec}}})
 	var fatal *fatalError
 	if !errors.As(err, &fatal) || !errors.Is(err, ErrFence) {
 		t.Fatalf("B's batch = %v, want a fatal refusal of the fence", err)
@@ -706,7 +652,7 @@ func TestASecondWriterCannotFork(t *testing.T) {
 	for i := range 3 {
 		m := newMessage(t, em, "key.sign", "acme")
 		ds = append(ds, &transportv1alpha1.Delivery{DeliveryId: uint64(100 + i), Emitter: "key@dev",
-			Message: &transportv1alpha1.AuditMessage{Uid: m.uid, Record: m.rec}})
+			Message: &transportv1alpha1.Message{Id: m.uid, Payload: m.rec}})
 	}
 	err = c.processBatch(ctx, ds)
 	if !errors.Is(err, ErrFence) {
@@ -763,7 +709,7 @@ func TestACrashBetweenTheBundlesAndTheStateIsAdopted(t *testing.T) {
 		t.Fatal("something was acknowledged before its checkpoint")
 	}
 	if e.ev.index("key.sign", 0) >= 0 {
-		t.Fatal("key@ signed before the state was put")
+		t.Fatal("the seal port signed before the state was put")
 	}
 
 	// The next start finds the bundles and no state. The same entries cannot be created again with other
@@ -812,12 +758,35 @@ func TestACrashBetweenTheStateAndTheCheckpointIsFinished(t *testing.T) {
 }
 
 func TestStartRefusesWithoutItsDocuments(t *testing.T) {
-	for _, kind := range []string{"audit-log", "audit-catalogue", "boundary"} {
+	for kind, drop := range map[string]func(*fakeDocs){
+		"audit-log":       func(d *fakeDocs) { d.log = nil },
+		"audit-catalogue": func(d *fakeDocs) { d.cat = nil },
+	} {
 		t.Run(kind, func(t *testing.T) {
 			e := newEnv(t)
-			delete(e.store.items, kind)
+			drop(e.docs)
 			if err := e.writer().Init(context.Background()); err == nil {
 				t.Fatal("started without " + kind)
+			}
+		})
+	}
+}
+
+// The writer serves the scope and the project of its flags, and starts on no AuditLog that names others (audit's record
+// 0020: the AuditLog names the scope, which the writer checks against its flag).
+//
+// verifies: REQ-AUDIT-205
+func TestStartRefusesTheDocumentsOfAnotherScopeOrProject(t *testing.T) {
+	for name, edit := range map[string]func(*AuditLog){
+		"another scope":   func(l *AuditLog) { l.Scope = "prod" },
+		"no scope":        func(l *AuditLog) { l.Scope = "" },
+		"another project": func(l *AuditLog) { l.Project = "billing" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			edit(e.docs.log)
+			if err := e.writer().Init(context.Background()); err == nil {
+				t.Fatal("started on it")
 			}
 		})
 	}
@@ -835,7 +804,7 @@ func TestACheckpointOfAnotherKeyIsRefusedAtStart(t *testing.T) {
 	other := newEnv(t)
 	other.root = e.root
 	other.blob.root = e.root
-	other.cfg.BlobSocket = e.cfg.BlobSocket
+	other.cfg.Blob = e.blob
 	s := other.writer()
 	if err := s.Init(context.Background()); err != nil {
 		t.Fatal(err)

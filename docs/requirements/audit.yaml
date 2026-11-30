@@ -1978,3 +1978,23 @@ requirements:
   verification:
   - kind: test-vectors
     ref: two logs that differ only in their scope name, one called production, are checked the same
+- id: REQ-AUDIT-204
+  area: AUDIT
+  statement: The writer MUST seal without presenting a grant, so that the rules of its `seal` host admit it by its caller identity.
+  rationale: Outside sluis no policy service gives the writer a grant for each tenant (record 0020, "The seal host").
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: every Seal request of a run of the writer, for records of tenants, of the scope's own and of a quarantined message, carries no authorization
+- id: REQ-AUDIT-205
+  area: AUDIT
+  statement: The writer MUST NOT start when its AuditLog names a scope or a project other than its own.
+  rationale: One image serves every project; the project and the scope are start-up settings and a document, and the two must agree (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an AuditLog of another scope, of no scope or of another project stops the start

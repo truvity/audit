@@ -93,6 +93,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 | `jcs-differential.tsv` | The canonical text, or `!refused`, that both languages produce for the corpus and the records. A changed byte is a changed record hash and needs a decision, not a regeneration. |
 | `schema-policy-vectors.json` | The policy of the schema documents of a catalogue ([0004](../docs/decisions/0004-the-record-format.md)) |
 | `semver-vectors.json` | The releases a record may name |
+| `merkle-vectors.json`, `merkle-vectors.py` | RFC 6962 trees: the roots of every size and every inclusion and consistency proof of a tree of thirteen leaves, made by the Python program beside it, which shares no code with the product. The writer's tests read it ([writer/](../writer/README.md)); sluis's Rust indexer reads its copy until the indexer moves here. Moved from sluis's `kits/conformance/audit` with the writer. |
 
 ## Run the tests
 

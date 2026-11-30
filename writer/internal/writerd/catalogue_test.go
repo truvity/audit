@@ -3,79 +3,102 @@ package writerd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	configv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/config/v2alpha1"
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
-const schemaDir = "../../../../kits/conformance/audit/schema"
+// The catalogue of these tests is a catalogue of the example product of the emitter's shared vectors
+// (emitter/vectors/record-vectors.json), with schemas in the shape a generator makes and within the schema policy: the
+// metadata names the action and the product, and the product object unmapped.example is closed. A product's own table
+// and vectors stay with the product (docs/reference/action-table-and-catalogue.md, "Conformance vectors"): sluis's are
+// tested in sluis.
 
-// realCatalogue is the AuditCatalogue of a release with the real schemas, as the generator makes the document.
-func realCatalogue(t *testing.T, release string) *configv2alpha1.AuditCatalogue {
+// recordVectors is the file of the shared record vectors of the emitter module.
+const recordVectors = "../../../emitter/vectors/record-vectors.json"
+
+// exampleProductObjects is the schema of unmapped.example of each action of the vectors.
+var exampleProductObjects = map[string]string{
+	"key.open": `{"type":"object","additionalProperties":false,"required":["approver","key","ok"],"properties":{` +
+		`"actor_chain":{"type":"array","maxItems":8,"items":{"$ref":"defs.schema.json#/$defs/actor"}},` +
+		`"approver":{"$ref":"defs.schema.json#/$defs/actor"},"key":{"type":"object","maxProperties":8},` +
+		`"n":{"type":"integer"},"ok":{"type":"boolean"},"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}`,
+	"key.sign": `{"type":"object","additionalProperties":false,"properties":{"purpose":{"$ref":"defs.schema.json#/$defs/word"},` +
+		`"key_id":{"$ref":"defs.schema.json#/$defs/word"},"caller":{"$ref":"defs.schema.json#/$defs/word"},` +
+		`"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}`,
+	"x.y": `{"type":"object","maxProperties":8}`,
+}
+
+const exampleDefs = `{"$schema":"https://json-schema.org/draft/2020-12/schema","$defs":{` +
+	`"word":{"type":"string","pattern":"^[a-z0-9][a-z0-9_.-]{0,63}$"},` +
+	`"actor":{"type":"string","pattern":"^[a-z0-9][a-z0-9_.-]{0,63}@[a-z0-9][a-z0-9_.-]{0,63}$"},` +
+	`"lost":{"type":"object","additionalProperties":false,"required":["process","since","total"],"properties":{` +
+	`"process":{"type":"string","pattern":"^[0-9a-f]{16}$"},"since":{"type":"integer","minimum":0,"maximum":9007199254740991},` +
+	`"total":{"type":"integer","minimum":1,"maximum":9007199254740991}}}}}`
+
+// exampleFiles are the schema documents of the example catalogue: the shared definitions and one document for each action of
+// the vectors.
+func exampleFiles(t *testing.T) map[string]string {
 	t.Helper()
-	ents, err := os.ReadDir(schemaDir)
-	if err != nil {
-		t.Fatal(err)
+	files := map[string]string{audit.DefsName: exampleDefs}
+	for _, ex := range exampleCases(t) {
+		if _, done := files[ex.Action+".schema.json"]; done {
+			continue
+		}
+		obj, ok := exampleProductObjects[ex.Action]
+		if !ok {
+			obj = `{"type":"object","additionalProperties":false}`
+		}
+		files[ex.Action+".schema.json"] = fmt.Sprintf(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object",`+
+			`"required":["metadata"],"properties":{"metadata":{"type":"object","required":["event_code","product"],"properties":{`+
+			`"event_code":{"const":%q},"product":{"type":"object","required":["name"],"properties":{"name":{"const":"example"}}}}},`+
+			`"unmapped":{"type":"object","additionalProperties":false,"properties":{"example":%s}}}}`, ex.Action, obj)
 	}
-	c := &configv2alpha1.AuditCatalogue{Release: release, Policy: audit.PolicyVersion}
-	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(schemaDir, e.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Schemas = append(c.Schemas, &configv2alpha1.AuditSchema{Name: e.Name(), Json: string(b)})
-		if e.Name() != audit.DefsName {
-			c.Actions = append(c.Actions, strings.TrimSuffix(e.Name(), ".schema.json"))
-		}
+	return files
+}
+
+// exampleCatalogue is the AuditCatalogue of a release with the example schemas, as a generator makes the document.
+func exampleCatalogue(t *testing.T, release string) *AuditCatalogue {
+	t.Helper()
+	c := &AuditCatalogue{Release: release, Policy: audit.PolicyVersion, Schemas: exampleFiles(t)}
+	for _, ex := range exampleCases(t) {
+		c.Actions = append(c.Actions, ex.Action)
 	}
 	return c
 }
 
-// realChecker is a checker whose AuditCatalogue is the real one: the schemas generated from the action table, as the
-// release pipeline publishes them, at the release the local installation names.
-func realChecker(t *testing.T) checker {
+// exampleChecker is a checker whose AuditCatalogue is the example one, at a release that covers every vector.
+func exampleChecker(t *testing.T) checker {
 	t.Helper()
-	ents, err := os.ReadDir(schemaDir)
-	if err != nil {
-		t.Fatal(err)
+	files, actions := exampleFiles(t), catalogue{}
+	for _, ex := range exampleCases(t) {
+		actions[ex.Action] = struct{}{}
 	}
-	files, actions := map[string]string{}, catalogue{}
-	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(schemaDir, e.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[e.Name()] = string(b)
-		if e.Name() != audit.DefsName {
-			actions[strings.TrimSuffix(e.Name(), ".schema.json")] = struct{}{}
-		}
-	}
-	if len(actions) < 40 {
-		t.Fatalf("%d schemas: the directory lost its files", len(actions))
+	if len(actions) < 8 {
+		t.Fatalf("%d actions: the vectors lost their cases", len(actions))
 	}
 	s, err := audit.ParseSchemas(files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return checker{boundary: "dev", project: "sluis", release: "v0.0.0", actions: actions, schemas: s}
+	return checker{scope: "dev", project: testProject, release: "v9.0.0", actions: actions, schemas: s}
 }
 
 type exampleCase struct {
 	Name     string `json:"name"`
-	Actor    string `json:"actor"`
 	UID      string `json:"uid"`
 	Expected string `json:"expected"`
+	// Action and Actor are read from the expected record: the action, and the emitter the transport would name.
+	Action, Actor string
 }
 
 func exampleCases(t *testing.T) []exampleCase {
 	t.Helper()
-	b, err := os.ReadFile("../../../../kits/conformance/audit/action-vectors.json")
+	b, err := os.ReadFile(recordVectors)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,18 +108,52 @@ func exampleCases(t *testing.T) []exampleCase {
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatal(err)
 	}
+	for i, c := range f.Cases {
+		var r struct {
+			Metadata struct {
+				EventCode string `json:"event_code"`
+			} `json:"metadata"`
+			Actor struct {
+				User struct {
+					UID string `json:"uid"`
+				} `json:"user"`
+			} `json:"actor"`
+		}
+		if err := json.Unmarshal([]byte(c.Expected), &r); err != nil {
+			t.Fatal(err)
+		}
+		f.Cases[i].Action, f.Cases[i].Actor = r.Metadata.EventCode, r.Actor.User.UID
+	}
 	return f.Cases
 }
 
+// exampleOf is the case of the vectors with the name.
+func exampleOf(t *testing.T, name string) exampleCase {
+	t.Helper()
+	for _, ex := range exampleCases(t) {
+		if ex.Name == name {
+			return ex
+		}
+	}
+	t.Fatalf("no case %q in the vectors", name)
+	return exampleCase{}
+}
+
+// The cases of the vectors the tests below change: a record whose product object has required members, and a minimal one.
+const (
+	exampleWithObject = "a failure with tenant, correlation id and a person"
+	exampleMinimal    = "a minimal success"
+)
+
 // verifies: REQ-AUDIT-113
 //
-// The writer accepts the example record of every action of the table against the real catalogue, as the emitter of
-// that actor sends it: the schemas the pipeline publishes accept what the emitters make.
-func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheRealCatalogue(t *testing.T) {
-	c := realChecker(t)
+// The writer accepts every record of the shared vectors against a catalogue of their product, as the emitter of that
+// component sends it: the records the emitters make pass the writer's checks and the schemas of their actions.
+func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheCatalogue(t *testing.T) {
+	c := exampleChecker(t)
 	for _, ex := range exampleCases(t) {
 		t.Run(ex.Name, func(t *testing.T) {
-			if _, rej := c.check(ex.UID, ex.Actor+"@dev", []byte(ex.Expected), 0); rej != nil {
+			if _, rej := c.check(ex.UID, ex.Actor, []byte(ex.Expected), 0); rej != nil {
 				t.Fatalf("refused: %v", rej)
 			}
 		})
@@ -105,22 +162,17 @@ func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheRealCatalogue(t *testi
 
 // verifies: REQ-AUDIT-113
 //
-// The negative vectors of unmapped.sluis through the writer: a member the action lacks, a required member missing, a
+// The negative cases of the product object through the writer: a member the action lacks, a required member missing, a
 // value of the wrong type or shape, `lost` of the wrong shape. The refusal names the member and never a value.
-func TestTheWriterRefusesAnUnmappedSluisThatDoesNotValidate(t *testing.T) {
-	c := realChecker(t)
-	var base exampleCase
-	for _, ex := range exampleCases(t) {
-		if ex.Name == "key.sign" {
-			base = ex
-		}
-	}
-	mutate := func(f func(sluis map[string]any)) []byte {
+func TestTheWriterRefusesAProductObjectThatDoesNotValidate(t *testing.T) {
+	c := exampleChecker(t)
+	base := exampleOf(t, exampleWithObject)
+	mutate := func(f func(product map[string]any)) []byte {
 		v, err := parseStrict([]byte(base.Expected))
 		if err != nil {
 			t.Fatal(err)
 		}
-		u := v.(map[string]any)["unmapped"].(map[string]any)["sluis"].(map[string]any)
+		u := v.(map[string]any)["unmapped"].(map[string]any)["example"].(map[string]any)
 		f(u)
 		return canonical(t, v)
 	}
@@ -128,17 +180,17 @@ func TestTheWriterRefusesAnUnmappedSluisThatDoesNotValidate(t *testing.T) {
 		f    func(map[string]any)
 		path string
 	}{
-		"a member the action lacks": {func(s map[string]any) { s["extra"] = "x" }, "unmapped.sluis"},
-		"a required member missing": {func(s map[string]any) { delete(s, "key_id") }, "unmapped.sluis"},
-		"an integer for a string":   {func(s map[string]any) { s["purpose"] = int64(7) }, "unmapped.sluis.purpose"},
-		"a name with a space":       {func(s map[string]any) { s["caller"] = "a secret value" }, "unmapped.sluis.caller"},
-		"lost of the wrong shape":   {func(s map[string]any) { s["lost"] = "3" }, "unmapped.sluis.lost"},
+		"a member the action lacks": {func(s map[string]any) { s["extra"] = "x" }, "unmapped.example"},
+		"a required member missing": {func(s map[string]any) { delete(s, "key") }, "unmapped.example"},
+		"an integer for a string":   {func(s map[string]any) { s["approver"] = int64(7) }, "unmapped.example.approver"},
+		"a name with a space":       {func(s map[string]any) { s["approver"] = "a secret value" }, "unmapped.example.approver"},
+		"lost of the wrong shape":   {func(s map[string]any) { s["lost"] = "3" }, "unmapped.example.lost"},
 		"lost with a total of zero": {func(s map[string]any) {
 			s["lost"] = map[string]any{"process": "0123456789abcdef", "total": int64(0), "since": int64(1)}
-		}, "unmapped.sluis.lost.total"},
+		}, "unmapped.example.lost.total"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, rej := c.check(base.UID, "key@dev", mutate(tc.f), 0)
+			_, rej := c.check(base.UID, base.Actor, mutate(tc.f), 0)
 			if rej == nil || rej.Reason != reasonSchema || rej.Path != tc.path {
 				t.Fatalf("rejection = %v, want schema at %s", rej, tc.path)
 			}
@@ -148,7 +200,7 @@ func TestTheWriterRefusesAnUnmappedSluisThatDoesNotValidate(t *testing.T) {
 	ok := mutate(func(s map[string]any) {
 		s["lost"] = map[string]any{"process": "0123456789abcdef", "total": int64(3), "since": int64(1793750400000)}
 	})
-	if _, rej := c.check(base.UID, "key@dev", ok, 0); rej != nil {
+	if _, rej := c.check(base.UID, base.Actor, ok, 0); rej != nil {
 		t.Fatalf("a record with the note of lost facts: %v", rej)
 	}
 }
@@ -158,14 +210,9 @@ func TestTheWriterRefusesAnUnmappedSluisThatDoesNotValidate(t *testing.T) {
 // A record of a release newer than the catalogue's is kept aside, and one that is not a version too; the same release
 // and older ones, prereleases included, are taken: the catalogue only grows within a major version (REQ-AUDIT-119).
 func TestTheWriterRefusesARecordOfAReleaseNewerThanTheCatalogue(t *testing.T) {
-	c := realChecker(t)
+	c := exampleChecker(t)
 	c.release = "v2.3.0"
-	var base exampleCase
-	for _, ex := range exampleCases(t) {
-		if ex.Name == "key.sign" {
-			base = ex
-		}
-	}
+	base := exampleOf(t, exampleMinimal)
 	at := func(version string) *rejection {
 		v, err := parseStrict([]byte(base.Expected))
 		if err != nil {
@@ -192,23 +239,24 @@ func TestTheWriterRefusesARecordOfAReleaseNewerThanTheCatalogue(t *testing.T) {
 // The writer starts on no catalogue it cannot use: an action without its schema, a release that is no version, schemas
 // that do not compile. It does not start and says which document, never a value.
 func TestStartRefusesACatalogueItCannotUse(t *testing.T) {
-	for name, edit := range map[string]func(*configv2alpha1.AuditCatalogue){
-		"an action without its schema": func(c *configv2alpha1.AuditCatalogue) { c.Schemas = c.Schemas[:1] },
-		"a release that is no version": func(c *configv2alpha1.AuditCatalogue) { c.Release = "latest" },
-		"a short release":              func(c *configv2alpha1.AuditCatalogue) { c.Release = "1.2" },
-		"a schema that is not JSON":    func(c *configv2alpha1.AuditCatalogue) { c.Schemas[1].Json = "{" },
-		"a schema that does not compile": func(c *configv2alpha1.AuditCatalogue) {
-			c.Schemas[1].Json = `{"type":"nonsense"}`
+	for name, edit := range map[string]func(*AuditCatalogue){
+		"an action without its schema": func(c *AuditCatalogue) { delete(c.Schemas, "store.start.schema.json") },
+		"a release that is no version": func(c *AuditCatalogue) { c.Release = "latest" },
+		"a short release":              func(c *AuditCatalogue) { c.Release = "1.2" },
+		"a schema that is not JSON":    func(c *AuditCatalogue) { c.Schemas["key.sign.schema.json"] = "{" },
+		"a schema that does not compile": func(c *AuditCatalogue) {
+			c.Schemas["key.sign.schema.json"] = `{"type":"nonsense"}`
 		},
-		"no definitions document":            func(c *configv2alpha1.AuditCatalogue) { c.Schemas = c.Schemas[1:] },
-		"a policy this writer does not read": func(c *configv2alpha1.AuditCatalogue) { c.Policy = audit.PolicyVersion + 1 },
-		"no policy":                          func(c *configv2alpha1.AuditCatalogue) { c.Policy = 0 },
+		"no definitions document":            func(c *AuditCatalogue) { delete(c.Schemas, audit.DefsName) },
+		"a policy this writer does not read": func(c *AuditCatalogue) { c.Policy = audit.PolicyVersion + 1 },
+		"no policy":                          func(c *AuditCatalogue) { c.Policy = 0 },
+		"no action":                          func(c *AuditCatalogue) { c.Actions = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
 			c := openCatalogue("0.0.0", "key.sign", "store.start")
 			edit(c)
-			e.store.items["audit-catalogue"] = c
+			e.docs.cat = c
 			if err := e.writer().Init(context.Background()); err == nil {
 				t.Fatal("started on it")
 			}
@@ -218,14 +266,14 @@ func TestStartRefusesACatalogueItCannotUse(t *testing.T) {
 
 // verifies: REQ-AUDIT-146, REQ-AUDIT-149
 //
-// The releases the writer takes and refuses are the corpus store@ and the generator use: the release of a catalogue is read
-// the same way in all three, and x/mod orders only what semver.org writes.
+// The releases the writer takes and refuses are the shared corpus of the emitters (emitter/vectors/semver-vectors.json): the
+// release of a catalogue is read the same way everywhere, and x/mod orders only what semver.org writes.
 func TestTheWriterReadsReleasesAsTheSharedCorpusDoes(t *testing.T) {
 	var f struct {
 		Accept []string `json:"accept"`
 		Reject []string `json:"reject"`
 	}
-	b, err := os.ReadFile("../../../../kits/conformance/audit/semver-vectors.json")
+	b, err := os.ReadFile("../../../emitter/vectors/semver-vectors.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,19 +302,14 @@ func TestTheWriterReadsReleasesAsTheSharedCorpusDoes(t *testing.T) {
 // the limit, so a check that starts a validation or waits for its budget cannot answer before the test gives up, and the
 // number of validations started is counted.
 func TestAValidationThatDoesNotFinishInTimeIsARetryAndNotARefusal(t *testing.T) {
-	c := realChecker(t)
+	c := exampleChecker(t)
 	release := make(chan struct{})
 	defer close(release)
 	var started atomic.Int32
 	c.valid = func(string, []byte) error { started.Add(1); <-release; return nil } // a stalled clock: it never finishes until the test ends
 	c.budget = 20 * time.Millisecond
 	c.running = new(atomic.Int32)
-	var base exampleCase
-	for _, ex := range exampleCases(t) {
-		if ex.Name == "key.sign" {
-			base = ex
-		}
-	}
+	base := exampleOf(t, exampleMinimal)
 	for i := 0; i < maxStuck+3; i++ {
 		want := "record"
 		if i >= maxStuck {
@@ -275,7 +318,7 @@ func TestAValidationThatDoesNotFinishInTimeIsARetryAndNotARefusal(t *testing.T) 
 		}
 		answered := make(chan *rejection, 1)
 		go func() {
-			_, rej := c.check(base.UID, "key@dev", []byte(base.Expected), 0)
+			_, rej := c.check(base.UID, base.Actor, []byte(base.Expected), 0)
 			answered <- rej
 		}()
 		var rej *rejection

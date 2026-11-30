@@ -4,20 +4,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
 func testChecker() checker {
-	return checker{boundary: "dev", project: "sluis", release: "v0.0.0", actions: catalogue{"key.sign": {}}, schemas: openSchemas("key.sign")}
+	return checker{scope: "dev", project: testProject, release: "v0.0.0", actions: catalogue{"key.sign": {}}, schemas: openSchemas("key.sign")}
 }
 
-// validRecord is a record of the form the emitter makes (kits/go/audit), as a map the tests change one field of.
+// validRecord is a record of the form the emitter makes (the emitter module), as a map the tests change one field of.
 func validRecord() map[string]any {
 	return map[string]any{
 		"activity_id": int64(99), "activity_name": "Sign", "category_uid": int64(6), "class_uid": int64(6003),
 		"metadata": map[string]any{
 			"event_code": "key.sign", "log_name": "dev", "uid": "0192e8b0-0000-7000-8000-000000000001", "version": "1.9.0",
-			"product":    map[string]any{"name": "sluis", "version": "0.0.0-dev"},
+			"product":    map[string]any{"name": "example", "version": "0.0.0-dev"},
 			"tenant_uid": "acme",
 		},
 		"actor":       map[string]any{"user": map[string]any{"type_id": int64(3), "uid": "key@dev"}},

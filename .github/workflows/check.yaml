@@ -9,10 +9,12 @@
 #   nothing is cross-compiled.
 # - lint: golangci-lint, rustfmt and clippy, the shell scripts and the workflows.
 # - supply chain: the licences of the Rust dependencies (deny.toml) and known advisories (govulncheck, cargo audit).
-# - release rehearsal: the release flow on a throw-away copy with fixture libraries, and the candidate scripts on fixtures
-#   (docs/release.md, "The rehearsals"). No tag is made here.
+# - release rehearsal: the release flow on a throw-away copy with fixture libraries, the table of the programs against the tree, and the
+#   candidate scripts on fixtures, a fixture program built, archived and packaged among them (docs/release.md, "The rehearsals"). No tag
+#   is made here.
 # - release candidate (rehearsal): candidate.yaml with the version 0.0.0, when the change can affect the release; otherwise it does
-#   nothing and succeeds. Nothing is published.
+#   nothing and succeeds. It builds, packages and smokes the programs and their images, and pushes the images to a registry it throws
+#   away. Nothing is published.
 #
 # A push to master never cancels and never shares a group with the commit before it: the release gate (tools/release/gate.sh) needs a
 # finished, green run of this workflow on the commit it publishes.
@@ -102,7 +104,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
-      - run: devbox run -- just release-rehearsal release-candidate-test
+      - run: devbox run -- just release-rehearsal release-check-table release-candidate-test
 
   release-candidate:
     name: release candidate (rehearsal)

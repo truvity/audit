@@ -2230,3 +2230,23 @@ requirements:
   verification:
   - kind: integration-test
     ref: ack waits of 0, 1, 5 and 30 seconds are refused, and one just over 30 seconds and one of 60 are taken
+- id: REQ-AUDIT-225
+  area: AUDIT
+  statement: The writer MUST refuse a publisher pins file that is not sluis's publishers block, or in which a pin does not match its key.
+  rationale: One publisher list, rendered once, pins the keys of sluis's documents and audit's (record 0027).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the refusals of the block by path and rule, a key that is not EC P-384, a pin of another key, a kid twice, and a publisher and a co-signer read
+- id: REQ-AUDIT-226
+  area: AUDIT
+  statement: The writer MUST refuse a publisher pins file that group or others can write.
+  rationale: The pins are the trust anchor of the writer's documents (record 0027).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a pins file of mode 0660, 0602 or 0666 is refused, and one of 0600, 0640 or 0644 read

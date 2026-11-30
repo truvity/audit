@@ -91,6 +91,7 @@ func TestCallersAdd(t *testing.T) {
 		"10004=reader":  "planned",
 		"10004=root":    "unknown role",
 		"10004=":        "UID=ROLE",
+		"sa:a/b=writer": "beside a uid",
 		"0=writer":      "root",
 		"0=emitter":     "root",
 		"65534=writer":  "overflow uid",
@@ -100,11 +101,83 @@ func TestCallersAdd(t *testing.T) {
 			t.Errorf("%q: %v, want %q", s, err, want)
 		}
 	}
-	if len(c) != 3 {
+	if c.Len() != 3 || c.Network() {
 		t.Fatalf("a refused value changed the map: %v", c)
 	}
 	if !c.Allow().Admits(10002, 0) || c.Allow().Admits(10004, 0) || c.Allow().Admits(0, 0) {
 		t.Fatal("the guard admits another set than the map")
+	}
+}
+
+// TestCallersAddAccounts is record 0031's C3 at the flag: a ServiceAccount is sa:<namespace>/<name>; a default ServiceAccount, a
+// wildcard, a name Kubernetes would not take and a uid beside an account are refused.
+func TestCallersAddAccounts(t *testing.T) {
+	var c seal.Callers
+	for _, s := range []string{"sa:example-a/audit-writer=writer", "sa:example-b/emitter.v1=emitter"} {
+		if err := c.Add(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	if got := c.String(); got != "sa:example-a/audit-writer=writer,sa:example-b/emitter.v1=emitter" {
+		t.Fatalf("String %q", got)
+	}
+	if !c.Network() || c.RoleOfAccount("sa:example-a/audit-writer") != seal.RoleWriter || c.RoleOfAccount("sa:example-a/other") != "" {
+		t.Fatal("the map does not hold the accounts")
+	}
+	for s, want := range map[string]string{
+		"sa:example-a/audit-writer=emitter": "named twice",
+		"sa:example-a/default=writer":       "default ServiceAccount",
+		"sa:example-c/default=emitter":      "default ServiceAccount",
+		"sa:*/audit-writer=writer":          "wildcard",
+		"sa:example-a/*=writer":             "wildcard",
+		"sa:example-?/w=writer":             "wildcard",
+		"sa:example-a/w[12]=writer":         "wildcard",
+		"sa:example-a=writer":               "sa:<namespace>/<name>",
+		"sa:example-a/w/x=writer":           "sa:<namespace>/<name>",
+		"sa:/w=writer":                      "namespace",
+		"sa:Example/w=writer":               "namespace",
+		"sa:example-a/=writer":              "ServiceAccount is not",
+		"sa:example-a/W=writer":             "ServiceAccount is not",
+		"sa:example-a/w-=writer":            "ServiceAccount is not",
+		"sa:example-a/w=indexer":            "planned",
+		"sa:example-a/w=admin":              "unknown role",
+		"10001=writer":                      "beside a ServiceAccount",
+	} {
+		if err := c.Add(s); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", s, err, want)
+		}
+	}
+	if c.Len() != 2 {
+		t.Fatalf("a refused value changed the map: %v", c)
+	}
+}
+
+// TestCheckNetwork: on the network a seal host takes exactly one writer, and no role for its own ServiceAccount (record 0031, C3).
+func TestCheckNetwork(t *testing.T) {
+	const self = "sa:example-a/audit-seal"
+	for name, tc := range map[string]struct {
+		callers []string
+		want    string
+	}{
+		"one writer":           {[]string{"sa:example-a/audit-writer=writer"}, ""},
+		"one writer, emitters": {[]string{"sa:example-a/audit-writer=writer", "sa:example-b/app=emitter", "sa:example-c/app=emitter"}, ""},
+		"no writer":            {[]string{"sa:example-b/app=emitter"}, "no ServiceAccount is the writer"},
+		"two writers":          {[]string{"sa:example-a/audit-writer=writer", "sa:example-b/audit-writer=writer"}, "2 writers"},
+		"self as an emitter":   {[]string{"sa:example-a/audit-writer=writer", self + "=emitter"}, "own ServiceAccount"},
+		"self as the writer":   {[]string{self + "=writer"}, "own ServiceAccount"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var c seal.Callers
+			for _, s := range tc.callers {
+				if err := c.Add(s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := c.CheckNetwork(self)
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("%v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 
@@ -144,5 +217,20 @@ func TestPurposes(t *testing.T) {
 	}
 	if got := strings.Join(names, ","); got != "wrapping:ECDH-P384,log:ES256" {
 		t.Errorf("key purposes %s", got)
+	}
+}
+
+func TestAudience(t *testing.T) {
+	if got := seal.Audience("example-a"); got != "audit-seal.example-a" {
+		t.Fatalf("Audience %q", got)
+	}
+	if p, ok := seal.ProjectOfAudience("audit-seal.example-a"); !ok || p != "example-a" {
+		t.Fatalf("ProjectOfAudience: %q %v", p, ok)
+	}
+	for _, aud := range []string{"audit-seal", "audit-seal.", "audit-seal..", "sts.amazonaws.com", "pods.eks.amazonaws.com",
+		"audit-seal.Example", "audit-seal.a/b", "x.audit-seal.example-a"} {
+		if _, ok := seal.ProjectOfAudience(aud); ok {
+			t.Errorf("%q is taken as a seal host's audience", aud)
+		}
 	}
 }

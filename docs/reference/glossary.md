@@ -12,6 +12,7 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Catalogue** | The action table of a release with its generated schemas, published as configuration ([0004](../decisions/0004-the-record-format.md)). |
 | **Checkpoint** | A signed note that names a log, its size and its root hash. |
 | **Component** | A part of a product that emits: an actor, a service. |
+| **Config publisher** | The key that signs every config document of an installation, audit's and other products'. A KMS P-384 key for each cloud environment, or an owner publisher card on a board. It is pinned with no `co_signs` ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
 | **Cosignature** | A witness's signature on a checkpoint. |
 | **Emitter** | The library in an emitting process. It builds one message from one call. |
 | **Envelope** | The clear part of an entry: the id, time, tenant, class, outcome and actor type, and the writer's stamps. |
@@ -25,6 +26,7 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Lock mode** | The blob backend's lock: `none`, `removable` or `compliance`. |
 | **Message** | What the emitter hands to the transport: an id and a payload. The payload is the record, and from the usage step the record and its usage events in one envelope ([emitters](emitters.md#the-message)). |
 | **Meter** | A named, fixed measure of use, with a unit and a kind ([0007](../decisions/0007-meters.md)). |
+| **Owner co-signing key** | A pinned key that only the owner may use. Its `co_signs` names the kinds whose documents need its signature as well as the config publisher's. In the writer's pins it co-signs `AuditLog` ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
 | **Product** | The software that emits. Its name is `metadata.product.name`. |
 | **Product object** | `unmapped.<product>`: a product's own facts that OCSF has no attribute for. |
 | **Profile** (compliance) | A floor that a standard sets, as a data file ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)). |
@@ -45,4 +47,5 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Usage class** | The class of records for what was used. Never dropped ([0006](../decisions/0006-the-usage-class.md)). |
 | **Verifier** | Whoever checks a log from the store alone, with the keys they pinned. |
 | **Witness** | A party that cosigns checkpoints. Optional. |
+| **Wrapping key** | The P-384 key-agreement key of the `seal` block, for which every data key is wrapped. In a cloud environment one KMS key serves every project's seal hosts ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
 | **Writer** | The piece that validates, deduplicates and seals messages into the logs of one project. |

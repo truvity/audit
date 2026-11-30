@@ -1,6 +1,6 @@
 # 0027. The writer's publisher pins file reuses sluis's `publishers` block
 
-Status: accepted, 2026-11-30 (the maintainer's decision on the writer's binary, 2026-11-30).
+Status: accepted, 2026-11-30 (the maintainer's decision on the writer's binary, 2026-11-30). Partly superseded by [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the writer's pins file is rendered from the installation's publisher list, with each co-signer's `co_signs` cut to the kinds audit reads.
 
 ## Context
 

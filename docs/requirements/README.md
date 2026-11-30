@@ -41,6 +41,8 @@ REQ-AUDIT-204 to 207 are new in audit ([0020](../decisions/0020-the-writer-moves
 
 REQ-AUDIT-262 to 266 are new in audit and planned ([0031](../decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). On Kubernetes, the writer and `audit-seal` run in separate pods; the seal host admits a network caller only by a projected ServiceAccount token over TLS, refuses a role for its own, a default or a wildcard ServiceAccount, and takes one writer identity.
 
+REQ-AUDIT-267 to 269 are new in audit and planned ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). Where an environment's seal hosts share one wrapping key, each project names itself in `--installation` and keeps its own store of wraps; and a document of a kind that a pinned co-signer names needs that co-signer's signature, as an `AuditLog` needs the owner's.
+
 REQ-AUDIT-240 to 242 are new in audit ([0022](../decisions/0022-the-usage-envelope.md)). They fix the envelope of a message with usage events, the reader's refusals of a malformed one, and the bound of 64 events.
 
 REQ-AUDIT-243 is new in audit ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)): the signed catalogue names the meters of each action, so that the writer can refuse a meter its action does not declare.

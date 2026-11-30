@@ -8,7 +8,9 @@ import (
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +58,7 @@ func (d *docs) pins(t *testing.T, name string, pub *ecdsa.PublicKey) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(map[string]any{"publishers": []any{map[string]any{"kid": "publisher-1", "spki": base64.StdEncoding.EncodeToString(spki)}}})
+	b, _ := json.Marshal(map[string]any{"publishers": []any{pinEntry("publisher-1", spki)}})
 	p := filepath.Join(d.dir, name)
 	if err := os.WriteFile(p, b, 0o600); err != nil {
 		t.Fatal(err)
@@ -232,13 +234,22 @@ func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
 	}
 }
 
+// pinEntry is one entry of sluis's publishers block for a key: its kid, its PEM PUBLIC KEY and its pin.
+func pinEntry(kid string, spki []byte) map[string]any {
+	sum := sha512.Sum384(spki)
+	return map[string]any{
+		"kid":         kid,
+		"public_key":  string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})),
+		"spki_sha384": hex.EncodeToString(sum[:]),
+	}
+}
+
 // A file of pins that is not one is a usage error.
 func TestAPinsFileThatIsNotOneIsAUsageError(t *testing.T) {
 	for name, content := range map[string]string{
-		"not JSON":        "pins",
-		"no publisher":    `{"publishers":[]}`,
-		"no kid":          `{"publishers":[{"spki":"AA=="}]}`,
-		"not a P-384 key": `{"publishers":[{"kid":"p","spki":"AA=="}]}`,
+		"not JSON":     "pins",
+		"no publisher": `{"publishers":[]}`,
+		"no kid":       `{"publishers":[{"public_key":"x","spki_sha384":"x"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newDocs(t)

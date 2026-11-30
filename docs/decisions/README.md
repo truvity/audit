@@ -43,6 +43,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0019](0019-floors-are-a-declared-switch.md) | The floors are a declared switch | Each log declares `floors: enforce \| report`, `enforce` when absent; no scope or installation name is a switch. Partly supersedes 0010 and 0006. |
 | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | The writer moves here first and reads NATS JetStream | The writer leaves sluis before usage: a Go service in its own image, `transport/nats` and `blob/s3` in the process, two replicas with one active by a lease and fenced by its epoch, documents through the source port until B7, audit's own `seal` host; mimic's action table. Partly supersedes 0008, 0011 and 0015. |
 | [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) | The identifiers of a usage event are `customer_id`, `product_id` and `organization_id` | The member names of `data`: `customer_id` and `product_id` required, `organization_id` optional (absent valid, empty refused); `_id` like `request_id`, the US spelling in the name. Partly supersedes 0006 and 0017. |
+| [0024](0024-the-seal-host-of-audit-and-who-creates-a-pseudonym-key.md) | The seal host of audit, and who creates a pseudonym key | An emitter's `Mac` under `pseudonym` in `audit-seal` may make a missing key (`MayCreate`), so a new tenant or month needs no other actor. |
 
 ## Records changed by a later record
 

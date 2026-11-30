@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -127,7 +129,8 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		slog.Error("an audit batch refused messages", "refused", len(refused), "taken", len(acc), "reasons", reasonCounts(refused))
 	}
 	if len(acc) > 0 || len(refused) > 0 {
-		entries, usage, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks()}, nowMS)
+		void, voided := s.voids(refused)
+		entries, usage, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks(), nil}, void, nowMS)
 		if err != nil {
 			return err
 		}
@@ -135,12 +138,39 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		for i, a := range acc {
 			ids[i] = a.info.uid
 		}
-		if err := s.write(ctx, entries, usage, ids, nowMS, trust.ok); err != nil {
+		if err := s.write(ctx, entries, usage, ids, voided, nowMS, trust.ok); err != nil {
 			return &fatalError{s.explain(ctx, err)}
 		}
 	}
 	// An empty batch is never sealed, so an idle log signs nothing (0029).
 	return s.ack(ctx, ds)
+}
+
+// voids are the held usage events of the refused messages of a batch, sorted, and the ids of those messages: a message whose usage
+// events a start adopted without its record and that is refused when it comes again will never have its record, so its events are
+// voided in the usage log's seal entry, and every reader of the usage log subtracts them (record 0030).
+func (s *Server) voids(refused []refusedMessage) (void, uids []string) {
+	held := s.state.doc.UsageHeld
+	if len(held) == 0 || len(refused) == 0 {
+		return nil, nil
+	}
+	of := map[string]bool{}
+	for _, r := range refused {
+		of[r.d.GetMessage().GetId()] = true
+	}
+	for _, id := range held {
+		if uid, _, _ := strings.Cut(id, "/"); of[uid] {
+			void = append(void, id)
+			if !slices.Contains(uids, uid) {
+				uids = append(uids, uid)
+			}
+		}
+	}
+	slices.Sort(void)
+	if len(void) > 0 {
+		slog.Error("held usage events of a refused message are voided in the usage log", "events", len(void))
+	}
+	return void, uids
 }
 
 // reasonCounts counts the refused messages of a batch by the reason of their refusal.
@@ -223,7 +253,9 @@ func recordTenant(rec []byte) string {
 // log, in order, each log's seal entry last. The usage log takes a batch only when the batch took a usage event (record 0029): its
 // seal entry counts the usage entries as its records, and the events of a held message as its duplicates; the refusals are traced
 // once, in the audit log's seal entry. A usage event that a start adopted without its record (held) is not written again.
-func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts, nowMS int64) (entries, usage [][]byte, _ error) {
+// void are the held usage events of the refused messages of the batch (voids), which the usage log's seal entry names: the usage log
+// takes a batch for them even when the batch took no usage event (record 0030).
+func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts, void []string, nowMS int64) (entries, usage [][]byte, _ error) {
 	clock := s.clock()
 	entries = make([][]byte, 0, len(acc)+1)
 	held := s.state.held()
@@ -260,8 +292,8 @@ func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts,
 		return nil, nil, err
 	}
 	entries = append(entries, seal)
-	if len(usage) > 0 {
-		seal, err := sealEntry(batchCounts{records: len(usage), duplicates: skipped, timeChecks: n.timeChecks}, s.cfg.Instance, s.epoch, nowMS, clock)
+	if s.usage != nil && (len(usage) > 0 || len(void) > 0) {
+		seal, err := sealEntry(batchCounts{records: len(usage), duplicates: skipped, timeChecks: n.timeChecks, void: void}, s.cfg.Instance, s.epoch, nowMS, clock)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -329,7 +361,7 @@ func payloadRecord(payload []byte) []byte {
 // checkpoint of a fork behind. A crash after the state is finished by the next start, which signs the missing checkpoints
 // (recover). Under a lease the state names the lease's epoch, and a writer whose lease is lost or older writes
 // nothing (fence). usage is empty when the batch took no usage event, and the usage log is then left as it is.
-func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids []string, nowMS int64, trusted bool) error {
+func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids, voided []string, nowMS int64, trusted bool) error {
 	if err := s.fence(s.state.doc); err != nil {
 		return err
 	}
@@ -340,6 +372,10 @@ func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids []strin
 			return err
 		}
 		next[s.usage] = n
+		// The lease may have been lost while the usage log was written: a writer that may no longer write stops before the audit log.
+		if err := s.fence(s.state.doc); err != nil {
+			return err
+		}
 	}
 	n, err := s.audit.tree.extend(ctx, s.audit.cur, entries)
 	if err != nil {
@@ -354,9 +390,9 @@ func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids []strin
 	if u, ok := next[s.usage]; ok {
 		doc.place(s.usage.name, u)
 	}
-	// REQ-AUDIT-191: the held events of a message that is now stored are done.
-	done := make(map[string]bool, len(ids))
-	for _, id := range ids {
+	// REQ-AUDIT-191: the held events of a message that is now stored are done, and so are those that this batch voids.
+	done := make(map[string]bool, len(ids)+len(voided))
+	for _, id := range append(slices.Clone(ids), voided...) {
 		done[id] = true
 	}
 	doc.UsageHeld = heldAfter(s.state.doc.UsageHeld, nil, done, cutoffMS(doc.Head, nowMS, trusted))

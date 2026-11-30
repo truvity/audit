@@ -87,6 +87,9 @@ type batchCounts struct {
 	reasons map[string]int
 	// timeChecks says whether the checks by the clock ran for the batch, and why not when they did not.
 	timeChecks map[string]any
+	// void are the ids of usage events that a start adopted without their record and whose message was then refused: the usage
+	// log holds them, and no record ever will (record 0030). Only a seal entry of the usage log has them; nil otherwise.
+	void []string
 }
 
 // sealEntry builds the seal entry of a batch. A writer under a lease names its epoch in writer.epoch; one without a lease (epoch
@@ -118,6 +121,14 @@ func sealEntry(n batchCounts, instance string, epoch uint64, recordedMS int64, c
 			by = append(by, map[string]any{"reason": r, "count": int64(n.reasons[r])})
 		}
 		m["refused_by"] = by
+	}
+	if len(n.void) > 0 {
+		// Only a usage log's seal entry of a batch that voided events has it, so every other seal entry is what it was.
+		void := make([]any, len(n.void))
+		for i, id := range n.void {
+			void[i] = id
+		}
+		m["void"] = void
 	}
 	return audit.Canonical(m)
 }

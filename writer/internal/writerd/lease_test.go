@@ -482,11 +482,11 @@ func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
 	process(t, b, newMessage(t, em, "key.sign", "acme"))
 
 	// A has passed the read of the state (a batch in flight when B took over) and writes another width than B did.
-	entries, usage, err := a.sealEntries(ctx, nil, batchCounts{timeChecks: map[string]any{"run": true}}, time.Now().UnixMilli())
+	entries, usage, err := a.sealEntries(ctx, nil, batchCounts{timeChecks: map[string]any{"run": true}}, nil, time.Now().UnixMilli())
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = a.write(ctx, entries, usage, nil, time.Now().UnixMilli(), true)
+	err = a.write(ctx, entries, usage, nil, nil, time.Now().UnixMilli(), true)
 	if err = a.explain(ctx, err); !errors.Is(err, ErrStaleEpoch) || !errors.Is(err, ErrFence) {
 		t.Fatalf("A's write = %v, want the fence, explained by the newer epoch", err)
 	}

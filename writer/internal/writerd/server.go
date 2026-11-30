@@ -6,7 +6,10 @@
 // The package moved from sluis's actors/writer (audit's record 0020). The ADR numbers in its comments (0028, 0029, 0030)
 // are sluis's records, kept so that a fix carries between the two copies while sluis has not switched; audit's records of
 // the same rules are 0008 (the log), 0011 (the seal) and 0004 (the record). Only the side that faces the host changed:
-// ports.go.
+// ports.go. A comment that says "record NNNN" names one of audit's records.
+//
+// The usage path is audit's alone (records 0006, 0022, 0028 and 0029; usage.go and logs.go): a message with usage events writes
+// them to the usage log before its record goes to the audit log, and one conditional put of the state registers both logs.
 //
 // The write order of a batch is fixed (0029, "The write-once fence"): entry bundles, hash tiles, the checkpoint at
 // checkpoints/<size>, the writer's state (one conditional put: the new size and the ids sealed), the checkpoint
@@ -54,7 +57,7 @@ const (
 	// tenant, the kind and the id (SealAddress), so a record copied to another log or tenant does not open (0029). The
 	// indexer and the reader open with the same address.
 	SealKind = "audit-entry"
-	// auditKind and usageKind are the kinds of the two logs a writer writes (0008): the security records go to the audit log, and
+	// auditKind and usageKind are the kinds of the two logs a writer writes (record 0008): the security records go to the audit log, and
 	// the usage events of the same messages to the usage log.
 	auditKind = "audit"
 	usageKind = "usage"

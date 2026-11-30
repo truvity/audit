@@ -117,20 +117,66 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		slog.Error("an audit batch refused messages", "refused", len(refused), "taken", len(acc), "reasons", reasonCounts(refused))
 	}
 	if len(acc) > 0 || len(refused) > 0 {
-		entries, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks()}, nowMS)
+		groups, err := s.groups(ctx, acc)
 		if err != nil {
 			return err
 		}
-		ids := make([]string, len(acc))
-		for i, a := range acc {
-			ids[i] = a.info.uid
-		}
-		if err := s.write(ctx, entries, ids, nowMS, trust.ok); err != nil {
-			return &fatalError{s.explain(ctx, err)}
+		for i, part := range groups {
+			// The first group's seal entry counts the repeats and the refusals of the batch; the others count their records.
+			n := batchCounts{records: len(part), timeChecks: trust.timeChecks()}
+			if i == 0 {
+				n.duplicates, n.refused, n.reasons = dupes, len(refused), reasonCounts(refused)
+			}
+			entries, err := s.sealEntries(ctx, part, n, nowMS)
+			if err != nil {
+				return err // the groups before are durable; their ids are dropped as repeats when the batch comes again
+			}
+			ids := make([]string, len(part))
+			for j, a := range part {
+				ids[j] = a.info.uid
+			}
+			if err := s.write(ctx, entries, ids, nowMS, trust.ok); err != nil {
+				return &fatalError{s.explain(ctx, err)}
+			}
 		}
 	}
 	// An empty batch is never sealed, so an idle log signs nothing (0029).
 	return s.ack(ctx, ds)
+}
+
+// groups splits the records of a batch into the groups it is sealed in, each with its own seal entry. A writer without a lease
+// seals one group. Under a lease, a batch must not end at the width of a partial bundle that is already there: a stale holder
+// created it after the takeover, and the fence would refuse the batch for ever (audit's record 0020). The batch then steps over
+// it in two or more groups, each of at least one record, whose ends are free. A batch that cannot (one record, or a seal entry
+// alone) is given back, plainly, and comes again, with the messages that arrived since, until it can.
+func (s *Server) groups(ctx context.Context, acc []accepted) ([][]accepted, error) {
+	if s.lease == nil {
+		return [][]accepted{acc}, nil
+	}
+	var out [][]accepted
+	at := s.cur.size
+	for rest := acc; ; {
+		g := len(rest)
+		for {
+			occ, err := s.tree.occupied(ctx, at+int64(g)+1)
+			if err != nil {
+				return nil, err
+			}
+			if !occ {
+				break
+			}
+			if g <= 1 {
+				slog.Warn("the batch would end on a partial bundle of another writer and cannot step over it; it is given back", "size", at+int64(g)+1)
+				return nil, fmt.Errorf("the size %d of the log holds another writer's partial bundle: the batch is delivered again", at+int64(g)+1)
+			}
+			g--
+		}
+		out = append(out, rest[:g])
+		at += int64(g) + 1
+		if rest = rest[g:]; len(rest) == 0 {
+			return out, nil
+		}
+	}
 }
 
 // reasonCounts counts the refused messages of a batch by the reason of their refusal.

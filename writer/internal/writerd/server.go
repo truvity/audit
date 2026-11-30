@@ -190,13 +190,14 @@ func New(cfg Config) (*Server, error) {
 		began := time.Now()
 		mono = func() time.Duration { return time.Since(began) }
 	}
-	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{cfg.Blob}, tr: cfg.Transport}
+	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{c: cfg.Blob}, tr: cfg.Transport}
 	if cfg.Lease != nil {
 		l, err := newLease(cfg.Lease, cfg.Scope, cfg.Project, cfg.Instance, now, mono, s.sleep)
 		if err != nil {
 			return nil, err
 		}
 		s.lease = l
+		s.blob.stop = l.stop
 	}
 	return s, nil
 }
@@ -429,6 +430,15 @@ func (s *Server) recover(ctx context.Context) error {
 			return s.explain(ctx, err)
 		}
 		cur = adopted
+	}
+	// A new holder names its epoch in the state before anything else it writes, so a stale holder's next read or put of the
+	// state finds it moved (audit's record 0020).
+	if s.lease != nil && st.doc.Epoch < s.epoch {
+		doc := st.doc
+		doc.Epoch = s.epoch
+		if err := st.commit(ctx, s.blob, doc); err != nil {
+			return s.explain(ctx, err)
+		}
 	}
 	s.cur = cur
 	if cur.size == 0 {

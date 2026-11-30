@@ -49,6 +49,8 @@ REQ-AUDIT-220 to 223 are new in audit, with the move of the writer ([0020](../de
 
 REQ-AUDIT-231 to 236 are new in audit, with the writer's lease ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#one-active-replica-by-lease)): the lease item and its strict store, the figures of the lease, the holder that stops before its lease expires, the standby that neither reads nor writes, the fence of the epoch, and the epoch in the state, the checkpoints and the seal entries.
 
+REQ-AUDIT-251 to 256 are new in audit, with the failover of the lease ([writer state](../reference/writer-state.md#the-lease-and-its-epoch)): the holder's stop point as the deadline of its writes, the epoch written at the takeover, a lost reply that keeps the lease, a stale partial bundle skipped, a stale full bundle that stops the log and says so, and the takeover on the standby's own clock. REQ-AUDIT-256 replaces REQ-AUDIT-234, which counted the expiry of the holder's clock, and is withdrawn.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

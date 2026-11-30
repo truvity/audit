@@ -1,0 +1,253 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha512"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
+	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
+	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
+	"github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
+	"github.com/truvity/atoom/socket"
+)
+
+// docs is a directory of signed documents, as --config-dir reads it, and the file of the pins of the key that signed them.
+type docs struct {
+	dir string // short, so that the sockets beside it fit a socket path
+	key *ecdsa.PrivateKey
+}
+
+func newDocs(t *testing.T) *docs {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "aw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := os.Mkdir(filepath.Join(dir, "c"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &docs{dir: dir, key: k}
+	d.pins(t, "pins", &k.PublicKey)
+	return d
+}
+
+// pins writes a file of publisher pins with the one key.
+func (d *docs) pins(t *testing.T, name string, pub *ecdsa.PublicKey) string {
+	t.Helper()
+	spki, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{"publishers": []any{map[string]any{"kid": "publisher-1", "spki": base64.StdEncoding.EncodeToString(spki)}}})
+	p := filepath.Join(d.dir, name)
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// put signs the item as the one item `default` of a document of the kind, as a publisher's pipeline does: a JWS in the general
+// serialisation whose protected header names the kind and the seq (atoom's policy loader).
+func (d *docs) put(t *testing.T, kind string, item map[string]any, seq uint64) {
+	t.Helper()
+	b64 := base64.RawURLEncoding
+	h, _ := json.Marshal(map[string]any{"alg": "ES384", "kid": "publisher-1", "seq": seq, "kind": kind})
+	payload, _ := json.Marshal(map[string]any{"default": item})
+	protected, p64 := b64.EncodeToString(h), b64.EncodeToString(payload)
+	sum := sha512.Sum384([]byte(protected + "." + p64))
+	r, s, err := ecdsa.Sign(rand.Reader, d.key, sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := make([]byte, 96)
+	r.FillBytes(sig[:48])
+	s.FillBytes(sig[48:])
+	doc, _ := json.Marshal(map[string]any{"payload": p64, "signatures": []map[string]string{{"protected": protected, "signature": b64.EncodeToString(sig)}}})
+	name := map[string]string{"AuditLog": "audit-log", "AuditCatalogue": "audit-catalogue"}[kind]
+	if err := os.WriteFile(filepath.Join(d.dir, "c", name+".jws"), doc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// flags are the flags of a writer over the directory, with the sockets beside it.
+func (d *docs) flags(t *testing.T) []string {
+	t.Helper()
+	return []string{"--project", "example", "--scope", "dev", "--instance", "writer-0",
+		"--transport-socket", filepath.Join(d.dir, "t.sock"), "--blob-socket", filepath.Join(d.dir, "b.sock"),
+		"--config-dir", filepath.Join(d.dir, "c"), "--seal-socket", filepath.Join(d.dir, "s.sock"),
+		"--publisher-pins", filepath.Join(d.dir, "pins")}
+}
+
+// auditLogItem is a valid AuditLog item of the project example in the scope dev.
+func auditLogItem() map[string]any {
+	return map[string]any{
+		"project": "example", "scope": "dev",
+		"bucket": map[string]any{"driver": "s3", "name": "example-audit", "lock_mode": "compliance"},
+		"logs": []any{
+			map[string]any{"kind": "audit", "id": "main", "origin": "audit.example.com/dev/example/audit/main", "retention_days": 400},
+		},
+		"products": []string{"example"},
+	}
+}
+
+// catalogueItem is a valid AuditCatalogue item with one action.
+func catalogueItem() map[string]any {
+	return map[string]any{
+		"release": "1.4.0", "policy": 1, "actions": []string{"example.thing.create"},
+		"schemas": []any{
+			map[string]any{"name": "defs.schema.json", "json": `{"$defs":{}}`},
+			map[string]any{"name": "example.thing.create.schema.json", "json": `{"type":"object"}`},
+		},
+	}
+}
+
+// fakeSeal answers PublicKey under log with a P-256 key, as the writer's seal host does.
+type fakeSeal struct {
+	sealv1alpha1connect.UnimplementedSealServiceHandler
+	spki []byte
+}
+
+func (f fakeSeal) PublicKey(_ context.Context, req *connect.Request[sealv1alpha1.PublicKeyRequest]) (*connect.Response[sealv1alpha1.PublicKeyResponse], error) {
+	if req.Msg.GetPurpose() != "log" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, nil)
+	}
+	return connect.NewResponse(&sealv1alpha1.PublicKeyResponse{SpkiDer: f.spki, KeyId: "k", Algorithm: "ES256"}), nil
+}
+
+// emptyBlob is a blob driver that holds nothing.
+type emptyBlob struct {
+	blobv1alpha1connect.UnimplementedBlobServiceHandler
+}
+
+func (emptyBlob) Get(context.Context, *connect.Request[blobv1alpha1.BlobGetRequest]) (*connect.Response[blobv1alpha1.BlobGetResponse], error) {
+	return nil, connect.NewError(connect.CodeNotFound, nil)
+}
+
+// serveBeside serves the seal host and the blob driver on the sockets of the flags until the test ends.
+func (d *docs) serveBeside(t *testing.T) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	sp, sh := sealv1alpha1connect.NewSealServiceHandler(fakeSeal{spki: spki})
+	bp, bh := blobv1alpha1connect.NewBlobServiceHandler(emptyBlob{})
+	go func() { _ = socket.Serve(ctx, socket.Config{Socket: filepath.Join(d.dir, "s.sock")}, sp, sh) }()
+	go func() { _ = socket.Serve(ctx, socket.Config{Socket: filepath.Join(d.dir, "b.sock")}, bp, bh) }()
+	for _, s := range []string{"s.sock", "b.sock"} {
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			if _, err := os.Stat(filepath.Join(d.dir, s)); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s is not served", s)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+// check runs the check command and returns its exit status and output.
+func (d *docs) check(t *testing.T, args []string) (int, string) {
+	t.Helper()
+	return runArgs(t, append([]string{"check"}, args...)...)
+}
+
+// A writer starts on the documents of its source when they verify under its pins, name its project and scope, and hold a catalogue it
+// can compile: check reads them through audit's loader, asks the seal host for the log key and reads the state, and passes.
+func TestCheckPassesOnSignedDocumentsOfItsProject(t *testing.T) {
+	d := newDocs(t)
+	d.put(t, "AuditLog", auditLogItem(), 1)
+	d.put(t, "AuditCatalogue", catalogueItem(), 1)
+	d.serveBeside(t)
+	if code, out := d.check(t, d.flags(t)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+}
+
+// No writer starts on documents it cannot take: signed by a key the pins do not name, of another project or scope, or with a catalogue
+// that does not compile. The loader refuses the set, and the writer does not start.
+func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(t *testing.T, d *docs)
+		want string
+	}{
+		"another publisher": {func(t *testing.T, d *docs) {
+			other, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.pins(t, "pins", &other.PublicKey)
+		}, "the documents"},
+		"another project": {func(t *testing.T, d *docs) {
+			al := auditLogItem()
+			al["project"] = "billing"
+			al["logs"] = []any{map[string]any{"kind": "audit", "id": "main", "origin": "audit.example.com/dev/billing/audit/main", "retention_days": 400}}
+			d.put(t, "AuditLog", al, 1)
+		}, "the documents"},
+		"a catalogue that does not compile": {func(t *testing.T, d *docs) {
+			c := catalogueItem()
+			c["schemas"] = []any{
+				map[string]any{"name": "defs.schema.json", "json": `{"$defs":{}}`},
+				map[string]any{"name": "example.thing.create.schema.json", "json": `{"type":"nonsense"}`},
+			}
+			d.put(t, "AuditCatalogue", c, 1)
+		}, "the documents"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDocs(t)
+			d.put(t, "AuditLog", auditLogItem(), 1)
+			d.put(t, "AuditCatalogue", catalogueItem(), 1)
+			tc.edit(t, d)
+			d.serveBeside(t)
+			if code, out := d.check(t, d.flags(t)); code != exitFailure || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit %d, want %d: %s", code, exitFailure, out)
+			}
+		})
+	}
+}
+
+// A file of pins that is not one is a usage error.
+func TestAPinsFileThatIsNotOneIsAUsageError(t *testing.T) {
+	for name, content := range map[string]string{
+		"not JSON":        "pins",
+		"no publisher":    `{"publishers":[]}`,
+		"no kid":          `{"publishers":[{"spki":"AA=="}]}`,
+		"not a P-384 key": `{"publishers":[{"kid":"p","spki":"AA=="}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDocs(t)
+			if err := os.WriteFile(filepath.Join(d.dir, "pins"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if code, out := d.check(t, d.flags(t)); code != exitUsage {
+				t.Fatalf("exit %d, want %d: %s", code, exitUsage, out)
+			}
+		})
+	}
+}

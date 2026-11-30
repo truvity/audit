@@ -233,32 +233,9 @@ func (s *Server) Init(ctx context.Context) error {
 	s.prefix = auditKind + "/" + s.logID + "/"
 	s.logName = auditKind + "/" + s.logID
 
-	actions := catalogue{}
-	for _, a := range cat.Actions {
-		actions[a] = struct{}{}
-	}
-	if len(actions) == 0 {
-		return errors.New("auditcatalogue: no action")
-	}
-	release := "v" + cat.Release
-	if !audit.ValidRelease(cat.Release) {
-		return errors.New("auditcatalogue: release is not a semantic version")
-	}
-	if cat.Policy == 0 || cat.Policy > audit.PolicyVersion {
-		return errors.New("auditcatalogue: policy is not one this writer reads (it needs a newer writer, or the catalogue names none)")
-	}
-	files := map[string]string{}
-	for name, doc := range cat.Schemas {
-		files[name] = doc
-	}
-	for a := range actions {
-		if _, ok := files[a+".schema.json"]; !ok {
-			return errors.New("auditcatalogue: an action has no schema")
-		}
-	}
-	schemas, err := audit.ParseSchemas(files)
+	actions, release, schemas, err := compileCatalogue(cat)
 	if err != nil {
-		return errors.New("auditcatalogue: the schemas do not compile")
+		return err
 	}
 	s.chk = checker{scope: s.cfg.Scope, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32)}
 
@@ -275,6 +252,46 @@ func (s *Server) Init(ctx context.Context) error {
 	// The verifier key is public; an auditor needs it to verify the log.
 	slog.Info("the log key", "log", s.logName, "origin", s.origin, "verifier_key", s.key.verifierKey())
 	return nil
+}
+
+// CheckCatalogue checks an AuditCatalogue as a start does: its actions, its release, its policy, a schema for each action, and
+// the schemas compiled. A host checks a set of documents with it before it applies the set, so that a catalogue the writer
+// would refuse at a start never replaces the one in force.
+func CheckCatalogue(cat AuditCatalogue) error {
+	_, _, _, err := compileCatalogue(cat)
+	return err
+}
+
+// compileCatalogue checks an AuditCatalogue and returns its actions, its release with a "v", and its compiled schemas.
+func compileCatalogue(cat AuditCatalogue) (catalogue, string, *audit.Schemas, error) {
+	actions := catalogue{}
+	for _, a := range cat.Actions {
+		actions[a] = struct{}{}
+	}
+	if len(actions) == 0 {
+		return nil, "", nil, errors.New("auditcatalogue: no action")
+	}
+	release := "v" + cat.Release
+	if !audit.ValidRelease(cat.Release) {
+		return nil, "", nil, errors.New("auditcatalogue: release is not a semantic version")
+	}
+	if cat.Policy == 0 || cat.Policy > audit.PolicyVersion {
+		return nil, "", nil, errors.New("auditcatalogue: policy is not one this writer reads (it needs a newer writer, or the catalogue names none)")
+	}
+	files := map[string]string{}
+	for name, doc := range cat.Schemas {
+		files[name] = doc
+	}
+	for a := range actions {
+		if _, ok := files[a+".schema.json"]; !ok {
+			return nil, "", nil, errors.New("auditcatalogue: an action has no schema")
+		}
+	}
+	schemas, err := audit.ParseSchemas(files)
+	if err != nil {
+		return nil, "", nil, errors.New("auditcatalogue: the schemas do not compile")
+	}
+	return actions, release, schemas, nil
 }
 
 // Check reads what a start reads, without writing anything: the documents, the log key and the writer's state.

@@ -22,8 +22,6 @@ import (
 	"github.com/truvity/atoom/common/call"
 	"github.com/truvity/atoom/socket"
 	"github.com/truvity/atoom/source/appconfig"
-	"github.com/truvity/atoom/source/file"
-	sourcev1alpha1 "github.com/truvity/atoom/source/gen/atoom/source/v1alpha1"
 	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 	"github.com/truvity/atoom/transport/nats"
 
@@ -32,29 +30,6 @@ import (
 
 // errUsage marks a failure to build the host that is the flags' fault.
 var errUsage = errors.New("usage")
-
-// Source is the source port as the host reads it: Read, as the generated client, the in-process file driver and the in-process
-// AppConfig driver all have it.
-type Source interface {
-	Read(ctx context.Context, req *connect.Request[sourcev1alpha1.ReadRequest]) (*connect.Response[sourcev1alpha1.ReadResponse], error)
-}
-
-// DocumentLoader turns the signed documents of a source into the writer's documents, each verified against the publisher pins as signed
-// configuration (record 0020, "The configuration before B7"). It is the seam of the adapter over the loader of audit's configuration
-// kinds, which comes in a pull request of its own.
-type DocumentLoader interface {
-	Load(ctx context.Context, src Source, pins []byte) (writerd.Documents, error)
-}
-
-// loader is the host's DocumentLoader; a test replaces it.
-var loader DocumentLoader = noLoader{}
-
-// noLoader is the loader until the adapter exists: no writer starts without verified documents.
-type noLoader struct{}
-
-func (noLoader) Load(context.Context, Source, []byte) (writerd.Documents, error) {
-	return nil, errors.New("the loader of the signed documents is not built yet")
-}
 
 // The constructors of the clients of the cloud, which a test replaces.
 var (
@@ -109,7 +84,8 @@ func (h *host) close() {
 	}
 }
 
-// build makes the four ports of the flags and the writer on them. It reaches no service but the NATS server and the source.
+// build makes the four ports of the flags and the writer on them. It reaches no service but the source of the documents and the NATS
+// server.
 func build(ctx context.Context, f flags) (*host, error) {
 	h := &host{}
 	ok := false
@@ -118,9 +94,9 @@ func build(ctx context.Context, f flags) (*host, error) {
 			h.close()
 		}
 	}()
-	pins, err := os.ReadFile(f.publisherPins)
+	docs, err := h.openDocuments(ctx, f)
 	if err != nil {
-		return nil, fmt.Errorf("%w: --publisher-pins: %w", errUsage, err)
+		return nil, fmt.Errorf("the documents: %w", err)
 	}
 	tr, err := h.transport(ctx, f)
 	if err != nil {
@@ -129,14 +105,6 @@ func build(ctx context.Context, f flags) (*host, error) {
 	blob, err := h.blob(ctx, f)
 	if err != nil {
 		return nil, err
-	}
-	src, err := h.source(ctx, f)
-	if err != nil {
-		return nil, err
-	}
-	docs, err := loader.Load(ctx, src, pins)
-	if err != nil {
-		return nil, fmt.Errorf("the documents: %w", err)
 	}
 	keys := sealv1alpha1connect.NewSealServiceClient(h.dial(f.sealSocket), "http://seal", call.ClientOptions()...)
 	s, err := writerd.New(writerd.Config{
@@ -234,24 +202,3 @@ func (h *host) blob(ctx context.Context, f flags) (writerd.Blob, error) {
 
 // noS3 stands in for the S3 client while the flags are checked; it is never called.
 type noS3 struct{ s3.API }
-
-// source is the source switch: the file driver over a directory, or the AppConfig driver, both in the process.
-func (h *host) source(ctx context.Context, f flags) (Source, error) {
-	if f.configDir != "" {
-		dir, err := file.Open(f.configDir)
-		if err != nil {
-			return nil, fmt.Errorf("%w: --config-dir: %w", errUsage, err)
-		}
-		h.closers = append(h.closers, func() { _ = dir.Close() })
-		return file.New(file.Options{Dir: dir})
-	}
-	api, err := newAppConfigClient(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("the AWS configuration: %w", err)
-	}
-	svc, err := appconfig.New(appconfig.Options{AppConfig: api, Application: f.appConfigApp, Environment: f.appConfigEnv})
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errUsage, err)
-	}
-	return svc, nil
-}

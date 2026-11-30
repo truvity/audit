@@ -9,14 +9,14 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.0
-	github.com/truvity/atoom/blocks/seal v0.12.0
-	github.com/truvity/atoom/common v0.12.0
-	github.com/truvity/atoom/key v0.12.0
-	github.com/truvity/atoom/key/awskms v0.12.0
-	github.com/truvity/atoom/key/software v0.12.0
-	github.com/truvity/atoom/socket v0.12.0
-	github.com/truvity/atoom/store v0.12.0
-	github.com/truvity/atoom/store/dynamodb v0.12.0
+	github.com/truvity/atoom/blocks/seal v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/common v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/key v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/key/awskms v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/key/software v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/socket v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/store v0.12.1-0.20261130194605-18f090699fe6
+	github.com/truvity/atoom/store/dynamodb v0.12.1-0.20261130194605-18f090699fe6
 )
 
 require (

@@ -56,8 +56,8 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atoom-common"
-version = "0.9.0"
-source = "git+https://github.com/truvity/atoom?tag=v0.9.0#b3c5c78c49c03f671a6f396d7a23a21c3d388ceb"
+version = "0.12.0"
+source = "git+https://github.com/truvity/atoom?rev=18f090699fe6f97b2bbcd3066c6ea5628d329af8#18f090699fe6f97b2bbcd3066c6ea5628d329af8"
 dependencies = [
  "base64 0.22.1",
  "buffa",
@@ -68,8 +68,8 @@ dependencies = [
 
 [[package]]
 name = "atoom-socket"
-version = "0.9.0"
-source = "git+https://github.com/truvity/atoom?tag=v0.9.0#b3c5c78c49c03f671a6f396d7a23a21c3d388ceb"
+version = "0.12.0"
+source = "git+https://github.com/truvity/atoom?rev=18f090699fe6f97b2bbcd3066c6ea5628d329af8#18f090699fe6f97b2bbcd3066c6ea5628d329af8"
 dependencies = [
  "anyhow",
  "atoom-common",
@@ -88,8 +88,8 @@ dependencies = [
 
 [[package]]
 name = "atoom-transport"
-version = "0.9.0"
-source = "git+https://github.com/truvity/atoom?tag=v0.9.0#b3c5c78c49c03f671a6f396d7a23a21c3d388ceb"
+version = "0.12.0"
+source = "git+https://github.com/truvity/atoom?rev=18f090699fe6f97b2bbcd3066c6ea5628d329af8#18f090699fe6f97b2bbcd3066c6ea5628d329af8"
 dependencies = [
  "buffa",
  "buffa-types",
@@ -1470,7 +1470,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys",

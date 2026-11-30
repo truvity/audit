@@ -10,10 +10,10 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/truvity/atoom/common v0.9.0 h1:sC1pddIqw0yB4RHWFgA0UFVfzblT3UfOgF0N8TB7weI=
-github.com/truvity/atoom/common v0.9.0/go.mod h1:j4/sfCnyowvfb+0FP6lFT5tOAU8d/xStWPJZxiy3Rcw=
-github.com/truvity/atoom/transport v0.9.0 h1:y3Yemd3h4nmGCOdlN+bZVMfdg6t3gT2zmKR/s+448VI=
-github.com/truvity/atoom/transport v0.9.0/go.mod h1:JDwL0j5t3Pc8XrAQZFbkgbQfMo4du/JN7E39Xp6SQPw=
+github.com/truvity/atoom/common v0.12.1-0.20261130194605-18f090699fe6 h1:KvCl6UHLSftHtQ25nqYNpBUqXgJRnLps9EaE6RotVfk=
+github.com/truvity/atoom/common v0.12.1-0.20261130194605-18f090699fe6/go.mod h1:j4/sfCnyowvfb+0FP6lFT5tOAU8d/xStWPJZxiy3Rcw=
+github.com/truvity/atoom/transport v0.12.1-0.20261130194605-18f090699fe6 h1:121ItKDoxBAbx+Y8N7Pa9nd8prcui+dLzIHiuFCe3Vo=
+github.com/truvity/atoom/transport v0.12.1-0.20261130194605-18f090699fe6/go.mod h1:NW2AME92BCY+2OuI2uN4009BmmKSpYX25JcOlELtDv0=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=

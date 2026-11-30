@@ -300,7 +300,7 @@ func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
 	if k.verifierKey() != strings.TrimSpace(string(vkeyText)) {
 		t.Fatalf("the verifier key text changed: %q", k.verifierKey())
 	}
-	s := &Server{key: k, origin: parts[0]}
+	l := &tlogW{key: k, origin: parts[0]}
 	files := []string{filepath.Join(dir, "log", "checkpoint")}
 	hist, err := filepath.Glob(filepath.Join(dir, "log", "checkpoints", "*"))
 	if err != nil || len(hist) != 2 {
@@ -311,7 +311,7 @@ func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cp, err := s.openNote(raw)
+		cp, err := openNote(l, raw)
 		if err != nil {
 			t.Fatalf("%s: %v", p, err)
 		}
@@ -323,7 +323,7 @@ func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
 	raw, _ := os.ReadFile(files[0])
 	bad := append([]byte{}, raw...)
 	bad[len(bad)-10] ^= 1
-	if _, err := s.openNote(bad); err == nil {
+	if _, err := openNote(l, bad); err == nil {
 		t.Fatal("a damaged signature opened")
 	}
 }
@@ -333,7 +333,7 @@ func TestWriterReadsCheckpointsOfTheFormerWriter(t *testing.T) {
 // verifies: REQ-SEC-018, REQ-AUDIT-040
 func TestOpenNoteRefusesABadRepeatOfTheLogKey(t *testing.T) {
 	lk, priv := testLogKey(t)
-	s := &Server{key: lk, origin: testOrigin}
+	l := &tlogW{key: lk, origin: testOrigin}
 	body := checkpointBody(testOrigin, 3, tlog.Hash{3}, 0)
 	good, err := lk.signedNote(body, signSHA256(priv))
 	if err != nil {
@@ -362,7 +362,7 @@ func TestOpenNoteRefusesABadRepeatOfTheLogKey(t *testing.T) {
 		"garbage first, then good":    {text + "\n" + garbage + goodLine, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cp, err := s.openNote([]byte(c.note))
+			cp, err := openNote(l, []byte(c.note))
 			if c.ok != (err == nil) {
 				t.Fatalf("accepted = %v, err %v", err == nil, err)
 			}

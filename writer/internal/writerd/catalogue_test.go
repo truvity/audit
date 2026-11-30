@@ -153,7 +153,7 @@ func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheCatalogue(t *testing.T
 	c := exampleChecker(t)
 	for _, ex := range exampleCases(t) {
 		t.Run(ex.Name, func(t *testing.T) {
-			if _, rej := c.check(ex.UID, ex.Actor, []byte(ex.Expected), 0); rej != nil {
+			if _, rej := c.check(ex.UID, ex.Actor, []byte(ex.Expected)); rej != nil {
 				t.Fatalf("refused: %v", rej)
 			}
 		})
@@ -190,7 +190,7 @@ func TestTheWriterRefusesAProductObjectThatDoesNotValidate(t *testing.T) {
 		}, "unmapped.example.lost.total"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, rej := c.check(base.UID, base.Actor, mutate(tc.f), 0)
+			_, rej := c.check(base.UID, base.Actor, mutate(tc.f))
 			if rej == nil || rej.Reason != reasonSchema || rej.Path != tc.path {
 				t.Fatalf("rejection = %v, want schema at %s", rej, tc.path)
 			}
@@ -200,7 +200,7 @@ func TestTheWriterRefusesAProductObjectThatDoesNotValidate(t *testing.T) {
 	ok := mutate(func(s map[string]any) {
 		s["lost"] = map[string]any{"process": "0123456789abcdef", "total": int64(3), "since": int64(1793750400000)}
 	})
-	if _, rej := c.check(base.UID, base.Actor, ok, 0); rej != nil {
+	if _, rej := c.check(base.UID, base.Actor, ok); rej != nil {
 		t.Fatalf("a record with the note of lost facts: %v", rej)
 	}
 }
@@ -219,7 +219,7 @@ func TestTheWriterRefusesARecordOfAReleaseNewerThanTheCatalogue(t *testing.T) {
 			t.Fatal(err)
 		}
 		v.(map[string]any)["metadata"].(map[string]any)["product"].(map[string]any)["version"] = version
-		_, rej := c.check(base.UID, "key@dev", canonical(t, v), 0)
+		_, rej := c.check(base.UID, "key@dev", canonical(t, v))
 		return rej
 	}
 	for _, v := range []string{"2.3.0", "2.2.9", "2.3.0-rc.1", "1.9.0", "2.3.0+build.5", "0.0.0-dev"} {
@@ -318,7 +318,7 @@ func TestAValidationThatDoesNotFinishInTimeIsARetryAndNotARefusal(t *testing.T) 
 		}
 		answered := make(chan *rejection, 1)
 		go func() {
-			_, rej := c.check(base.UID, base.Actor, []byte(base.Expected), 0)
+			_, rej := c.check(base.UID, base.Actor, []byte(base.Expected))
 			answered <- rej
 		}()
 		var rej *rejection

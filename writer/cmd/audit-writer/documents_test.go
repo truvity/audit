@@ -24,6 +24,8 @@ import (
 	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
 	"github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
 	"github.com/truvity/atoom/socket"
+
+	configv1alpha1 "github.com/truvity/audit/config/gen/audit/config/v1alpha1"
 )
 
 // docs is a directory of signed documents, as --config-dir reads it, and the file of the pins of the key that signed them.
@@ -82,9 +84,24 @@ func (d *docs) pinsNamed(t *testing.T, name, kid string, pub *ecdsa.PublicKey) s
 // serialisation whose protected header names the kind and the seq (atoom's policy loader).
 func (d *docs) put(t *testing.T, kind string, item map[string]any, seq uint64) {
 	t.Helper()
+	d.putItems(t, kind, map[string]any{"default": item}, seq)
+}
+
+// putMeters signs a Meter document of the items, by name; none is the document of a project with no meter.
+func (d *docs) putMeters(t *testing.T, items map[string]any, seq uint64) {
+	t.Helper()
+	if items == nil {
+		items = map[string]any{}
+	}
+	d.putItems(t, "Meter", items, seq)
+}
+
+// putItems signs a document of the kind whose payload maps each item's id to the item.
+func (d *docs) putItems(t *testing.T, kind string, items map[string]any, seq uint64) {
+	t.Helper()
 	b64 := base64.RawURLEncoding
 	h, _ := json.Marshal(map[string]any{"alg": "ES384", "kid": "publisher-1", "seq": seq, "kind": kind})
-	payload, _ := json.Marshal(map[string]any{"default": item})
+	payload, _ := json.Marshal(items)
 	protected, p64 := b64.EncodeToString(h), b64.EncodeToString(payload)
 	sum := sha512.Sum384([]byte(protected + "." + p64))
 	r, s, err := ecdsa.Sign(rand.Reader, d.key, sum[:])
@@ -95,7 +112,7 @@ func (d *docs) put(t *testing.T, kind string, item map[string]any, seq uint64) {
 	r.FillBytes(sig[:48])
 	s.FillBytes(sig[48:])
 	doc, _ := json.Marshal(map[string]any{"payload": p64, "signatures": []map[string]string{{"protected": protected, "signature": b64.EncodeToString(sig)}}})
-	name := map[string]string{"AuditLog": "audit-log", "AuditCatalogue": "audit-catalogue"}[kind]
+	name := map[string]string{"AuditLog": "audit-log", "AuditCatalogue": "audit-catalogue", "Meter": "meter"}[kind]
 	if err := os.WriteFile(filepath.Join(d.dir, "c", name+".jws"), doc, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +215,7 @@ func TestCheckPassesOnSignedDocumentsOfItsProject(t *testing.T) {
 	d := newDocs(t)
 	d.put(t, "AuditLog", auditLogItem(), 1)
 	d.put(t, "AuditCatalogue", catalogueItem(), 1)
+	d.putMeters(t, nil, 1)
 	d.serveBeside(t)
 	if code, out := d.check(t, d.flags(t)); code != exitOK {
 		t.Fatalf("exit %d: %s", code, out)
@@ -263,6 +281,7 @@ func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
 			d := newDocs(t)
 			d.put(t, "AuditLog", auditLogItem(), 1)
 			d.put(t, "AuditCatalogue", catalogueItem(), 1)
+			d.putMeters(t, nil, 1)
 			if tc.edit != nil {
 				tc.edit(t, d)
 			}
@@ -305,5 +324,45 @@ func TestAPinsFileThatIsNotOneIsAUsageError(t *testing.T) {
 				t.Fatalf("exit %d, want %d: %s", code, exitUsage, out)
 			}
 		})
+	}
+}
+
+// The writer's documents carry the meters: the catalogue's action_meters (record 0028) and the Meter items, by name, with their unit,
+// kind, outcomes and whether retired. A check passes on a metered catalogue and its Meter document, and no writer starts without a
+// Meter document.
+//
+// verifies: REQ-AUDIT-109
+func TestTheDocumentsCarryTheMetersOfEachAction(t *testing.T) {
+	d := newDocs(t)
+	d.put(t, "AuditLog", auditLogItem(), 1)
+	c := catalogueItem()
+	c["action_meters"] = []any{map[string]any{"action": "example.thing.create", "meters": []string{"example.things"}}}
+	d.put(t, "AuditCatalogue", c, 1)
+	d.putMeters(t, map[string]any{
+		"example.things": map[string]any{"name": "example.things", "unit": "things", "kind": "count"},
+		"example.bytes":  map[string]any{"name": "example.bytes", "unit": "bytes", "kind": "gauge", "combine": "max", "outcomes": []string{"success", "failure"}, "retired": true},
+	}, 1)
+	d.serveBeside(t)
+	if code, out := d.check(t, d.flags(t)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+
+	cat := catalogueOf(&configv1alpha1.AuditCatalogue{Release: "1.4.0", Policy: 1, Actions: []string{"example.thing.create"},
+		ActionMeters: []*configv1alpha1.ActionMeters{{Action: "example.thing.create", Meters: []string{"example.things"}}}})
+	if got := cat.ActionMeters["example.thing.create"]; len(got) != 1 || got[0] != "example.things" {
+		t.Fatalf("action meters %v", cat.ActionMeters)
+	}
+	ms := metersOf(map[string]*configv1alpha1.Meter{
+		"example.bytes": {Name: "example.bytes", Unit: "bytes", Kind: "gauge", Combine: "max", Outcomes: []string{"success", "failure"}, Retired: true},
+	})
+	if m := ms["example.bytes"]; m.Unit != "bytes" || m.Kind != "gauge" || len(m.Outcomes) != 2 || !m.Retired {
+		t.Fatalf("meters %v", ms)
+	}
+
+	if err := os.Remove(filepath.Join(d.dir, "c", "meter.jws")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := d.check(t, d.flags(t)); code != exitFailure || !strings.Contains(out, "read meter: not_found") {
+		t.Fatalf("without a Meter document: exit %d: %s", code, out)
 	}
 }

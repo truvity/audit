@@ -3,13 +3,12 @@ package writerd
 import (
 	"testing"
 
-	configv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/config/v2alpha1"
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
 // openAuditTable is the action table of the test emitters: the actions these tests make records of, with schemas that
-// accept any object. The tests probe the writer, which has its own catalogue; what the schemas of the table of sluis
-// refuse is tested in kits/go/audit.
+// accept any object. The tests probe the writer, which has its own catalogue; what the schemas of a table refuse is
+// tested in the emitter module.
 func openAuditTable(t testing.TB) *audit.Table {
 	t.Helper()
 	row := func(name string) audit.Row {
@@ -44,11 +43,10 @@ func openSchemas(actions ...string) *audit.Schemas {
 }
 
 // openCatalogue is the AuditCatalogue of a release with schemas that accept any object.
-func openCatalogue(release string, actions ...string) *configv2alpha1.AuditCatalogue {
-	c := &configv2alpha1.AuditCatalogue{Release: release, Actions: actions, Policy: audit.PolicyVersion}
-	c.Schemas = append(c.Schemas, &configv2alpha1.AuditSchema{Name: audit.DefsName, Json: `{}`})
+func openCatalogue(release string, actions ...string) *AuditCatalogue {
+	c := &AuditCatalogue{Release: release, Actions: actions, Policy: audit.PolicyVersion, Schemas: map[string]string{audit.DefsName: `{}`}}
 	for _, a := range actions {
-		c.Schemas = append(c.Schemas, &configv2alpha1.AuditSchema{Name: a + ".schema.json", Json: `{"type":"object"}`})
+		c.Schemas[a+".schema.json"] = `{"type":"object"}`
 	}
 	return c
 }

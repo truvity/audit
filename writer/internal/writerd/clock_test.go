@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (

@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"sort"
 
-	"github.com/truvity/sluis/v2/kits/go/audit"
+	audit "github.com/truvity/audit/emitter"
 )
 
 // An entry of the log is RFC 8785 canonical JSON of one of two kinds (0029, "Sealing" and "Encryption").
@@ -24,9 +24,13 @@ const (
 	entrySeal   = "seal"
 )
 
-// recordEntry builds the entry of one sealed record. tenant is the tenant the record was routed to (REQ-AUDIT-020:
-// the operator's own tenant when the record names none).
+// recordEntry builds the entry of one sealed record. tenant is the tenant the record names; a record that names none has
+// no metadata.tenant_uid in its envelope either, and is sealed under the scope's own evidence key (audit's record 0020).
 func recordEntry(info recordInfo, tenant string, sealed []byte, instance string, recordedMS int64) ([]byte, error) {
+	md := map[string]any{"uid": info.uid}
+	if tenant != "" {
+		md["tenant_uid"] = tenant
+	}
 	return audit.Canonical(map[string]any{
 		"entry":       entryRecord,
 		"time":        info.timeMS,
@@ -34,7 +38,7 @@ func recordEntry(info recordInfo, tenant string, sealed []byte, instance string,
 		"activity_id": info.activityID,
 		"status_id":   info.statusID,
 		"actor":       map[string]any{"user": map[string]any{"type_id": info.actorTypeID}},
-		"metadata":    map[string]any{"uid": info.uid, "tenant_uid": tenant},
+		"metadata":    md,
 		"sealed":      base64.StdEncoding.EncodeToString(sealed),
 		"writer":      map[string]any{"instance": instance, "recorded_at": recordedMS},
 	})

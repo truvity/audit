@@ -1,5 +1,3 @@
-//go:build sluis_test
-
 package writerd
 
 import (
@@ -57,7 +55,7 @@ func TestTheLogHoldsOnlyRecordsAndSealEntries(t *testing.T) {
 	e.start()
 
 	// Good records, a repeat, a refusal, and two messages that try to put a catalogue document and a schema entry
-	// into the log as if they were records: the writer reads the catalogue from store@ and never writes it.
+	// into the log as if they were records: the writer reads the catalogue from its documents and never writes it.
 	a := newMessage(t, em, "key.sign", "acme")
 	good := []message{a, newMessage(t, em, "store.start", ""), newMessage(t, em, "key.sign", "globex"), a}
 	for _, m := range good {
@@ -66,8 +64,8 @@ func TestTheLogHoldsOnlyRecordsAndSealEntries(t *testing.T) {
 	e.push(newMessage(t, em, "key.nothing", "acme"))
 	catalogueDoc := canonical(t, map[string]any{"release": "0.0.0", "actions": []any{"key.sign", "store.start"}})
 	schemaEntry := canonical(t, map[string]any{"entry": "schema", "schema": map[string]any{"type": "object"}})
-	e.tr.push(&transportv1alpha1.AuditMessage{Uid: "catalogue-doc", Record: catalogueDoc})
-	e.tr.push(&transportv1alpha1.AuditMessage{Uid: "schema-entry", Record: schemaEntry})
+	e.tr.push(&transportv1alpha1.Message{Id: "catalogue-doc", Payload: catalogueDoc})
+	e.tr.push(&transportv1alpha1.Message{Id: "schema-entry", Payload: schemaEntry})
 	const sent = 4 + 1 + 2
 	wait(t, "every message to be acknowledged", func() bool { return e.tr.ackedCount() == sent })
 
@@ -162,10 +160,10 @@ func checkpointFiles(t *testing.T, e *env) []string {
 
 // verifies: REQ-AUDIT-125
 func TestEachWriterInstanceSignsItsCheckpointsWithItsOwnLogKey(t *testing.T) {
-	// Two installations, each with its own key@ and so its own log key, and the same project and origin.
-	// The keys differ by construction (each fake key@ makes its own). What the test proves is that the writer signs
-	// every checkpoint with the one key key@ gives it for audit-log; one key per instance, used by that instance
-	// only, is key@'s part and is not tested here.
+	// Two installations, each with its own seal host and so its own log key, and the same project and origin.
+	// The keys differ by construction (each fake seal port makes its own). What the test proves is that the writer signs
+	// every checkpoint with the one key the seal port gives it for log; one key per log, used by its writer only, is
+	// the seal host's part and is not tested here.
 	a, b := newEnv(t), newEnv(t)
 	b.cfg.Instance = "node-2"
 	ema, emb := emitterOf(t, a), emitterOf(t, b)
@@ -206,16 +204,16 @@ func TestEachWriterInstanceSignsItsCheckpointsWithItsOwnLogKey(t *testing.T) {
 				t.Fatalf("%s writer: %s verifies with the other writer's key", c.name, filepath.Base(p))
 			}
 		}
-		// The CLI an auditor runs says the same.
-		if out, code := verifyWithCLI(t, c.e.logDir(), c.e.verifier()); code != 0 {
-			t.Fatalf("%s writer: sluis audit verify with its key exited %d: %s", c.name, code, out)
+		// The verifier an auditor runs says the same.
+		if _, err := verifyLog(c.e.logDir(), c.e.verifier()); err != nil {
+			t.Fatalf("%s writer: the log does not verify with its key: %v", c.name, err)
 		}
 		other := a
 		if c.e == a {
 			other = b
 		}
-		if out, code := verifyWithCLI(t, c.e.logDir(), other.verifier()); code == 0 {
-			t.Fatalf("%s writer: sluis audit verify accepted the log with the other writer's key: %s", c.name, out)
+		if out, err := verifyLog(c.e.logDir(), other.verifier()); err == nil {
+			t.Fatalf("%s writer: the log verified with the other writer's key: %s", c.name, out)
 		}
 	}
 }

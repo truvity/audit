@@ -1,12 +1,8 @@
-//go:build sluis_test
-
 package writerd
 
 import (
 	"strings"
 	"testing"
-
-	configv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/config/v2alpha1"
 )
 
 // stateWrites counts the conditional puts of the writer's state that the fakes saw.
@@ -110,7 +106,7 @@ func TestTheWriterStartsOnlyWithAnExplicitLockMode(t *testing.T) {
 	}{{"none", true}, {"removable", true}, {"compliance", true}, {"", false}, {"governance", false}, {"None", false}} {
 		t.Run("mode="+tc.mode, func(t *testing.T) {
 			e := newEnv(t)
-			e.store.items["audit-log"].(*configv2alpha1.AuditLog).LockMode = tc.mode
+			e.docs.log.LockMode = tc.mode
 			err := e.writer().Init(t.Context())
 			if (err == nil) != tc.ok {
 				t.Fatalf("Init with lock mode %q = %v, want ok=%v", tc.mode, err, tc.ok)

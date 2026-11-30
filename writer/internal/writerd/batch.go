@@ -7,23 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/truvity/atoom/common/refusal"
+	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
 	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	keyv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/key/v2alpha1"
-	policyv2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/policy/v2alpha1"
-	typev2alpha1 "github.com/truvity/sluis/v2/gen/go/sluis/type/v2alpha1"
-	"github.com/truvity/sluis/v2/kits/go/audit"
+
+	audit "github.com/truvity/audit/emitter"
 )
 
-// writerName is the name policy knows the writer by (decision D-6: the audit pieces are principals).
-const writerName = "writer"
-
-// accepted is a message that passed the checks, with the tenant it is routed to.
+// accepted is a message that passed the checks, with the tenant it is sealed under ("" for the scope's own).
 type accepted struct {
 	d      *transportv1alpha1.Delivery
 	info   recordInfo
@@ -42,11 +36,10 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		refused []refusedMessage
 		dupes   int
 		inBatch = map[string]struct{}{}
-		grants  = grantCache{}
 	)
 	for _, d := range ds {
 		m := d.GetMessage()
-		if _, twice := inBatch[m.GetUid()]; twice {
+		if _, twice := inBatch[m.GetId()]; twice {
 			dupes++
 			continue
 		}
@@ -56,10 +49,10 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 			info recordInfo
 			rej  *rejection
 		)
-		if s.slowAttempts(m.GetUid()) >= maxSlowAttempts {
+		if s.slowAttempts(m.GetId()) >= maxSlowAttempts {
 			rej = &rejection{reasonSchema, "record"}
 		} else {
-			info, rej = s.chk.check(m.GetUid(), d.GetEmitter(), m.GetRecord(), len(m.GetUsage()))
+			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), m.GetPayload(), usageParts(m.GetPayload()))
 		}
 		if rej != nil && rej.Reason == reasonRetry && rej.Path == pathStuck {
 			// Validations that timed out are still running (the engine, or the board's CPU, is stuck). No attempt is charged to
@@ -71,15 +64,15 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 			// The validation did not finish in time. A slow moment (a re-sync, a loaded CPU) must not take a legitimate record out
 			// of the log, so the first attempts give the batch back with a loud error and the transport delivers it again;
 			// only a record that times out maxSlowAttempts times is refused as it would be for a schema it fails.
-			n := s.slowAttempt(m.GetUid())
-			slog.Error("the schema validation of a record did not finish in time", "uid", bounded(m.GetUid()), "attempt", n, "of", maxSlowAttempts)
+			n := s.slowAttempt(m.GetId())
+			slog.Error("the schema validation of a record did not finish in time", "uid", bounded(m.GetId()), "attempt", n, "of", maxSlowAttempts)
 			if n < maxSlowAttempts {
 				return fmt.Errorf("validation of a record did not finish in time (attempt %d of %d): the batch is delivered again", n, maxSlowAttempts)
 			}
 			rej = &rejection{reasonSchema, "record"}
 		}
 		if rej == nil {
-			rej = timeRefusal(info, m.GetUid(), nowMS, trust.ok)
+			rej = timeRefusal(info, m.GetId(), nowMS, trust.ok)
 		}
 		if rej != nil {
 			refused = append(refused, refusedMessage{d, rej})
@@ -87,7 +80,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		}
 		// Only a message the checks took is looked up, and by then its time is inside the window: a refusal never
 		// reads a segment, so a damaged one cannot make a message that would be quarantined fatal.
-		seen, err := s.state.seenID(ctx, m.GetUid())
+		seen, err := s.state.seenID(ctx, m.GetId())
 		if err != nil {
 			if errors.Is(err, ErrSeenSegment) {
 				return &fatalError{err} // an id that cannot be looked up is never taken as new
@@ -98,17 +91,15 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 			dupes++
 			continue
 		}
-		tenant := info.tenant
-		if tenant == "" {
-			tenant = s.defaultTenant // REQ-AUDIT-020, 0029: a record of no tenant belongs to the operator's own
-		}
-		inBatch[m.GetUid()] = struct{}{}
-		acc = append(acc, accepted{d, info, tenant})
+		// REQ-AUDIT-020: a record of no tenant is sealed under the scope's own evidence key, the seal scope "" (audit's
+		// record 0020: the default tenant of sluis's Boundary goes).
+		inBatch[m.GetId()] = struct{}{}
+		acc = append(acc, accepted{d, info, info.tenant})
 	}
 
 	// A refusal is reported before anything is acknowledged: it is never silently dropped.
 	for _, r := range refused {
-		if err := s.quarantine(ctx, grants, r, nowMS); err != nil {
+		if err := s.quarantine(ctx, r, nowMS); err != nil {
 			return fmt.Errorf("report a refused message: %w", err)
 		}
 	}
@@ -119,7 +110,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		slog.Error("an audit batch refused messages", "refused", len(refused), "taken", len(acc), "reasons", reasonCounts(refused))
 	}
 	if len(acc) > 0 || len(refused) > 0 {
-		entries, err := s.sealEntries(ctx, grants, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks()}, nowMS)
+		entries, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks()}, nowMS)
 		if err != nil {
 			return err
 		}
@@ -152,95 +143,18 @@ type refusedMessage struct {
 	rej *rejection
 }
 
-// grantCache holds the sealed grants one batch has asked policy for, by tenant, that carry no expiry and so cannot be
-// kept: a grant with an expiry is kept by the writer (heldGrant) and not here.
-type grantCache map[string][]byte
-
-// grantMargin is how long before its expiry the writer stops presenting a grant it holds (ADR 0007, "Sealed grants":
-// a grant is reusable for about 60 seconds). key@ judges the expiry on its own clock and allows a skew of five seconds
-// either way, so a grant that the writer still presents when it is about to die could be refused in the middle of a
-// batch; ten seconds is the room for that, for a batch that began just before the margin, and for a clock that is a
-// little apart from policy's. The writer therefore makes one decision about every 50 seconds when it is busy.
-const grantMargin = 10 * time.Second
-
-// heldGrant is a grant the writer keeps for a tenant until it nears its expiry.
-type heldGrant struct {
-	sealed []byte
-	// until is the wall-clock time after which the grant is no longer presented: policy's expiry less grantMargin.
-	until time.Time
-	// monoUntil bounds the same on the clock that does not step, counted from when the grant arrived, so that a wall
-	// clock set back cannot keep a grant past its life.
-	monoUntil time.Duration
-}
-
-// usable says whether the writer may still present the grant.
-func (h heldGrant) usable(now time.Time, mono time.Duration) bool {
-	return len(h.sealed) > 0 && now.Before(h.until) && mono < h.monoUntil
-}
-
-// grantFor returns the grant to seal a tenant's evidence with. The writer keeps the grant policy gave it, for the
-// grant's life less grantMargin, and presents it to key@ for every seal of every batch in that time; so a batch
-// whose records are the by-products of an earlier decision costs no decision of its own, and an idle log goes quiet
-// (ADR 0007: "reusable for about 60 seconds"; ADR 0029: none when idle). A refused, expired or denied grant is not
-// kept, a restart holds none, and nothing durable holds one.
-func (s *Server) grantFor(ctx context.Context, c grantCache, tenant string) ([]byte, error) {
-	if h, ok := s.held[tenant]; ok {
-		if h.usable(s.now(), s.mono()) {
-			return h.sealed, nil
-		}
-		delete(s.held, tenant)
-	}
-	if g, ok := c[tenant]; ok {
-		return g, nil
-	}
-	g, err := s.grant(ctx, tenant)
-	if err != nil {
-		return nil, err
-	}
-	if g.expires.IsZero() {
-		c[tenant] = g.sealed // policy named no expiry: the grant serves this batch only
-		return g.sealed, nil
-	}
-	if s.held == nil {
-		s.held = map[string]heldGrant{}
-	}
-	// The expiry is policy's word: the grant is kept for the life it states less the margin, counted from now on both
-	// clocks, and never for more than a grant may live. A far-future expiry therefore buys nothing; key@ judges the
-	// real one.
-	life := min(g.expires.Sub(s.now()), maxGrantLife) - grantMargin
-	if life <= 0 {
-		c[tenant] = g.sealed // it dies before it could be reused: it serves this batch only
-		return g.sealed, nil
-	}
-	s.held[tenant] = heldGrant{sealed: g.sealed, until: s.now().Add(life), monoUntil: s.mono() + life}
-	return g.sealed, nil
-}
-
-// reasonGrant is the word key@ refuses with when the grant is missing, unreadable, for another holder, tenant or
-// operation, or expired (permission_denied/grant, actors/key/internal/keyd/grant.go, checkGrant).
-const reasonGrant = "grant"
-
-// dropGrant forgets the grant held for a tenant, after key@ refused it: the next seal asks policy again. Only a refusal
-// that names the grant drops it. Any other refusal (a tenant whose evidence key is gone, a rule) says nothing against
-// the grant, and dropping it would cost one decision and one record for every retry of a batch that cannot be sealed.
-func (s *Server) dropGrant(tenant string, err error) {
-	if r, ok := refusal.Reason(err); ok && r == reasonGrant {
-		delete(s.held, tenant)
-	}
-}
-
 // quarantineKind is the kind of the address a refused message is sealed at; the id is
 // <project>/quarantine/<log>/<SHA-384 of the message>.
 const quarantineKind = "audit-quarantine"
 
 // quarantine keeps a refused message until an operator releases it (0029, "Sealing": quarantined and reported; 0030:
-// not lost). The whole message, record and usage parts as the transport delivered them, is sealed under the
-// evidence key of the tenant its record names (the operator's own when the record names none or cannot be read),
-// with a grant from policy, and written once to quarantine/<SHA-384>. Beside the envelope the object holds the
-// reason, the field path, the emitter, the size and the digest in clear, and no value of the record: a record that
-// fails its checks may hold what 0030 keeps out of a record. The caller acknowledges only after this returns. The
-// object is named by the digest, so a message delivered again is kept once.
-func (s *Server) quarantine(ctx context.Context, grants grantCache, r refusedMessage, nowMS int64) error {
+// not lost). The whole message, as the transport delivered it, is sealed under the evidence key of the tenant its
+// record names (the scope's own when the record names none or cannot be read), and written once to
+// quarantine/<SHA-384>. Beside the envelope the object holds the reason, the field path, the emitter, the size, the
+// tenant (none for the scope's own) and the digest in clear, and no value of the record: a record that fails its
+// checks may hold what 0030 keeps out of a record. The caller acknowledges only after this returns. The object is
+// named by the digest, so a message delivered again is kept once.
+func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) error {
 	m := r.d.GetMessage()
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 	if err != nil {
@@ -248,34 +162,25 @@ func (s *Server) quarantine(ctx context.Context, grants grantCache, r refusedMes
 	}
 	sum := sha512.Sum384(raw)
 	name := hexOf(sum[:])
-	tenant := recordTenant(m.GetRecord())
-	if tenant == "" {
-		tenant = s.defaultTenant
-	}
-	g, err := s.grantFor(ctx, grants, tenant)
+	tenant := recordTenant(m.GetPayload())
+	envelope, err := s.seal(ctx, tenant, quarantineKind, SealID(s.project, "quarantine", s.logID, name), raw)
 	if err != nil {
-		return err
-	}
-	res, err := s.keys.Seal(ctx, connect.NewRequest(&keyv2alpha1.SealRequest{
-		Purpose:   evidencePurpose,
-		Address:   &typev2alpha1.Address{Kind: quarantineKind, Tenant: tenant, Id: SealID(s.project, "quarantine", s.logID, name)},
-		Plaintext: raw,
-		Grant:     g,
-	}))
-	if err != nil {
-		s.dropGrant(tenant, err)
 		return fmt.Errorf("seal a refused message: %w", err)
 	}
-	body, err := audit.Canonical(map[string]any{
+	report := map[string]any{
 		"at": nowMS, "emitter": bounded(r.d.GetEmitter()), "path": r.rej.Path, "reason": r.rej.Reason,
-		"sealed": base64.StdEncoding.EncodeToString(res.Msg.GetEnvelope()),
-		"sha384": name, "size": int64(len(raw)), "tenant": tenant, "uid": bounded(m.GetUid()),
-	})
+		"sealed": base64.StdEncoding.EncodeToString(envelope),
+		"sha384": name, "size": int64(len(raw)), "uid": bounded(m.GetId()),
+	}
+	if tenant != "" {
+		report["tenant"] = tenant
+	}
+	body, err := audit.Canonical(report)
 	if err != nil {
 		return err
 	}
 	slog.Error("an audit message was refused and quarantined", "reason", r.rej.Reason, "path", r.rej.Path,
-		"emitter", bounded(r.d.GetEmitter()), "uid", bounded(m.GetUid()), "sha384", name)
+		"emitter", bounded(r.d.GetEmitter()), "uid", bounded(m.GetId()), "sha384", name)
 	err = s.blob.create(ctx, "quarantine/"+name, body)
 	if errors.Is(err, errExists) {
 		return nil
@@ -297,26 +202,16 @@ func recordTenant(rec []byte) string {
 	return ""
 }
 
-// sealEntries seals each record under its tenant's evidence key, with a grant from policy for the batch, and
-// returns the entries of the batch in order, the seal entry last.
-func (s *Server) sealEntries(ctx context.Context, grants grantCache, acc []accepted, n batchCounts, nowMS int64) ([][]byte, error) {
+// sealEntries seals each record under its tenant's evidence key and returns the entries of the batch in order, the seal
+// entry last.
+func (s *Server) sealEntries(ctx context.Context, acc []accepted, n batchCounts, nowMS int64) ([][]byte, error) {
 	entries := make([][]byte, 0, len(acc)+1)
 	for _, a := range acc {
-		g, err := s.grantFor(ctx, grants, a.tenant)
+		envelope, err := s.seal(ctx, a.tenant, SealKind, SealID(s.project, auditKind, s.logID, a.info.uid), a.d.GetMessage().GetPayload())
 		if err != nil {
-			return nil, err
-		}
-		res, err := s.keys.Seal(ctx, connect.NewRequest(&keyv2alpha1.SealRequest{
-			Purpose:   evidencePurpose,
-			Address:   &typev2alpha1.Address{Kind: SealKind, Tenant: a.tenant, Id: SealID(s.project, auditKind, s.logID, a.info.uid)},
-			Plaintext: a.d.GetMessage().GetRecord(),
-			Grant:     g,
-		}))
-		if err != nil {
-			s.dropGrant(a.tenant, err)
 			return nil, fmt.Errorf("seal a record: %w", err)
 		}
-		e, err := recordEntry(a.info, a.tenant, res.Msg.GetEnvelope(), s.cfg.Instance, nowMS)
+		e, err := recordEntry(a.info, a.tenant, envelope, s.cfg.Instance, nowMS)
 		if err != nil {
 			return nil, err
 		}
@@ -329,42 +224,35 @@ func (s *Server) sealEntries(ctx context.Context, grants grantCache, acc []accep
 	return append(entries, seal), nil
 }
 
-// policyGrant is the grant policy gave, with the time it expires.
-type policyGrant struct {
-	sealed []byte
-	// expires is the expiry policy states, or the zero time when the answer names none.
-	expires time.Time
-}
-
-// maxGrantLife is the longest a grant lives (ADR 0007, "Sealed grants"; key@ refuses a longer one).
-const maxGrantLife = 60 * time.Second
-
-// grant asks policy for the grant that lets the writer seal a tenant's evidence (decision D-6: action audit.seal,
-// a built-in permit of the writer). A refusal is an error: the writer does not seal without one.
-func (s *Server) grant(ctx context.Context, tenant string) (policyGrant, error) {
-	res, err := s.pol.Decide(ctx, connect.NewRequest(&policyv2alpha1.DecideRequest{
-		Action:      "audit.seal",
-		Principal:   &policyv2alpha1.EntityRef{Type: "Actor", Id: writerName},
-		Resource:    &policyv2alpha1.EntityRef{Type: "Boundary", Id: s.cfg.Boundary},
-		Tenant:      tenant,
-		Actor:       &policyv2alpha1.ActorFacts{Name: writerName},
-		GrantKeyOps: []string{"seal"},
+// seal has the seal port seal a value under the evidence key of the tenant ("" is the scope's own), bound to its address
+// (SealAddress). The writer presents no grant: the seal host admits it by who it is (audit's record 0020, "The grants of
+// sluis's policy go"), and may make a missing key for the tenant.
+func (s *Server) seal(ctx context.Context, tenant, kind, id string, plaintext []byte) ([]byte, error) {
+	res, err := s.keys.Seal(ctx, connect.NewRequest(&sealv1alpha1.SealRequest{
+		Purpose:   evidencePurpose,
+		Scope:     tenant,
+		Address:   SealAddress(s.cfg.Scope, tenant, kind, id),
+		Plaintext: plaintext,
 	}))
 	if err != nil {
-		return policyGrant{}, fmt.Errorf("ask policy for a grant: %w", err)
+		return nil, err
 	}
-	if res.Msg.GetDecision() != policyv2alpha1.Decision_ALLOW || len(res.Msg.GetSealedGrant()) == 0 {
-		return policyGrant{}, errors.New("policy gave no grant to seal")
+	return res.Msg.GetEnvelope(), nil
+}
+
+// usageParts is the number of usage parts of a payload the writer cannot read yet: none for a bare record, which is RFC 8785
+// JSON and begins with "{", and one for any other payload, which is the versioned envelope of a message that carries usage
+// (docs/reference/emitters.md, "The message"). The usage step fixes the envelope; until then the check refuses the message
+// with the reason usage, as sluis's writer refused a message with a usage part.
+func usageParts(payload []byte) int {
+	if len(payload) > 0 && payload[0] == '{' {
+		return 0
 	}
-	g := policyGrant{sealed: res.Msg.GetSealedGrant()}
-	if e := res.Msg.GetExpiresAt(); e != nil && e.IsValid() {
-		g.expires = e.AsTime()
-	}
-	return g, nil
+	return 1
 }
 
 // write is the durable part of a batch, in the order of 0029: bundles and tiles, the state in one conditional put,
-// the checkpoint at checkpoints/<size>, and the pointer. The state comes before key@ is asked to sign: a stale writer
+// the checkpoint at checkpoints/<size>, and the pointer. The state comes before the seal port is asked to sign: a stale writer
 // loses the put and never signs, so it cannot leave a signed checkpoint of a fork behind. A crash after the state is
 // finished by the next start, which signs the missing checkpoint (recover).
 func (s *Server) write(ctx context.Context, entries [][]byte, ids []string, nowMS int64, trusted bool) error {
@@ -393,7 +281,7 @@ func (s *Server) ack(ctx context.Context, ds []*transportv1alpha1.Delivery) erro
 	for i, d := range ds {
 		ids[i] = d.GetDeliveryId()
 	}
-	if _, err := s.tr.Ack(ctx, connect.NewRequest(&transportv1alpha1.AckRequest{DeliveryIds: ids})); err != nil {
+	if err := s.tr.Ack(ctx, ids); err != nil {
 		return fmt.Errorf("acknowledge: %w", err)
 	}
 	return nil

@@ -139,6 +139,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 | `schema-policy-vectors.json` | The policy of the schema documents of a catalogue ([0004](../docs/decisions/0004-the-record-format.md)) |
 | `semver-vectors.json` | The releases a record may name |
 | `usage-vectors.json` | Usage events built from resolved inputs, with and without an organisation, several in one message and the outcomes a meter records; the refusals of a usage part; the payloads of the envelope and the payloads a reader refuses. The meters are the example meters `example.*`. |
+| `merkle-vectors.json`, `merkle-vectors.py` | RFC 6962 trees: the roots of every size and every inclusion and consistency proof of a tree of thirteen leaves, made by the Python program beside it, which shares no code with the product. The writer's tests read it ([writer/](../writer/README.md)); sluis's Rust indexer reads its copy until the indexer moves here. Moved from sluis's `kits/conformance/audit` with the writer. |
 
 ## Run the tests
 

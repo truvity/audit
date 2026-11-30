@@ -8,10 +8,14 @@
 //	                   (--blob-s3 BUCKET [--blob-s3-prefix PREFIX] [--blob-s3-path-style] | --blob-socket PATH)
 //	                   (--config-dir DIR | --source-appconfig APP/ENV)
 //	                   --seal-socket PATH --publisher-pins FILE
+//	                   [--lease-store dynamodb --lease-dynamodb-table NAME | --lease-store socket --lease-store-socket PATH
+//	                    [--lease-duration 30s] [--lease-renew 10s] [--lease-skew 5s]]
 //	audit-writer check  (the same flags: reads what a start reads, writes nothing)
 //	audit-writer version  (also --version)
 //
-// Each switch is exactly one: neither or both of a pair is a usage error. The start-up settings are flags and nothing else; the documents
+// Each switch is exactly one: neither or both of a pair is a usage error. The lease is optional: with --lease-store the writer is one
+// of the replicas of its project, of which the one that holds the lease writes (record 0020); without it the writer writes alone, as
+// one writer per node on a board does. The start-up settings are flags and nothing else; the documents
 // come through the source port and are verified against the publisher pins. The region, the credentials and an endpoint of S3 and of
 // AppConfig come from the AWS SDK's own configuration chain. The exit status is 0 on success, 1 on a failure, 2 on a usage error, and 3
 // when check finds the writer could not start.
@@ -30,6 +34,9 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
+
+	"github.com/truvity/audit/writer/internal/writerd"
 )
 
 // version is stamped at build time (-ldflags "-X main.version=..."); a build without it reports the module version.
@@ -119,7 +126,16 @@ type flags struct {
 	appConfigApp, appConfigEnv string // the two halves of --source-appconfig
 
 	sealSocket, publisherPins string
+
+	leaseStore, leaseTable, leaseSocket  string
+	leaseDuration, leaseRenew, leaseSkew time.Duration
 }
+
+// The lease stores: store/dynamodb linked in the process, or a store driver on a socket beside it.
+const (
+	leaseDynamoDB = "dynamodb"
+	leaseSocket   = "socket"
+)
 
 // parse reads and checks the flags of serve and check. An error is a usage error.
 func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
@@ -144,6 +160,12 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.sourceAppConfig, "source-appconfig", "", "the AppConfig application and environment of the signed documents, as APP/ENV (source/appconfig)")
 	fs.StringVar(&f.sealSocket, "seal-socket", "", "the socket of the writer's seal host (required)")
 	fs.StringVar(&f.publisherPins, "publisher-pins", "", "the file of the publisher pins that the documents must verify against (required)")
+	fs.StringVar(&f.leaseStore, "lease-store", "", "run under a lease in this store: dynamodb (linked) or socket (a driver beside the process); none writes alone")
+	fs.StringVar(&f.leaseTable, "lease-dynamodb-table", "", "the DynamoDB table of the lease (with --lease-store dynamodb)")
+	fs.StringVar(&f.leaseSocket, "lease-store-socket", "", "the socket of the lease's store driver (with --lease-store socket)")
+	fs.DurationVar(&f.leaseDuration, "lease-duration", writerd.DefaultLeaseDuration, "how long the lease lasts after a renewal")
+	fs.DurationVar(&f.leaseRenew, "lease-renew", writerd.DefaultLeaseRenew, "how often the holder renews the lease: at most a third of it")
+	fs.DurationVar(&f.leaseSkew, "lease-skew", writerd.DefaultLeaseSkew, "the margin for the offset of two replicas' clocks that a standby waits past the expiry")
 	if err := fs.Parse(args); err != nil {
 		return flags{}, err
 	}
@@ -193,6 +215,9 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		}
 		f.appConfigApp, f.appConfigEnv = app, env
 	}
+	if err := checkLeaseFlags(fs, f); err != nil {
+		return flags{}, err
+	}
 	if f.instance == "" {
 		f.instance = hostname()
 	}
@@ -207,6 +232,36 @@ func allTLS(urls string) bool {
 		}
 	}
 	return true
+}
+
+// checkLeaseFlags refuses a lease store without its table or socket, a lease flag without --lease-store, and figures of a lease that
+// cannot hold (writerd.CheckLease).
+func checkLeaseFlags(fs *flag.FlagSet, f flags) error {
+	set := map[string]bool{}
+	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
+	switch f.leaseStore {
+	case "":
+		for _, name := range []string{"lease-dynamodb-table", "lease-store-socket", "lease-duration", "lease-renew", "lease-skew"} {
+			if set[name] {
+				return errors.New("the --lease-* flags go with --lease-store")
+			}
+		}
+		return nil
+	case leaseDynamoDB:
+		if f.leaseTable == "" || f.leaseSocket != "" {
+			return errors.New("--lease-store dynamodb takes --lease-dynamodb-table and not --lease-store-socket")
+		}
+	case leaseSocket:
+		if f.leaseSocket == "" || f.leaseTable != "" {
+			return errors.New("--lease-store socket takes --lease-store-socket and not --lease-dynamodb-table")
+		}
+	default:
+		return fmt.Errorf("unknown --lease-store %q: dynamodb or socket", f.leaseStore)
+	}
+	if err := writerd.CheckLease(f.leaseDuration, f.leaseRenew, f.leaseSkew); err != nil {
+		return fmt.Errorf("--lease-duration, --lease-renew, --lease-skew: %w", err)
+	}
+	return nil
 }
 
 // exactlyOne refuses a pair of switches of which neither or both are set.

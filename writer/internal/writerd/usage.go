@@ -35,9 +35,12 @@ var (
 // type ident of the action table, never text, and never in the shape of an e-mail address or of a pseudonym.
 var (
 	usageIdentRE = regexp.MustCompile(`^[A-Za-z0-9._:/+=@~*-]{1,256}$`)
-	usageEmailRE = regexp.MustCompile(`[^@\s]+@[^@\s]+\.[^@\s]+`)
-	// pseudonymRE is the form of a pseudonym (docs/reference/record-format.md, "Pseudonyms"): p1.<YYYYMM>.<128 bits in base64url>.
-	pseudonymRE = regexp.MustCompile(`^p1\.[0-9]{6}\.[A-Za-z0-9_-]{22}$`)
+	// usageEmailRE is any value that holds an "@" between two non-empty parts, a dot after it or not: an address of a local
+	// domain is personal data too.
+	usageEmailRE = regexp.MustCompile(`[^@\s]+@[^@\s]+`)
+	// pseudonymRE is the form of a pseudonym (docs/reference/record-format.md, "Pseudonyms"): p1.<YYYYMM>.<128 bits in base64url>,
+	// anywhere in the value, so that a prefix such as "x:" does not hide one.
+	pseudonymRE = regexp.MustCompile(`p1\.[0-9]{6}\.[A-Za-z0-9_-]{22}`)
 )
 
 // maxAmount is the bound of an amount, plus or minus (2^53 - 1) (record 0022, E1).

@@ -120,7 +120,8 @@ func (s *Server) recover(ctx context.Context) error {
 		if n, ok := next[s.usage]; ok {
 			doc.place(s.usage.name, n)
 		}
-		doc.UsageHeld = heldAfter(st.doc.UsageHeld, held, nil, cutoffMS(doc.Head, now.UnixMilli(), trusted))
+		// A record adopted now completes the events an earlier start held for it: they are done.
+		doc.UsageHeld = heldAfter(st.doc.UsageHeld, held, recorded, cutoffMS(doc.Head, now.UnixMilli(), trusted))
 		if err := st.commit(ctx, s.blob, doc); err != nil {
 			return s.explain(ctx, err)
 		}

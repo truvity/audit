@@ -60,7 +60,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		} else if rec, events, rej = splitPayload(m.GetPayload(), s.usage != nil); rej == nil {
 			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), rec)
 			if rej == nil {
-				// A usage part that fails its checks fails its whole message, the security part included (0006).
+				// A usage part that fails its checks fails its whole message, the security part included (record 0006).
 				usage, rej = s.chk.checkUsage(info, events)
 			}
 		}

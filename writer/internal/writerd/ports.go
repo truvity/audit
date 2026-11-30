@@ -45,7 +45,7 @@ type AuditLog struct {
 	Project string
 	// LockMode is the lock mode of the log's store: none, removable or compliance.
 	LockMode string
-	// Logs are the logs of the project. The writer writes the one of kind audit.
+	// Logs are the logs of the project. The writer writes the one of kind audit and, when one is declared, the one of kind usage.
 	Logs []LogDecl
 }
 

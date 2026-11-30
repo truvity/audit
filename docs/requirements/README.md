@@ -57,6 +57,8 @@ REQ-AUDIT-231 to 236 are new in audit, with the writer's lease ([0020](../decisi
 
 REQ-AUDIT-237 to 239 are new in audit ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#what-moves), [releasing](../release.md#packages-and-images)): a release publishes every program in every form from the bytes its candidate smoked, an image is distroless and runs as a user that is not root, and every pushed image carries a provenance attestation.
 
+REQ-AUDIT-251 to 256 are new in audit, with the failover of the lease ([writer state](../reference/writer-state.md#the-lease-and-its-epoch)): the holder's stop point as the deadline of its writes, the epoch written at the takeover, a lost reply that keeps the lease, a stale partial bundle skipped, a stale full bundle that stops the log and says so, and the takeover on the standby's own clock. REQ-AUDIT-256 replaces REQ-AUDIT-234, which counted the expiry of the holder's clock, and is withdrawn.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

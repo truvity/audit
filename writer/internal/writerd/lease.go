@@ -19,21 +19,26 @@ import (
 // The lease of audit's record 0020, "One active replica by lease". The writer of a project may run as several replicas of which
 // one is active: the one that holds the lease, one item of atoom's store port. The holder renews it well before it expires and
 // stops writing when no renewal has been confirmed for two thirds of it, counted on the clock that does not step. A standby holds
-// nothing, opens no stream of the transport and writes nothing; it takes the lease over only after the expiry and a margin for
-// the offset of the two clocks, by a conditional write on the version it read. The version that write makes is the lease's
-// epoch. The epoch is in the writer's state, in every checkpoint and in every seal entry, and a writer refuses to put a state,
+// nothing, opens no stream of the transport and writes nothing; it takes the lease over only when the item's version has not
+// changed for the lease and a margin on its own clock that does not step, by a conditional write on that version. The version
+// that write makes is the lease's epoch. The epoch is in the writer's state, in every checkpoint and in every seal entry, and a writer refuses to put a state,
 // sign a checkpoint or move a pointer when the state names a higher epoch than its own (fence).
 //
 // The item is never deleted and has no expiry in the store: the store numbers the versions of an item that it keeps, and starts
-// again at 1 for one that was removed, so an item that lives for ever is a version that only grows. The expiry is in the item's
-// bytes, on the holder's wall clock.
+// again at 1 for one that was removed, so an item that lives for ever is a version that only grows. The expiry in the item's
+// bytes, on the holder's wall clock, is for people: no replica decides by another's clock.
+//
+// The holder's blob requests carry its stop point as their deadline (lease.stop), so nothing it sends reaches the blob after it:
+// a standby takes over at least a third of the lease and the margin later. A write-once object that a stale holder still
+// manages to create is handled where it is met: a partial bundle beyond the log that does not continue it is skipped (tree.go,
+// groups), and a full one stops the log with ErrStaleBundle.
 
 const (
 	// DefaultLeaseDuration is how long a lease lasts after the write that made or renewed it.
 	DefaultLeaseDuration = 30 * time.Second
 	// DefaultLeaseRenew is how often the holder renews it. It must be at most a third of the lease.
 	DefaultLeaseRenew = 10 * time.Second
-	// DefaultLeaseSkew is the margin for the offset of two replicas' clocks that a standby waits past the expiry.
+	// DefaultLeaseSkew is the margin a standby waits past the lease, on its own clock, before it takes the lease over.
 	DefaultLeaseSkew = 5 * time.Second
 )
 
@@ -53,16 +58,16 @@ type Lease struct {
 	Duration, Renew, Skew time.Duration
 }
 
-// CheckLease refuses figures of a lease that cannot hold: a lease or a renewal period that is not positive, a negative margin,
-// or a renewal period over a third of the lease (record 0020).
+// CheckLease refuses figures of a lease that cannot hold: a lease, a renewal period or a margin that is not positive, or a renewal
+// period over a third of the lease (record 0020).
 func CheckLease(duration, renew, skew time.Duration) error {
 	switch {
 	case duration <= 0:
 		return errors.New("the lease must be longer than zero")
 	case renew <= 0:
 		return errors.New("the renewal period must be longer than zero")
-	case skew < 0:
-		return errors.New("the clock margin must not be negative")
+	case skew <= 0:
+		return errors.New("the clock margin must be longer than zero")
 	case 3*renew > duration:
 		return fmt.Errorf("the renewal period %s is more than a third of the lease %s", renew, duration)
 	}
@@ -144,12 +149,20 @@ func (l *lease) strict(ctx context.Context) error {
 }
 
 // acquire waits as a standby until this replica holds the lease, and returns its epoch. It reads the item; when it is absent it
-// creates it, and when its expiry and the margin have passed on this replica's clock it takes it over by a conditional write on
-// the version it read. Any other replica's write in between makes that write fail, and it reads again.
+// creates it. Otherwise it takes it over only when the item's version has not changed for the lease and the margin, counted on
+// this replica's own clock that does not step from when it first saw that version, by a conditional write on that version: no
+// clock of another replica is read, and the expiry in the item is for people. Any write in between, a renewal included, makes
+// the conditional write fail, and it reads again. An item that names this replica's own owner id (a write whose reply was lost,
+// or a hold this replica stopped while nobody took it) is taken back at once by a conditional write on its version, with a new
+// epoch.
 func (l *lease) acquire(ctx context.Context) (uint64, error) {
 	l.mu.Lock()
 	l.epoch, l.lost = 0, false
 	l.mu.Unlock()
+	var (
+		seen   uint64        // the version this replica watches
+		seenAt time.Duration // when it first saw it, on mono
+	)
 	for {
 		if err := ctx.Err(); err != nil {
 			return 0, err
@@ -168,15 +181,21 @@ func (l *lease) acquire(ctx context.Context) (uint64, error) {
 			if err := json.Unmarshal(res.Msg.GetItem().GetValue(), &v); err != nil || v.Owner == "" {
 				return 0, errors.New("the lease item is not a lease of this writer")
 			}
-			if wait := time.UnixMilli(v.Expires).Add(l.skew).Sub(l.now()); wait > 0 {
-				if !l.standbyLogged {
-					l.standbyLogged = true
-					slog.Info("another replica holds the lease; this replica waits as a standby", "holder", bounded(v.Owner))
+			ver := res.Msg.GetItem().GetVersion()
+			if v.Owner != l.owner {
+				if ver != seen {
+					seen, seenAt = ver, l.mono()
 				}
-				l.sleep(ctx, min(wait, l.dur))
-				continue
+				if wait := seenAt + l.dur + l.skew - l.mono(); wait > 0 {
+					if !l.standbyLogged {
+						l.standbyLogged = true
+						slog.Info("another replica holds the lease; this replica waits as a standby", "holder", bounded(v.Owner))
+					}
+					l.sleep(ctx, min(wait, l.renew))
+					continue
+				}
 			}
-			cond.Expect = &storev1alpha1.Condition_Version{Version: res.Msg.GetItem().GetVersion()}
+			cond.Expect = &storev1alpha1.Condition_Version{Version: ver}
 		}
 		sent := l.mono()
 		ver, err := l.write(ctx, cond)
@@ -188,11 +207,19 @@ func (l *lease) acquire(ctx context.Context) (uint64, error) {
 			l.sleep(ctx, l.renew)
 			continue
 		}
+		// The epoch is the version of the write that took the lease: every hold has its own, one that taking back an item that
+		// already named this replica included.
 		l.mu.Lock()
 		l.epoch, l.version, l.confirmed, l.lost, l.standbyLogged = ver, ver, sent, false, false
 		l.mu.Unlock()
 		return ver, nil
 	}
+}
+
+// ownedBy says that the item names this replica's owner id.
+func (l *lease) ownedBy(it *storev1alpha1.DriverItem) bool {
+	var v leaseValue
+	return it != nil && json.Unmarshal(it.GetValue(), &v) == nil && v.Owner == l.owner
 }
 
 // write makes or renews the lease under the condition, with an expiry one lease from now, and returns the version it made.
@@ -240,22 +267,26 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 		slog.Error("this replica lost the lease: it stops writing", append([]any{"why", why}, attrs...)...)
 		hold(errLeaseLost)
 	}
+	now := false // renew at once, without waiting for the tick
 	for {
 		left := l.left()
 		if left <= 0 {
 			lose("no renewal was confirmed for two thirds of the lease")
 			return
 		}
-		deadline := time.NewTimer(left)
-		select {
-		case <-ctx.Done():
-			deadline.Stop()
-			return
-		case <-deadline.C:
-			continue
-		case <-tick.C:
-			deadline.Stop()
+		if !now {
+			deadline := time.NewTimer(left)
+			select {
+			case <-ctx.Done():
+				deadline.Stop()
+				return
+			case <-deadline.C:
+				continue
+			case <-tick.C:
+				deadline.Stop()
+			}
 		}
+		now = false
 		// A renewal waits no longer than the time this replica may still write.
 		left = l.left()
 		if left <= 0 {
@@ -273,15 +304,62 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 			l.mu.Lock()
 			l.version, l.confirmed = nv, sent
 			l.mu.Unlock()
-		case connect.CodeOf(err) == connect.CodeAborted:
-			lose("another replica wrote the lease")
-			return
 		case ctx.Err() != nil:
 			return
+		case connect.CodeOf(err) == connect.CodeAborted:
+			// The version moved. When the item still names this replica, a renewal of its own landed earlier and its reply was
+			// lost: its version is taken, and a renewal follows at once, since that write's time is not known.
+			if v, ok := l.own(ctx); ok {
+				l.mu.Lock()
+				l.version = v
+				l.mu.Unlock()
+				slog.Warn("a renewal of the lease landed but its reply was lost; its version is taken")
+				now = true
+				continue
+			}
+			lose("another replica wrote the lease")
+			return
 		default:
+			// The reply did not come. When the item names this replica at the next version, this write landed: it was sent at
+			// sent, so it confirms the lease from then.
+			if v, ok := l.own(ctx); ok && v == ver+1 {
+				l.mu.Lock()
+				l.version, l.confirmed = v, sent
+				l.mu.Unlock()
+				slog.Warn("a renewal of the lease landed but its reply was lost; its version is taken")
+				continue
+			}
 			slog.Warn("the lease was not renewed", "err", err)
 		}
 	}
+}
+
+// own reads the item and returns its version when it names this replica's owner id.
+func (l *lease) own(ctx context.Context) (uint64, bool) {
+	left := l.left()
+	if left <= 0 {
+		return 0, false
+	}
+	rctx, cancel := context.WithTimeout(ctx, left)
+	defer cancel()
+	res, err := l.store.Get(rctx, connect.NewRequest(&storev1alpha1.ItemGetRequest{Key: []byte(l.key), Linearizable: true}))
+	if err != nil || !l.ownedBy(res.Msg.GetItem()) {
+		return 0, false
+	}
+	return res.Msg.GetItem().GetVersion(), true
+}
+
+// stop is the time after which this replica sends nothing to the blob: its stop point, two thirds of the lease after the last
+// confirmed write was sent. Every blob request of the holder carries it as its deadline, so a request that waited past it is
+// never sent, and a standby takes over at least a third of the lease and the margin after it. false while it holds no lease.
+func (l *lease) stop() (time.Time, bool) {
+	l.mu.Lock()
+	held := l.epoch > 0
+	l.mu.Unlock()
+	if !held {
+		return time.Time{}, false
+	}
+	return time.Now().Add(l.left()), true
 }
 
 // fence refuses a write of this writer when the state names a higher epoch than its own lease, or when, under a lease, it no

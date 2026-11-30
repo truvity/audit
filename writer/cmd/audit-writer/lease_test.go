@@ -29,7 +29,7 @@ func TestTheLeaseFlagsAreRefusedUnlessTheyHold(t *testing.T) {
 	if err != nil || f.leaseDuration != writerd.DefaultLeaseDuration || f.leaseRenew != writerd.DefaultLeaseRenew || f.leaseSkew != writerd.DefaultLeaseSkew {
 		t.Fatalf("the defaults of a lease: %+v, %v", f, err)
 	}
-	if _, err := parse("serve", append(append(b, sock...), "--lease-duration", "90s", "--lease-renew", "30s", "--lease-skew", "0s"), &bytes.Buffer{}); err != nil {
+	if _, err := parse("serve", append(append(b, sock...), "--lease-duration", "90s", "--lease-renew", "30s", "--lease-skew", "1ms"), &bytes.Buffer{}); err != nil {
 		t.Fatalf("a renewal of a third of the lease: %v", err)
 	}
 	if _, err := parse("serve", append(b, "--lease-store", "dynamodb", "--lease-dynamodb-table", "example-lease"), &bytes.Buffer{}); err != nil {
@@ -48,6 +48,7 @@ func TestTheLeaseFlagsAreRefusedUnlessTheyHold(t *testing.T) {
 		"renewal of the whole lease":      append(append(b, sock...), "--lease-duration", "10s", "--lease-renew", "10s"),
 		"no lease":                        append(append(b, sock...), "--lease-duration", "0s"),
 		"a negative margin":               append(append(b, sock...), "--lease-skew", "-1s"),
+		"a margin of zero":                append(append(b, sock...), "--lease-skew", "0s"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if code, out := runArgs(t, append([]string{"check"}, args...)...); code != exitUsage {

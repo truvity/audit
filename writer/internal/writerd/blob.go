@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -21,10 +22,24 @@ var (
 // blobIO is the blob port as the writer uses it (0029, "The write-once fence").
 type blobIO struct {
 	c Blob
+	// stop, under a lease, is the holder's stop point: every write carries it as its deadline (audit's record 0020).
+	stop func() (time.Time, bool)
+}
+
+// bound gives a write the deadline of the holder's stop point, when there is one.
+func (b blobIO) bound(ctx context.Context) (context.Context, context.CancelFunc) {
+	if b.stop != nil {
+		if at, ok := b.stop(); ok {
+			return context.WithDeadline(ctx, at)
+		}
+	}
+	return ctx, func() {}
 }
 
 // create writes an object that must not exist. errExists says it did.
 func (b blobIO) create(ctx context.Context, path string, data []byte) error {
+	ctx, cancel := b.bound(ctx)
+	defer cancel()
 	_, err := b.c.Create(ctx, connect.NewRequest(&blobv1alpha1.CreateRequest{Path: path, Data: data}))
 	return mapBlob("create", err)
 }
@@ -49,6 +64,8 @@ func (b blobIO) createOnce(ctx context.Context, path string, data []byte) error 
 // put overwrites a pointer when its entity tag is ifMatch; an empty ifMatch means the pointer must be absent.
 // errStale says another writer got there first.
 func (b blobIO) put(ctx context.Context, path string, data []byte, ifMatch string) (string, error) {
+	ctx, cancel := b.bound(ctx)
+	defer cancel()
 	r, err := b.c.Put(ctx, connect.NewRequest(&blobv1alpha1.PutRequest{Path: path, Data: data, IfMatch: ifMatch}))
 	if err != nil {
 		return "", mapBlob("put", err)

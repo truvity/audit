@@ -124,7 +124,6 @@ func TestALeaseLostBetweenTheTwoLogsWritesNoAuditEntryAndTheUsageOnce(t *testing
 		t.Fatalf("A wrote to the audit log after it lost its lease: %v", err)
 	}
 
-	st.expire(t)
 	b := e.replica("replica-b", st, long).holder(t)
 	if held := readState(t, e).UsageHeld; len(held) != 2 {
 		t.Fatalf("B holds %v, want the two events A wrote", held)

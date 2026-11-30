@@ -2374,7 +2374,7 @@ requirements:
     ref: a lease store that declares lossy durability, none, or no capabilities stops the start and the check, with no stream, no write and no lease (TestALossyLeaseStoreIsRefusedAtTheStart); two replicas over one store make one takeover (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); audit-writer links store/dynamodb, which declares strict durability (TestTheDynamoDBLeaseStoreIsLinked)
 - id: REQ-AUDIT-232
   area: AUDIT
-  statement: The writer MUST refuse lease settings whose renewal period is more than a third of the lease, whose lease or renewal period is not positive, or whose clock margin is negative; the defaults are a lease of 30 seconds, a renewal every 10 seconds and a margin of 5 seconds.
+  statement: The writer MUST refuse lease settings whose renewal period is more than a third of the lease, or whose lease, renewal period or margin is not more than zero; the defaults are a lease of 30 seconds, a renewal every 10 seconds and a margin of 5 seconds.
   rationale: A holder must be able to miss a renewal and still stop before its lease expires (record 0020).
   level: MUST
   status: done
@@ -2397,7 +2397,8 @@ requirements:
   statement: A writer that does not hold the lease MUST stay out of the transport's stream and the blob, and take the lease over only after its expiry and the clock margin on its own clock, by a conditional write on the version it read.
   rationale: Only the holder consumes; the durable consumer keeps what was not acknowledged for the next holder, which drops what was already sealed as repeats (record 0020).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-256
   owner: audit
   verification:
   - kind: integration-test
@@ -2564,3 +2565,63 @@ requirements:
   verification:
   - kind: integration-test
     ref: a lease lost while the usage log is written leaves the audit log untouched; the replica that takes over holds the events and stores the record and each event once
+- id: REQ-AUDIT-251
+  area: AUDIT
+  statement: A writer that holds the lease MUST give every blob write its stop point, two thirds of the lease after its last confirmed renewal was sent, as the write's deadline.
+  rationale: Nothing the holder sends may reach the blob after it stopped, so that at least a third of the lease and the margin lie between its last write and a takeover (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: every create of the holder carries its stop point, and a create held past it is not sent and leaves the blob unchanged (TestAWriteDelayedPastTheStopPointIsNeverSent)
+- id: REQ-AUDIT-252
+  area: AUDIT
+  statement: A writer that takes the lease over MUST write its epoch into the writer's state before any other object it writes.
+  rationale: A stale holder's next read or put of the state then finds it moved, on an empty log too (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the state names the new epoch right after the takeover, with no batch written, and on an empty log (TestATakeoverNamesItsEpochInTheStateAtOnce)
+- id: REQ-AUDIT-253
+  area: AUDIT
+  statement: A writer that holds the lease MUST keep it, with the item's version, when a renewal gets no reply or finds the version moved and the lease item still names the writer's own owner id.
+  rationale: A write whose reply was lost landed; taking it for a lost lease would stop a healthy holder (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a renewal and a take whose replies are lost leave the holder holding, with no takeover and its stream open (TestALostReplyOfTheHoldersOwnWriteDoesNotLoseTheLease)
+- id: REQ-AUDIT-254
+  area: AUDIT
+  statement: A writer under a lease MUST skip a partial bundle beyond the log that does not continue it, taking the widest partial that does at its start, and stepping over its width in groups of at least one record each, or giving the batch back when it cannot.
+  rationale: A stale holder's late partial bundle must not stop the log for ever; partial bundles have one path per width (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a new holder starts over a stale partial and goes on (TestAStalePartialBundleBeyondTheLogIsSkippedAtTheStart, TestALostPutOfTheStateNamesTheNewerEpoch); a batch steps over the stale width in two groups, and one that cannot is given back with the log unchanged (TestABatchStepsOverTheWidthOfAStalePartialBundle)
+- id: REQ-AUDIT-255
+  area: AUDIT
+  statement: The writer MUST stop with an error that names the path and says to start a new log when a full bundle or full hash tile at the log's next index is not the log's.
+  rationale: A full tile has one path, so no batch can step over it; the known residual of the lease must be clear to the operator (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a stale holder's full bundle stops the holder's next batch and a new holder's start with ErrStaleBundle naming the path (TestAStaleFullBundleStopsTheLogAndSaysSo)
+- id: REQ-AUDIT-256
+  area: AUDIT
+  statement: A writer that does not hold the lease MUST stay out of the transport's stream and the blob, and take the lease over only when the item's version has not changed for the lease and the margin on its own clock that does not step, by a conditional write on that version.
+  rationale: No replica may decide by another's clock; the durable consumer keeps what was not acknowledged for the next holder, which drops what was already sealed as repeats (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: two replicas over one store, blob and transport, the standby taking over a dead holder after the lease and the margin with every record once (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); a holder whose wall clock is an hour ahead or behind is taken over only after the lease and the margin of its last write (TestTheTakeoverReadsNoClockOfTheHolder)

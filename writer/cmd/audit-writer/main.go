@@ -166,7 +166,7 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.leaseSocket, "lease-store-socket", "", "the socket of the lease's store driver (with --lease-store socket)")
 	fs.DurationVar(&f.leaseDuration, "lease-duration", writerd.DefaultLeaseDuration, "how long the lease lasts after a renewal")
 	fs.DurationVar(&f.leaseRenew, "lease-renew", writerd.DefaultLeaseRenew, "how often the holder renews the lease: at most a third of it")
-	fs.DurationVar(&f.leaseSkew, "lease-skew", writerd.DefaultLeaseSkew, "the margin for the offset of two replicas' clocks that a standby waits past the expiry")
+	fs.DurationVar(&f.leaseSkew, "lease-skew", writerd.DefaultLeaseSkew, "the margin a standby waits past the lease on its own clock before it takes the lease over; more than zero")
 	if err := fs.Parse(args); err != nil {
 		return flags{}, err
 	}

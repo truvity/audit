@@ -38,6 +38,7 @@ type leaseStore struct {
 
 	mu        sync.Mutex
 	items     map[string]*storev1alpha1.DriverItem
+	written   map[string]time.Time // when each item was last written
 	takeovers []takeover
 }
 
@@ -45,6 +46,7 @@ type leaseStore struct {
 type takeover struct {
 	from, to    string
 	prevExpires int64     // the expiry the previous holder wrote, in milliseconds
+	prevAt      time.Time // when the previous holder's last write was applied
 	at          time.Time // when the write was applied
 	version     uint64    // the version it made: the new holder's epoch
 }
@@ -52,7 +54,7 @@ type takeover struct {
 var _ Store = (*leaseStore)(nil)
 
 func newLeaseStore(d storev1alpha1.Durability) *leaseStore {
-	return &leaseStore{durability: d, capabilities: true, items: map[string]*storev1alpha1.DriverItem{}}
+	return &leaseStore{durability: d, capabilities: true, items: map[string]*storev1alpha1.DriverItem{}, written: map[string]time.Time{}}
 }
 
 func (s *leaseStore) Capabilities(context.Context, *connect.Request[storev1alpha1.CapabilitiesRequest]) (*connect.Response[storev1alpha1.CapabilitiesResponse], error) {
@@ -94,13 +96,15 @@ func (s *leaseStore) Transact(_ context.Context, req *connect.Request[storev1alp
 	for _, p := range req.Msg.GetPuts() {
 		v := uint64(1)
 		old, had := s.items[string(p.GetKey())]
+		prevAt := s.written[string(p.GetKey())]
+		s.written[string(p.GetKey())] = time.Now()
 		if had {
 			v = old.GetVersion() + 1
 			var was, now leaseValue
 			_ = json.Unmarshal(old.GetValue(), &was)
 			_ = json.Unmarshal(p.GetValue(), &now)
 			if was.Owner != now.Owner {
-				s.takeovers = append(s.takeovers, takeover{from: was.Owner, to: now.Owner, prevExpires: was.Expires, at: time.Now(), version: v})
+				s.takeovers = append(s.takeovers, takeover{from: was.Owner, to: now.Owner, prevExpires: was.Expires, prevAt: prevAt, at: time.Now(), version: v})
 			}
 		}
 		it := &storev1alpha1.DriverItem{Key: slices.Clone(p.GetKey()), Version: v, Value: slices.Clone(p.GetValue())}
@@ -126,21 +130,6 @@ func (s *leaseStore) lease(t *testing.T) (leaseValue, uint64) {
 	return v, it.GetVersion()
 }
 
-// expire moves the expiry of the lease into the past, as the time that passes while a holder is paused does. The version does
-// not change: the holder wrote nothing.
-func (s *leaseStore) expire(t *testing.T) {
-	t.Helper()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	it := s.items[LeaseKey(testScope, testProject)]
-	var v leaseValue
-	if err := json.Unmarshal(it.GetValue(), &v); err != nil {
-		t.Fatal(err)
-	}
-	v.Expires = 0
-	it.Value, _ = json.Marshal(v)
-}
-
 func (s *leaseStore) takeoverList() []takeover {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -149,10 +138,12 @@ func (s *leaseStore) takeoverList() []takeover {
 
 // ---- one replica's view of the shared fakes
 
-// cutStore is the store as one replica reaches it; cut makes every call fail, as a store the replica cannot reach.
+// cutStore is the store as one replica reaches it; cut makes every call fail, as a store the replica cannot reach, and loseReply
+// applies that many writes and loses their replies.
 type cutStore struct {
 	Store
-	cut atomic.Bool
+	cut       atomic.Bool
+	loseReply atomic.Int32
 }
 
 func storeDown() error {
@@ -177,18 +168,42 @@ func (c *cutStore) Transact(ctx context.Context, r *connect.Request[storev1alpha
 	if c.cut.Load() {
 		return nil, storeDown()
 	}
+	if c.loseReply.Add(-1) >= 0 {
+		_, _ = c.Store.Transact(ctx, r)
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the reply was lost"))
+	}
+	c.loseReply.Store(0)
 	return c.Store.Transact(ctx, r)
 }
 
 // replicaBlob is the blob as one replica reaches it: it counts the replica's writes, and crashPointer makes its next put of a
-// checkpoint pointer fail, as a process that dies there.
+// checkpoint pointer fail, as a process that dies there. delay holds each create that long before it is sent, and a create
+// whose deadline passed meanwhile is not sent, as a client does not send a request past its deadline; deadlines keeps the
+// deadline of each create.
 type replicaBlob struct {
 	Blob
 	writes       atomic.Int64
 	crashPointer atomic.Bool
+	delay        atomic.Int64 // nanoseconds
+
+	mu        sync.Mutex
+	deadlines []time.Time
 }
 
 func (b *replicaBlob) Create(ctx context.Context, r *connect.Request[blobv1alpha1.CreateRequest]) (*connect.Response[blobv1alpha1.CreateResponse], error) {
+	dl, _ := ctx.Deadline()
+	b.mu.Lock()
+	b.deadlines = append(b.deadlines, dl)
+	b.mu.Unlock()
+	if d := time.Duration(b.delay.Load()); d > 0 {
+		select {
+		case <-time.After(d):
+		case <-ctx.Done():
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
 	b.writes.Add(1)
 	return b.Blob.Create(ctx, r)
 }
@@ -278,10 +293,32 @@ func (r *replica) start(t *testing.T) *running {
 	return run
 }
 
-// holder is a replica that the test drives with processBatch: it has read its documents, taken the lease and recovered.
+// stepClock is a clock that does not step and moves only when the replica it is given to waits: a standby waits the lease out at
+// once, and a holder that waits for nothing never sees its lease run out, as a paused process does not.
+type stepClock struct {
+	mu  sync.Mutex
+	now time.Duration
+}
+
+func (c *stepClock) mono() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *stepClock) sleep(_ context.Context, d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now += d
+}
+
+// holder is a replica that the test drives with processBatch: it has read its documents, taken the lease and recovered. Its
+// clock is a stepClock, so a holder already there keeps the lease by its own clock, and the new one takes it over without a wait.
 func (r *replica) holder(t *testing.T) *Server {
 	t.Helper()
 	ctx := context.Background()
+	c := &stepClock{}
+	r.cfg.Mono, r.cfg.Sleep = c.mono, c.sleep
 	s, err := New(r.cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +373,7 @@ func checkpointExt(t *testing.T, e *env, rel string) []string {
 // and the margin, finishes what A left, drops the messages the transport delivers again as repeats, and goes on. Every record is
 // in the log once, and the epochs say which holder wrote what.
 //
-// verifies: REQ-AUDIT-231, REQ-AUDIT-234, REQ-AUDIT-236, REQ-AUDIT-014
+// verifies: REQ-AUDIT-231, REQ-AUDIT-256, REQ-AUDIT-236, REQ-AUDIT-014
 func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testing.T) {
 	e := newEnv(t)
 	em := emitterOf(t, e)
@@ -378,6 +415,9 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 	tk := st.takeoverList()
 	if len(tk) != 1 || !strings.HasPrefix(tk[0].from, "replica-a-") || !strings.HasPrefix(tk[0].to, "replica-b-") {
 		t.Fatalf("takeovers = %+v, want one from A to B", tk)
+	}
+	if wait := tk[0].at.Sub(tk[0].prevAt); wait < testLease.Duration+testLease.Skew {
+		t.Fatalf("B took over %s after A's last write, before the lease and the margin", wait)
 	}
 	if at, due := tk[0].at.UnixMilli(), tk[0].prevExpires+testLease.Skew.Milliseconds(); at < due {
 		t.Fatalf("B took over at %d, before A's expiry and the margin, %d", at, due)
@@ -434,7 +474,6 @@ func TestAStaleWriterFailsAtItsFirstWriteAndSaysWhy(t *testing.T) {
 	a := e.replica("replica-a", st, long).holder(t)
 	process(t, a, newMessage(t, em, "key.sign", "acme"))
 
-	st.expire(t)
 	b := e.replica("replica-b", st, long).holder(t)
 	process(t, b, newMessage(t, em, "key.sign", "acme"))
 	if a.epoch != 1 || b.epoch != 2 {
@@ -466,9 +505,10 @@ func TestAStaleWriterFailsAtItsFirstWriteAndSaysWhy(t *testing.T) {
 	e.mustVerify(t)
 }
 
-// The fence also holds where the state is put: a writer that lost the put to a newer holder says why.
+// The fence also holds where the state is put: a writer that lost the put to a newer holder says why, and a new holder starts
+// after it.
 //
-// verifies: REQ-AUDIT-235
+// verifies: REQ-AUDIT-235, REQ-AUDIT-254
 func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -477,7 +517,6 @@ func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
 	long := Lease{Duration: time.Minute, Renew: 10 * time.Second, Skew: time.Second}
 	a := e.replica("replica-a", st, long).holder(t)
 	process(t, a, newMessage(t, em, "key.sign", "acme"))
-	st.expire(t)
 	b := e.replica("replica-b", st, long).holder(t)
 	process(t, b, newMessage(t, em, "key.sign", "acme"))
 
@@ -492,6 +531,13 @@ func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
 	}
 	if got := stateEpoch(t, e); got != 2 {
 		t.Fatalf("the state names epoch %d, want B's 2", got)
+	}
+	// A new holder starts on that log and goes on: what A created before its put lost is not the log's, and is skipped.
+	c := e.replica("replica-c", st, long).holder(t)
+	process(t, c, newMessage(t, em, "key.sign", "acme"), newMessage(t, em, "key.sign", "acme"))
+	e.mustVerify(t)
+	if recs := recordEntries(logEntries(t, e.logDir())); len(recs) != 4 {
+		t.Fatalf("%d record entries, want A's first, B's and C's two", len(recs))
 	}
 }
 
@@ -558,7 +604,7 @@ func TestALossyLeaseStoreIsRefusedAtTheStart(t *testing.T) {
 	}{
 		"lossy":           {newLeaseStore(storev1alpha1.Durability_DURABILITY_LOSSY), "is lossy"},
 		"no durability":   {newLeaseStore(storev1alpha1.Durability_DURABILITY_UNSPECIFIED), "declares no durability"},
-		"no capabilities": {&leaseStore{capabilities: false, items: map[string]*storev1alpha1.DriverItem{}}, "capabilities"},
+		"no capabilities": {&leaseStore{capabilities: false, items: map[string]*storev1alpha1.DriverItem{}, written: map[string]time.Time{}}, "capabilities"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
@@ -589,8 +635,11 @@ func TestLeaseSettingsThatCannotHoldAreRefused(t *testing.T) {
 		DefaultLeaseDuration != 30*time.Second || DefaultLeaseRenew != 10*time.Second || DefaultLeaseSkew != 5*time.Second {
 		t.Fatalf("the defaults: %v", err)
 	}
-	if err := CheckLease(30*time.Second, 10*time.Second, 0); err != nil {
-		t.Fatalf("a third of the lease and no margin: %v", err)
+	if err := CheckLease(30*time.Second, 10*time.Second, time.Millisecond); err != nil {
+		t.Fatalf("a third of the lease and a small margin: %v", err)
+	}
+	if err := CheckLease(30*time.Second, 10*time.Second, 0); err == nil {
+		t.Fatal("a margin of zero was taken")
 	}
 	for name, l := range map[string]Lease{
 		"renewal over a third":        {Duration: 30 * time.Second, Renew: 10*time.Second + time.Millisecond},

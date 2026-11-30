@@ -129,6 +129,15 @@ func (s *Server) recover(ctx context.Context) error {
 			l.cur = n
 		}
 	}
+	// A new holder names its epoch in the state before anything else it writes, so a stale holder's next read or put of the
+	// state finds it moved (audit's record 0020).
+	if s.lease != nil && st.doc.Epoch < s.epoch {
+		doc := st.doc
+		doc.Epoch = s.epoch
+		if err := st.commit(ctx, s.blob, doc); err != nil {
+			return s.explain(ctx, err)
+		}
+	}
 	for _, l := range s.logs() {
 		if l.cur.size == 0 {
 			continue

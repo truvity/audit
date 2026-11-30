@@ -130,16 +130,30 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 	}
 	if len(acc) > 0 || len(refused) > 0 {
 		void, voided := s.voids(refused)
-		entries, usage, err := s.sealEntries(ctx, acc, batchCounts{len(acc), dupes, len(refused), reasonCounts(refused), trust.timeChecks(), nil}, void, nowMS)
+		groups, err := s.groups(ctx, acc, len(void) > 0)
 		if err != nil {
 			return err
 		}
-		ids := make([]string, len(acc))
-		for i, a := range acc {
-			ids[i] = a.info.uid
-		}
-		if err := s.write(ctx, entries, usage, ids, voided, nowMS, trust.ok); err != nil {
-			return &fatalError{s.explain(ctx, err)}
+		for i, part := range groups {
+			// The first group's seal entries count the repeats and the refusals of the batch and name its voids; the others count
+			// their records.
+			n := batchCounts{records: len(part), timeChecks: trust.timeChecks()}
+			var gvoid, gvoided []string
+			if i == 0 {
+				n.duplicates, n.refused, n.reasons = dupes, len(refused), reasonCounts(refused)
+				gvoid, gvoided = void, voided
+			}
+			entries, usage, err := s.sealEntries(ctx, part, n, gvoid, nowMS)
+			if err != nil {
+				return err // the groups before are durable; their ids are dropped as repeats when the batch comes again
+			}
+			ids := make([]string, len(part))
+			for j, a := range part {
+				ids[j] = a.info.uid
+			}
+			if err := s.write(ctx, entries, usage, ids, gvoided, nowMS, trust.ok); err != nil {
+				return &fatalError{s.explain(ctx, err)}
+			}
 		}
 	}
 	// An empty batch is never sealed, so an idle log signs nothing (0029).
@@ -171,6 +185,71 @@ func (s *Server) voids(refused []refusedMessage) (void, uids []string) {
 		slog.Error("held usage events of a refused message are voided in the usage log", "events", len(void))
 	}
 	return void, uids
+}
+
+// groups splits the records of a batch into the groups it is sealed in, each with its own seal entries. A writer without a lease
+// seals one group. Under a lease, a batch must not end, in either log it writes, at the width of a partial bundle that is already
+// there: a stale holder created it after the takeover, and the fence would refuse the batch for ever (audit's record 0020). The
+// batch then steps over it in two or more groups, each of at least one record with its usage events, whose ends in the audit log
+// and, when the group writes it, in the usage log are free. A batch that cannot (one record, or a seal entry alone) is given back,
+// plainly, and comes again, with the messages that arrived since, until it can. void says that the batch voids held events, which
+// its first group writes to the usage log.
+func (s *Server) groups(ctx context.Context, acc []accepted, void bool) ([][]accepted, error) {
+	if s.lease == nil {
+		return [][]accepted{acc}, nil
+	}
+	held := s.state.held()
+	events := func(part []accepted) int { // the usage entries a group writes, as sealEntries counts them
+		n := 0
+		for _, a := range part {
+			for _, ev := range a.usage {
+				if !held[ev.id] {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	writesUsage := func(part []accepted, first bool) bool {
+		return s.usage != nil && (events(part) > 0 || (void && first))
+	}
+	var out [][]accepted
+	at := s.audit.cur.size
+	var uat int64
+	if s.usage != nil {
+		uat = s.usage.cur.size
+	}
+	for rest := acc; ; {
+		g := len(rest)
+		for {
+			end := at + int64(g) + 1
+			occ, err := s.audit.tree.occupied(ctx, end)
+			if err == nil && !occ && writesUsage(rest[:g], len(out) == 0) {
+				end = uat + int64(events(rest[:g])) + 1
+				occ, err = s.usage.tree.occupied(ctx, end)
+			}
+			if err != nil {
+				return nil, err
+			}
+			if !occ {
+				break
+			}
+			if g <= 1 {
+				slog.Warn("the batch would end on a partial bundle of another writer and cannot step over it; it is given back", "size", end)
+				return nil, fmt.Errorf("the size %d of a log holds another writer's partial bundle: the batch is delivered again", end)
+			}
+			g--
+		}
+		part := rest[:g]
+		if writesUsage(part, len(out) == 0) {
+			uat += int64(events(part)) + 1
+		}
+		out = append(out, part)
+		at += int64(g) + 1
+		if rest = rest[g:]; len(rest) == 0 {
+			return out, nil
+		}
+	}
 }
 
 // reasonCounts counts the refused messages of a batch by the reason of their refusal.

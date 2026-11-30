@@ -2309,7 +2309,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: a lease store that declares lossy durability, none, or no capabilities stops the start and the check, with no stream, no write and no lease (TestALossyLeaseStoreIsRefusedAtTheStart); two replicas over one store make one takeover (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice)
+    ref: a lease store that declares lossy durability, none, or no capabilities stops the start and the check, with no stream, no write and no lease (TestALossyLeaseStoreIsRefusedAtTheStart); two replicas over one store make one takeover (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); audit-writer links store/dynamodb, which declares strict durability (TestTheDynamoDBLeaseStoreIsLinked)
 - id: REQ-AUDIT-232
   area: AUDIT
   statement: The writer MUST refuse lease settings whose renewal period is more than a third of the lease, whose lease or renewal period is not positive, or whose clock margin is negative; the defaults are a lease of 30 seconds, a renewal every 10 seconds and a margin of 5 seconds.
@@ -2319,7 +2319,7 @@ requirements:
   owner: audit
   verification:
   - kind: test-vectors
-    ref: the settings that cannot hold and the defaults (TestLeaseSettingsThatCannotHoldAreRefused)
+    ref: the settings that cannot hold and the defaults (TestLeaseSettingsThatCannotHoldAreRefused), and the lease flags of audit-writer (TestTheLeaseFlagsAreRefusedUnlessTheyHold)
 - id: REQ-AUDIT-233
   area: AUDIT
   statement: A writer that holds the lease MUST stop taking deliveries, abandon its batch without acknowledging it, write nothing more and close its stream when no renewal has been confirmed for two thirds of the lease, counted on the clock that does not step, or when a renewal finds that another replica wrote the lease.

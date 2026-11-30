@@ -12,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/appconfigdata"
+	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -22,6 +23,8 @@ import (
 	"github.com/truvity/atoom/common/call"
 	"github.com/truvity/atoom/socket"
 	"github.com/truvity/atoom/source/appconfig"
+	storedyn "github.com/truvity/atoom/store/dynamodb"
+	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 	"github.com/truvity/atoom/transport/nats"
 
@@ -50,6 +53,13 @@ var (
 			return nil, err
 		}
 		return appconfigdata.NewFromConfig(cfg), nil
+	}
+	newDynamoDB = func(ctx context.Context) (storedyn.API, error) {
+		cfg, err := config.LoadDefaultConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return awsdynamodb.NewFromConfig(cfg), nil
 	}
 	dialNATS = func(url string, opts ...natsgo.Option) (jetstream.JetStream, func(), error) {
 		nc, err := natsgo.Connect(url, opts...)
@@ -84,8 +94,8 @@ func (h *host) close() {
 	}
 }
 
-// build makes the four ports of the flags and the writer on them. It reaches no service but the source of the documents and the NATS
-// server.
+// build makes the four ports of the flags, the lease's store when the flags name one, and the writer on them. It reaches no service
+// but the source of the documents and the NATS server.
 func build(ctx context.Context, f flags) (*host, error) {
 	h := &host{}
 	ok := false
@@ -107,9 +117,13 @@ func build(ctx context.Context, f flags) (*host, error) {
 		return nil, err
 	}
 	keys := sealv1alpha1connect.NewSealServiceClient(h.dial(f.sealSocket), "http://seal", call.ClientOptions()...)
+	lease, err := h.lease(ctx, f)
+	if err != nil {
+		return nil, err
+	}
 	s, err := writerd.New(writerd.Config{
 		Scope: f.scope, Project: f.project, Instance: f.instance,
-		Documents: docs, Keys: keys, Blob: blob, Transport: tr,
+		Documents: docs, Keys: keys, Blob: blob, Transport: tr, Lease: lease,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
@@ -214,6 +228,31 @@ func (h *host) blob(ctx context.Context, f flags) (writerd.Blob, error) {
 	}
 	opts.S3 = api
 	return s3.New(opts)
+}
+
+// lease is the lease of the flags, or nil for a writer without one: the store/dynamodb driver linked in the process, or the socket of a
+// store driver beside it. The writer refuses a store that does not declare strict durability when it starts.
+func (h *host) lease(ctx context.Context, f flags) (*writerd.Lease, error) {
+	var items storev1alpha1connect.ItemServiceClient
+	switch f.leaseStore {
+	case "":
+		return nil, nil
+	case leaseSocket:
+		items = storev1alpha1connect.NewItemServiceClient(h.dial(f.leaseSocket), "http://store", call.ClientOptions()...)
+	default:
+		api, err := newDynamoDB(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("the AWS configuration: %w", err)
+		}
+		svc, err := storedyn.New(storedyn.Options{DynamoDB: api, Table: f.leaseTable})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errUsage, err)
+		}
+		hc, stop := socket.InProcess(svc.Handler())
+		h.closers = append(h.closers, stop)
+		items = storev1alpha1connect.NewItemServiceClient(hc, "http://store", call.ClientOptions()...)
+	}
+	return &writerd.Lease{Store: items, Duration: f.leaseDuration, Renew: f.leaseRenew, Skew: f.leaseSkew}, nil
 }
 
 // noS3 stands in for the S3 client while the flags are checked; it is never called.

@@ -2300,3 +2300,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: the loader refuses action_meters of an action the catalogue lacks, an action twice, an action with no meter, a meter twice, a meter that is not a name and an unknown member, and reads a valid list
+- id: REQ-AUDIT-250
+  area: AUDIT
+  statement: The writer MUST take a TLS server name for its NATS connection only when the connection uses TLS.
+  rationale: A broker may be reached by a name its certificate does not hold, such as a cluster's service name; the name is checked against the certificate, so without TLS it would only look like a check.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the name is in the TLS configuration with the CA file; with a nats:// server and no CA file, or with the socket transport, it is a usage error

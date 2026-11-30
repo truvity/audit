@@ -517,6 +517,7 @@ func TestUsage(t *testing.T) {
 		"a bad mode":              {with(nil, "--socket-mode", "999"), "not an octal mode"},
 		"an argument":             {with(nil, "extra"), "no arguments"},
 		"the writer as self":      {with([]string{"--caller"}, "--caller", "4000000000=writer"), "own uid"},
+		"an emitter as self":      {with(nil, "--caller", "4000000000=emitter"), "own uid"},
 		"root as a caller":        {with(nil, "--caller", "0=emitter"), "root"},
 		"nobody as a caller":      {with(nil, "--caller", "65534=emitter"), "overflow uid"},
 		"a world bit":             {with(nil, "--socket-mode", "0662"), "every user"},
@@ -529,9 +530,6 @@ func TestUsage(t *testing.T) {
 				t.Fatalf("exit %d, %q; want 2 and %q", code, stderr.String(), tc.want)
 			}
 		})
-	}
-	if _, err := parseServe(with(nil, "--caller", "4000000000=emitter", "--socket-mode", "0660"), io.Discard); err != nil {
-		t.Fatalf("an emitter as audit-seal's own uid is a warning, not a refusal: %v", err)
 	}
 	f, err := parseServe(with(nil, "--socket-gid", "2000"), io.Discard)
 	if err != nil || f.socket.GID != 2000 || f.socket.Mode != 0o660 {

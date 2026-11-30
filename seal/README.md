@@ -30,7 +30,7 @@ Each `--caller UID=ROLE` gives a uid a role. The socket admits those uids and re
 
 Every other call is refused (`permission_denied`, reason `rule`): the writer's `Open` above all, and `Rotate`, `Erase`, `Rewrap` and `MarkCompromised` for every role. `Capabilities` names the purposes only and answers every admitted caller.
 
-Some uids are refused at the start: `0` (root) and `65534` (the overflow uid) for any role, and audit-seal's own uid for the `writer`, which could otherwise read the keys this process holds or trace it ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md), [0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). An emitter on audit-seal's own uid is logged as a warning.
+Some uids are refused at the start, for any role: `0` (root), `65534` (the overflow uid), and audit-seal's own uid, whose process could otherwise read the keys audit-seal holds or trace it ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md), [0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)).
 
 Planned: the indexer and the reader may `Open` under `evidence` when they move here (plan step 3), by the grant of [0013](../docs/decisions/0013-access.md). Until then the roles `indexer` and `reader` cannot be given to a uid.
 

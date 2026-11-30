@@ -48,6 +48,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0024](0024-the-seal-host-of-audit-and-who-creates-a-pseudonym-key.md) | The seal host of audit, and who creates a pseudonym key | An emitter's `Mac` under `pseudonym` in `audit-seal` may make a missing key (`MayCreate`), so a new tenant or month needs no other actor. |
 
 | [0025](0025-a-record-with-no-tenant.md) | A record with no tenant | Its entry carries no `metadata.tenant_uid` and its quarantine report no `tenant`; it is sealed under the scope's own `evidence` key (seal scope `""`) at `[scope, "-", kind, id]`. The indexer files it under the scope's own tenant, and only a grant on that tenant reads it. sluis switches writers only when its indexer reads such an entry, and it publishes audit's `AuditLog` from the same source as its own kind. Partly supersedes 0011 and 0020. |
+| [0028](0028-the-catalogue-names-the-meters-of-each-action.md) | The catalogue names the meters of each action | `AuditCatalogue` gains `action_meters`, `{action, meters}` for each metered action, by meter name; the unit, kind and retirement stay the `Meter` document's; the loader checks the form, the writer checks a message against the `Meter` documents; the table's generator fills it later. Partly supersedes 0023. |
 
 ## Records changed by a later record
 
@@ -65,6 +66,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) The writer moves here first and reads NATS JetStream | [0025](0025-a-record-with-no-tenant.md) | "The same objects" and "the same seal addresses" hold for records that name a tenant; sluis's switch also needs its indexer to read an entry that names none. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) | Until a host runs the `state` block, the pieces read the same signed documents through the source port. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0023](0023-the-fields-of-the-configuration-kinds.md) | The open question on the field names and schemas is decided; the lock mode is the bucket's, retention is in days, and the catalogue carries the action names until the table's generator moves. |
+| [0023](0023-the-fields-of-the-configuration-kinds.md) The fields of the configuration kinds | [0028](0028-the-catalogue-names-the-meters-of-each-action.md) | `AuditCatalogue` also carries `action_meters`, the meters of each action, before the table. |
 
 ## What each record replaces
 

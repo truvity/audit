@@ -301,6 +301,21 @@ func decodeAuditCatalogue(payload []byte) (*configv1alpha1.AuditCatalogue, error
 			c.fail(fmt.Sprintf("actions[%d]", i), "has no schema")
 		}
 	}
+	// Record 0028: the meters of each metered action, by name. Whether a Meter document declares each is the writer's check of a
+	// message, so a catalogue and the Meter documents may be published in either order.
+	for i, am := range cat.GetActionMeters() {
+		f := fmt.Sprintf("action_meters[%d]", i)
+		if !slices.Contains(cat.GetActions(), am.GetAction()) {
+			c.fail(f+".action", "names no action of the catalogue")
+		}
+		if slices.ContainsFunc(cat.GetActionMeters()[:i], func(o *configv1alpha1.ActionMeters) bool { return o.GetAction() == am.GetAction() }) {
+			c.fail(f+".action", "is listed twice")
+		}
+		if len(am.GetMeters()) == 0 {
+			c.fail(f+".meters", "needs at least one meter")
+		}
+		c.list(f+".meters", am.GetMeters(), meterNameRE, "must be the name of a meter")
+	}
 	return cat, c.err
 }
 

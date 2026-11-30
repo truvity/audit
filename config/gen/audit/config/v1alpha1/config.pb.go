@@ -468,7 +468,7 @@ func (x *Witness) GetAddress() string {
 }
 
 // AuditCatalogue is the kind AuditCatalogue: one document for each project, with the one item `default` (record 0004). The field
-// numbers are those of the catalogue that sluis signs.
+// numbers 1 to 4 are those of the catalogue that sluis signs; `action_meters` is record 0028's.
 type AuditCatalogue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The newest release it covers: a semantic version without a `v`.
@@ -479,7 +479,10 @@ type AuditCatalogue struct {
 	// The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, and nothing else.
 	Schemas []*AuditSchema `protobuf:"bytes,3,rep,name=schemas,proto3" json:"schemas,omitempty"`
 	// The version of the schema policy the schemas were made to, at least 1. A reader refuses a version it does not know.
-	Policy        uint32 `protobuf:"varint,4,opt,name=policy,proto3" json:"policy,omitempty"`
+	Policy uint32 `protobuf:"varint,4,opt,name=policy,proto3" json:"policy,omitempty"`
+	// The meters each metered action may carry (record 0028): one entry for each such action, each action once and one of `actions`.
+	// An action with no entry carries no usage. The action table fills it when its generator moves here.
+	ActionMeters  []*ActionMeters `protobuf:"bytes,5,rep,name=action_meters,proto3" json:"action_meters,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -542,6 +545,69 @@ func (x *AuditCatalogue) GetPolicy() uint32 {
 	return 0
 }
 
+func (x *AuditCatalogue) GetActionMeters() []*ActionMeters {
+	if x != nil {
+		return x.ActionMeters
+	}
+	return nil
+}
+
+// ActionMeters names the meters one action may carry (record 0028). The unit, the kind and whether a meter is retired are its Meter
+// document's.
+type ActionMeters struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The action, one of the catalogue's `actions`.
+	Action string `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	// The names of its meters, each the id of a Meter item: at least one, each once.
+	Meters        []string `protobuf:"bytes,2,rep,name=meters,proto3" json:"meters,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ActionMeters) Reset() {
+	*x = ActionMeters{}
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActionMeters) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActionMeters) ProtoMessage() {}
+
+func (x *ActionMeters) ProtoReflect() protoreflect.Message {
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActionMeters.ProtoReflect.Descriptor instead.
+func (*ActionMeters) Descriptor() ([]byte, []int) {
+	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ActionMeters) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ActionMeters) GetMeters() []string {
+	if x != nil {
+		return x.Meters
+	}
+	return nil
+}
+
 // AuditSchema is one JSON Schema 2020-12 document of an AuditCatalogue.
 type AuditSchema struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -555,7 +621,7 @@ type AuditSchema struct {
 
 func (x *AuditSchema) Reset() {
 	*x = AuditSchema{}
-	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[7]
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -567,7 +633,7 @@ func (x *AuditSchema) String() string {
 func (*AuditSchema) ProtoMessage() {}
 
 func (x *AuditSchema) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[7]
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -580,7 +646,7 @@ func (x *AuditSchema) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditSchema.ProtoReflect.Descriptor instead.
 func (*AuditSchema) Descriptor() ([]byte, []int) {
-	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{7}
+	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AuditSchema) GetName() string {
@@ -619,7 +685,7 @@ type Meter struct {
 
 func (x *Meter) Reset() {
 	*x = Meter{}
-	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[8]
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -631,7 +697,7 @@ func (x *Meter) String() string {
 func (*Meter) ProtoMessage() {}
 
 func (x *Meter) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[8]
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -644,7 +710,7 @@ func (x *Meter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Meter.ProtoReflect.Descriptor instead.
 func (*Meter) Descriptor() ([]byte, []int) {
-	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{8}
+	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Meter) GetName() string {
@@ -725,12 +791,16 @@ const file_audit_config_v1alpha1_config_proto_rawDesc = "" +
 	"\aWitness\x12\x16\n" +
 	"\x06driver\x18\x01 \x01(\tR\x06driver\x12\"\n" +
 	"\fverifier_key\x18\x02 \x01(\tR\fverifier_key\x12\x18\n" +
-	"\aaddress\x18\x03 \x01(\tR\aaddress\"\x9a\x01\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddress\"\xe5\x01\n" +
 	"\x0eAuditCatalogue\x12\x18\n" +
 	"\arelease\x18\x01 \x01(\tR\arelease\x12\x18\n" +
 	"\aactions\x18\x02 \x03(\tR\aactions\x12<\n" +
 	"\aschemas\x18\x03 \x03(\v2\".audit.config.v1alpha1.AuditSchemaR\aschemas\x12\x16\n" +
-	"\x06policy\x18\x04 \x01(\rR\x06policy\"5\n" +
+	"\x06policy\x18\x04 \x01(\rR\x06policy\x12I\n" +
+	"\raction_meters\x18\x05 \x03(\v2#.audit.config.v1alpha1.ActionMetersR\raction_meters\">\n" +
+	"\fActionMeters\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12\x16\n" +
+	"\x06meters\x18\x02 \x03(\tR\x06meters\"5\n" +
 	"\vAuditSchema\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04json\x18\x02 \x01(\tR\x04json\"\x93\x01\n" +
@@ -755,7 +825,7 @@ func file_audit_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 	return file_audit_config_v1alpha1_config_proto_rawDescData
 }
 
-var file_audit_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_audit_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_audit_config_v1alpha1_config_proto_goTypes = []any{
 	(*AuditLog)(nil),       // 0: audit.config.v1alpha1.AuditLog
 	(*Bucket)(nil),         // 1: audit.config.v1alpha1.Bucket
@@ -764,20 +834,22 @@ var file_audit_config_v1alpha1_config_proto_goTypes = []any{
 	(*AuditWitnesses)(nil), // 4: audit.config.v1alpha1.AuditWitnesses
 	(*Witness)(nil),        // 5: audit.config.v1alpha1.Witness
 	(*AuditCatalogue)(nil), // 6: audit.config.v1alpha1.AuditCatalogue
-	(*AuditSchema)(nil),    // 7: audit.config.v1alpha1.AuditSchema
-	(*Meter)(nil),          // 8: audit.config.v1alpha1.Meter
+	(*ActionMeters)(nil),   // 7: audit.config.v1alpha1.ActionMeters
+	(*AuditSchema)(nil),    // 8: audit.config.v1alpha1.AuditSchema
+	(*Meter)(nil),          // 9: audit.config.v1alpha1.Meter
 }
 var file_audit_config_v1alpha1_config_proto_depIdxs = []int32{
 	1, // 0: audit.config.v1alpha1.AuditLog.bucket:type_name -> audit.config.v1alpha1.Bucket
 	2, // 1: audit.config.v1alpha1.AuditLog.logs:type_name -> audit.config.v1alpha1.Log
 	3, // 2: audit.config.v1alpha1.Log.tiers:type_name -> audit.config.v1alpha1.Tier
 	5, // 3: audit.config.v1alpha1.AuditWitnesses.witnesses:type_name -> audit.config.v1alpha1.Witness
-	7, // 4: audit.config.v1alpha1.AuditCatalogue.schemas:type_name -> audit.config.v1alpha1.AuditSchema
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8, // 4: audit.config.v1alpha1.AuditCatalogue.schemas:type_name -> audit.config.v1alpha1.AuditSchema
+	7, // 5: audit.config.v1alpha1.AuditCatalogue.action_meters:type_name -> audit.config.v1alpha1.ActionMeters
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_audit_config_v1alpha1_config_proto_init() }
@@ -791,7 +863,7 @@ func file_audit_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_audit_config_v1alpha1_config_proto_rawDesc), len(file_audit_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

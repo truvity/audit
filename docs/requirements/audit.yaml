@@ -1984,3 +1984,33 @@ requirements:
   verification:
   - kind: test-vectors
     ref: two logs that differ only in their scope name, one called production, are checked the same
+- id: REQ-AUDIT-240
+  area: AUDIT
+  statement: The emitter MUST send a message that carries usage events as the envelope of record 0022, and a message without usage events as the bare record.
+  rationale: The writer tells the two apart by the first byte, and a message emitted before the usage part reads the same as one emitted after it.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the envelopes of emitter/vectors/usage-vectors.json, built by the Go and Rust emitters to the same bytes
+- id: REQ-AUDIT-241
+  area: AUDIT
+  statement: The writer MUST refuse a message whose envelope has an unknown version, a length of zero, above 16 KiB or past the end, a count of zero, above 64 or that disagrees with its frames, or trailing bytes.
+  rationale: The envelope is permanent and read without guessing (record 0022).
+  level: MUST
+  status: partial
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the envelope refusals of emitter/vectors/usage-vectors.json, refused by SplitPayload and split_payload; the writer's use of them is planned
+- id: REQ-AUDIT-242
+  area: AUDIT
+  statement: The emitter MUST refuse a usage part of more than 64 uses.
+  rationale: A message carries at most 64 usage events (record 0022), so its size and the writer's work are bounded.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the refusal of 65 uses in emitter/vectors/usage-vectors.json, in Go and Rust

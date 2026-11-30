@@ -1,6 +1,6 @@
 # Usage event
 
-The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
+The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md), [0022](../decisions/0022-the-usage-envelope.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
 
 ## Attributes
 
@@ -8,9 +8,9 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../dec
 |---|---|
 | `specversion` | `1.0` |
 | `id` | `<message id>/<n>`: the security record's `metadata.uid` (UUIDv7) and the event's position in the usage part, from 0 |
-| `source` | The emitter: the component's name, as in `Config` |
+| `source` | The emitter: the component's name alone, as in `Config` ([0022](../decisions/0022-the-usage-envelope.md)) |
 | `type` | The meter, named by its `Meter` document |
-| `subject` | The aggregation key: the tenant, or a key of the product's own within the tenant. Never personal data. Absent when the event has neither. |
+| `subject` | The aggregation key: the tenant, or a key of the product's own within the tenant. Never personal data. The tenant unless the product gives a key, and absent when the event has neither ([0022](../decisions/0022-the-usage-envelope.md)). |
 | `time` | The time of use: the record's `time`, as RFC 3339 in UTC with milliseconds (`2026-11-04T00:00:00.123Z`) |
 | `datacontenttype` | `application/json` |
 | `data` | See below |
@@ -20,7 +20,7 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0017](../dec
 | Member | Holds |
 |---|---|
 | `unit` | The meter's unit, a lower-case word |
-| `amount` | A signed 64-bit integer. A count adds up. A gauge is an absolute sample. |
+| `amount` | A signed integer within plus or minus (2^53 - 1), for a count and a gauge alike ([0022](../decisions/0022-the-usage-envelope.md)). A count adds up. A gauge is an absolute sample. |
 | `request_id` | The request id, where there is one |
 | `customer_id` | The customer. **Required.** An opaque id, never personal data. |
 | `product_id` | The product. **Required.** An opaque id, never personal data. |

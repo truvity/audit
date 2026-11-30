@@ -18,7 +18,7 @@ import (
 // RFC 8785 JSON, whose id is the record's metadata.uid, a slash and its position in the usage part.
 
 const (
-	// MaxUsageEvents is the most usage events one message carries.
+	// MaxUsageEvents is the most usage events one message carries (record 0022).
 	MaxUsageEvents = 64
 	// EnvelopeVersion is the first byte of a payload that carries usage events: not '{', so a writer tells it apart from a
 	// bare record without guessing (docs/reference/emitters.md, "The message").
@@ -214,7 +214,7 @@ func BuildUsage(in UsageInput) ([][]byte, error) {
 }
 
 // EncodePayload is the payload of a message: the bare record when there are no usage events, byte for byte the payload of a
-// message without usage; otherwise the versioned envelope (docs/reference/emitters.md, "The message"): the version byte
+// message without usage; otherwise the versioned envelope of record 0022: the version byte
 // 0x01, the record's length and the record, the count of events, and each event's length and the event. Every length and the
 // count are 4 bytes, big-endian.
 //

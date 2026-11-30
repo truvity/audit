@@ -2030,6 +2030,66 @@ requirements:
     ref: the table of every role, every call and every purpose (TestEveryRoleCallAndPurpose)
   - kind: integration-test
     ref: an emitter's calls over a real socket (TestServeOverASocket)
+- id: REQ-AUDIT-262
+  area: AUDIT
+  statement: On Kubernetes, the writer and the `seal` host MUST run in separate pods with separate ServiceAccounts, so that the writer's pod holds no right to the key service or the store of wraps.
+  rationale: A cloud role is given per ServiceAccount and reaches every container of a pod, and the writer must hold nothing that opens what it wrote (records 0002, 0011 and 0031).
+  level: MUST
+  status: planned
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: manual
+    ref: the installation's chart renders two Deployments and two ServiceAccounts per project, and the writer's role names no KMS key and no table of wraps
+- id: REQ-AUDIT-263
+  area: AUDIT
+  statement: The `seal` host on the network MUST refuse, before its message is read, a call whose projected ServiceAccount token does not verify against the cluster's key set with the audience `audit-seal`, an accepted issuer and a time before its expiry.
+  rationale: On the network there is no peer uid; the caller's identity is the ServiceAccount the API server signed for its pod (record 0031).
+  level: MUST
+  status: planned
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: over TLS with a fake key set, a call with no token, a token of another audience or issuer, an expired token or one signed by an unknown key is refused with the reason caller
+- id: REQ-AUDIT-264
+  area: AUDIT
+  statement: The connection between a caller and the `seal` host on the network MUST be TLS that verifies the seal host's certificate against the configured CA bundle and server name.
+  rationale: The hop carries records before they are sealed, identifiers before they become pseudonyms, and a bearer token (record 0031).
+  level: MUST
+  status: planned
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: the writer refuses a seal URL that is not https and a certificate of another CA or name; the seal host serves no plaintext listener
+- id: REQ-AUDIT-265
+  area: AUDIT
+  statement: The `seal` host MUST refuse at the start a role for its own ServiceAccount, for a namespace's default ServiceAccount, or for an identity with a wildcard.
+  rationale: The parallel of the uids it refuses on the socket; a default ServiceAccount or a wildcard is shared by unrelated pods (record 0031).
+  level: MUST
+  status: planned
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: audit-seal serve with each such --caller exits with a usage error and serves nothing
+- id: REQ-AUDIT-266
+  area: AUDIT
+  statement: The `seal` host MUST refuse to start with more than one identity that has the writer role.
+  rationale: A seal host serves one project and signs with that project's log key; a Service is reachable from the whole cluster, so the writer of another project must not be admitted (records 0002 and 0031).
+  level: MUST
+  status: planned
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: two writer identities are a usage error, and a writer of another project is refused with the reason caller end to end
 - id: REQ-AUDIT-240
   area: AUDIT
   statement: The emitter MUST send a message that carries usage events as the envelope of record 0022, and a message without usage events as the bare record.

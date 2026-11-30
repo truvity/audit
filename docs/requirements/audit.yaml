@@ -2032,6 +2032,28 @@ requirements:
     ref: the table of every role, every call and every purpose (TestEveryRoleCallAndPurpose)
   - kind: integration-test
     ref: an emitter's calls over a real socket (TestServeOverASocket)
+- id: REQ-AUDIT-267
+  area: AUDIT
+  statement: Where the `seal` hosts of several projects share one wrapping key, every `seal` host of a project MUST name an installation in every wrap's derivation that is unique to the project in its environment.
+  rationale: The derivation then binds the project with the scope, so a wrap of one project copied into another project's store of wraps does not open there (record 0032).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: two seal hosts with one wrapping key and two installation names; a wrap made by one, copied into the other's store, does not open there, and each opens its own
+  - kind: manual
+    ref: the installation's chart gives each project's seal host an --installation that names the project
+- id: REQ-AUDIT-268
+  area: AUDIT
+  statement: Each project's `seal` host MUST keep its wraps in a store of its own, which no other project's `seal` host may read or write.
+  rationale: Where an environment shares one wrapping key, the grant on the store of wraps is what keeps one project's data keys from another project's seal host (record 0032).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: the seal role of each project names its own table of wraps and no other project's
 - id: REQ-AUDIT-262
   area: AUDIT
   statement: On Kubernetes, the writer and the `seal` host MUST run in separate pods with separate ServiceAccounts, so that the writer's pod holds no right to the key service or the store of wraps.
@@ -2142,6 +2164,16 @@ requirements:
   verification:
   - kind: integration-test
     ref: config TestABadSignatureIsRefused, TestADocumentOfTheWrongKindIsRefused
+- id: REQ-AUDIT-269
+  area: AUDIT
+  statement: The loader MUST refuse a configuration document of a kind that a pinned co-signer's `co_signs` names when it does not carry that co-signer's valid signature.
+  rationale: An `AuditLog` changes only with the owner co-signing key's signature as well as the config publisher's (record 0032).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an AuditLog signed by the config publisher alone, under pins whose co-signer co-signs AuditLog, is refused, and the same document with both signatures is applied
 - id: REQ-AUDIT-210
   area: AUDIT
   statement: The loader MUST refuse a configuration document whose seq is lower than the one in force, or equal to it with another payload.

@@ -1,6 +1,6 @@
 # 0031. On Kubernetes, `audit-seal` is a pod of its own, and the writer reaches it over TLS with a projected ServiceAccount token
 
-Status: accepted, 2026-11-30 (the maintainer's decisions C1–C5). Partly supersedes [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md): on Kubernetes, the seal host's place beside the writer in the same pod and its rules by the caller's uid.
+Status: accepted, 2026-11-30 (the maintainer's decisions C1–C5). Partly supersedes [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md): on Kubernetes, the seal host's place beside the writer in the same pod and its rules by the caller's uid. Partly superseded by [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the seal hosts of an environment share one KMS wrapping key; the log key and the store of wraps stay the project's.
 
 ## Context
 

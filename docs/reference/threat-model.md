@@ -13,7 +13,7 @@ The scope is one audit of one scope: its pieces, its logs and its index. The ide
 | The tenants' `evidence` and `pseudonym` keys | Wrapped, in the `seal` block |
 | The search index | A database, derived and rebuildable ([0012](../decisions/0012-search-and-the-reader-api.md)) |
 | The usage records | The usage log, never dropped ([0006](../decisions/0006-the-usage-class.md)) |
-| The configuration | Signed documents ([0015](../decisions/0015-configuration-kinds.md)) |
+| The configuration | Signed documents ([0015](../decisions/0015-configuration-kinds.md)); an `AuditLog` by the config publisher and the owner co-signing key ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)) |
 
 ## Attacker positions
 
@@ -47,6 +47,8 @@ The scope is one audit of one scope: its pieces, its logs and its index. The ide
 | **A-15** | A compromised front acts for a person | The reads | P3 | The front holds no key, secret or state and has no outbound network. The reader decides again with its own policy. A token for one scope or client is refused elsewhere ([0014](../decisions/0014-the-front-the-console-page-and-audit-verify.md)). | It can refuse service and alter the pages it serves. | REQ-AUDIT-082 |
 | **A-16** | A mistyped tenant id creates a tenant | The tenants | P2 | A record for an unknown tenant is held in the transport and raises an alarm ([0013](../decisions/0013-access.md)). | **Open:** the registry ([0003](../decisions/0003-the-neutral-model.md)). | REQ-AUDIT-154 |
 | **A-17** | A record is injected into a log's entry stream and kept twice, or after a long delay | The logs | P2 | Duplicate removal by record id for 14 days, quarantine of stale and future messages, a damaged segment stops the writer ([0008](../decisions/0008-the-log.md)). | A repeat after the window is written twice. | REQ-AUDIT-034, 052, 053, 178, 179 |
+| **A-18** | A seal host of one project opens another project's data keys, where an environment shares one wrapping key | The tenants' `evidence` and `pseudonym` keys | P3 | Each project has its own store of wraps, which only its own seal role may read. Every wrap's derivation binds `--installation`, which names the project, so a wrap copied into another project's store does not open there ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). | A seal role that is also given read on another project's store opens its keys: the grant on the store is the wall. A compromise of the wrapping key reaches every project of the environment. | REQ-AUDIT-267, 268 |
+| **A-19** | A pipeline or a stolen config publisher changes where a project's records go or how long they are kept | The configuration | P6 | An `AuditLog` needs the owner co-signing key's signature as well as the config publisher's; no pipeline may use that key ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). | The catalogue and the meters need the config publisher alone. | REQ-AUDIT-209, 269 |
 
 ## Accepted risks
 

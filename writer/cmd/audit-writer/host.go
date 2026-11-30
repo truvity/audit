@@ -155,13 +155,12 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 		return nil, fmt.Errorf("the NATS connection: %w", err)
 	}
 	h.closers = append(h.closers, closeNATS)
-	// The deployment made the consumer (Create off); its ack wait must outlast a batch, or JetStream delivers a batch again while the
-	// writer still seals it.
+	// The deployment made the consumer (Create off); it must be the one record 0020 asks for, or the writer does not start.
 	c, err := js.Consumer(ctx, f.natsStream, f.natsConsumer)
 	if err != nil {
 		return nil, fmt.Errorf("the consumer %s of the stream %s: %w", f.natsConsumer, f.natsStream, err)
 	}
-	if err := checkAckWait(c.CachedInfo().Config.AckWait); err != nil {
+	if err := checkConsumer(c.CachedInfo()); err != nil {
 		return nil, err
 	}
 	svc, err := nats.New(nats.Options{JetStream: js, Stream: f.natsStream, Subject: natsSubject, Consumer: f.natsConsumer, Emitter: "audit-writer"})
@@ -171,6 +170,23 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 	hc, stop := socket.InProcess(svc.Handler())
 	h.closers = append(h.closers, stop)
 	return writerd.TransportClient(transportv1alpha1connect.NewTransportServiceClient(hc, "http://transport", call.ClientOptions()...)), nil
+}
+
+// checkConsumer refuses a consumer that is not the one record 0020 asks for: durable, pulled (no deliver subject), with an explicit
+// acknowledgement of each message, and an ack wait longer than the writer's batch bound (record 0026). With another ack policy JetStream
+// would take a message as done before the writer sealed it (none) or with a later one (all).
+func checkConsumer(info *jetstream.ConsumerInfo) error {
+	switch {
+	case info == nil:
+		return errors.New("the consumer: no information")
+	case info.Config.Durable == "":
+		return errors.New("the consumer is not durable")
+	case info.Config.DeliverSubject != "":
+		return errors.New("the consumer is a push consumer; the writer pulls")
+	case info.Config.AckPolicy != jetstream.AckExplicitPolicy:
+		return fmt.Errorf("the consumer's ack policy is %s; the writer needs explicit", info.Config.AckPolicy)
+	}
+	return checkAckWait(info.Config.AckWait)
 }
 
 // checkAckWait refuses an ack wait that a batch can outlast.

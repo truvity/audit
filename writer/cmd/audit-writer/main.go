@@ -170,6 +170,10 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		if f.natsCreds != "" && f.natsTokenFile != "" {
 			return flags{}, errors.New("--nats-creds and --nats-token-file are exclusive")
 		}
+		// Credentials never go in clear: with a credentials file or a token, every server is reached over TLS.
+		if (f.natsCreds != "" || f.natsTokenFile != "") && f.natsCA == "" && !allTLS(f.transportNATS) {
+			return flags{}, errors.New("--nats-creds and --nats-token-file need TLS: tls:// servers, or --nats-ca")
+		}
 	} else if f.natsStream != "" || f.natsConsumer != "" || f.natsCreds != "" || f.natsTokenFile != "" || f.natsCA != "" {
 		return flags{}, errors.New("the --nats-* flags go with --transport-nats")
 	}
@@ -193,6 +197,16 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		f.instance = hostname()
 	}
 	return f, nil
+}
+
+// allTLS reports whether every server of a comma-separated list is a tls:// URL.
+func allTLS(urls string) bool {
+	for u := range strings.SplitSeq(urls, ",") {
+		if !strings.HasPrefix(strings.TrimSpace(u), "tls://") {
+			return false
+		}
+	}
+	return true
 }
 
 // exactlyOne refuses a pair of switches of which neither or both are set.

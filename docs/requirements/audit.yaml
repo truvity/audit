@@ -2250,3 +2250,43 @@ requirements:
   verification:
   - kind: integration-test
     ref: a pins file of mode 0660, 0602 or 0666 is refused, and one of 0600, 0640 or 0644 read
+- id: REQ-AUDIT-227
+  area: AUDIT
+  statement: The writer MUST NOT send NATS credentials or a token to a server it does not reach over TLS.
+  rationale: Credentials never go in clear; a credentials file or a token goes only to tls:// servers, or with a CA file for TLS.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a credentials file or a token with a nats:// server and no CA file is a usage error; with tls:// servers or a CA file it is taken
+- id: REQ-AUDIT-228
+  area: AUDIT
+  statement: The writer MUST NOT start on a JetStream consumer that is not durable, that is a push consumer, or whose ack policy is not explicit.
+  rationale: The writer acknowledges each message only after its checkpoint is durable, and another policy takes a message as done before (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the consumer of a swapped JetStream context with no durable name, a deliver subject, ack none or ack all is refused, and the consumer of record 0020 taken
+- id: REQ-AUDIT-229
+  area: AUDIT
+  statement: The writer MUST NOT start when the bucket of its AuditLog is not the bucket of its blob switch.
+  rationale: The document's bucket is what the configuration check compares the start-up settings against (record 0023).
+  level: MUST
+  status: partial
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an AuditLog of another bucket or another driver than --blob-s3 stops the start; the driver of a blob socket is not compared yet
+- id: REQ-AUDIT-230
+  area: AUDIT
+  statement: The writer MUST refuse a publisher pins file whose owner is neither root nor the writer's own uid.
+  rationale: The pins are the trust anchor of the writer's documents, as sluis's bootstrap file is of sluis's (record 0027).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the owner rule for root, the process's own uid and another uid, and the mode read from the opened file

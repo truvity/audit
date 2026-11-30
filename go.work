@@ -5,8 +5,11 @@ toolchain go1.27.4
 use (
 	// Every Go module of the repository, listed explicitly. Development only: a consumer resolves a module through its own
 	// go.mod and the tags of one release.
+	./config
 	./emitter
 	./seal
 )
+
+replace github.com/truvity/audit/config v0.21.0 => ./config
 
 replace github.com/truvity/audit/emitter v0.21.0 => ./emitter

@@ -84,4 +84,4 @@ One item for each meter, whose id is its name.
 
 A meter is a fixed document: a change is a new meter.
 
-The writer reads the `Meter` document with `AuditLog` and `AuditCatalogue`, and checks each usage event against it ([usage event](usage-event.md#what-the-writer-checks)). `audit-writer` does not start without one; a project that declares no meter publishes a `Meter` document with no item.
+The writer reads the `Meter` document with `AuditLog` and `AuditCatalogue`, and checks each usage event against it ([usage event](usage-event.md#what-the-writer-checks)). `audit-writer` requires it when the `AuditLog` declares a usage log, and starts without it otherwise; the loader takes it as an optional kind (`Options.Optional`), and a Meter document once in force is replaced, never withdrawn by its absence.

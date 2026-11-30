@@ -2,14 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
-
-	"github.com/truvity/atoom/policy"
 
 	"github.com/truvity/audit/config"
 	configv1alpha1 "github.com/truvity/audit/config/gen/audit/config/v1alpha1"
@@ -19,47 +14,6 @@ import (
 // The writer's documents come from audit's configuration loader (github.com/truvity/audit/config, record 0023): it reads AuditLog and
 // AuditCatalogue through the source of the flags, verifies each as signed configuration against the publisher pins, refuses an
 // AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts without that set.
-
-// pinsFile is the file of --publisher-pins: the installation's publisher keys, pinned by the host and never by a document.
-//
-//	{"publishers": [{"kid": "publisher-1", "spki": "<base64 of the DER SubjectPublicKeyInfo of a P-384 key>", "co_signs": ["AuditCatalogue"]}]}
-//
-// co_signs names the kinds whose documents need this key's signature as well; it is empty for a publisher.
-type pinsFile struct {
-	Publishers []struct {
-		KID     string   `json:"kid"`
-		SPKI    string   `json:"spki"`
-		CoSigns []string `json:"co_signs"`
-	} `json:"publishers"`
-}
-
-// readPins reads the publisher pins.
-func readPins(path string) ([]policy.Publisher, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // the path is the operator's flag
-	if err != nil {
-		return nil, err
-	}
-	var f pinsFile
-	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, errors.New("not a file of publisher pins")
-	}
-	if len(f.Publishers) == 0 {
-		return nil, errors.New("no publisher is pinned")
-	}
-	out := make([]policy.Publisher, 0, len(f.Publishers))
-	for _, p := range f.Publishers {
-		der, err := base64.StdEncoding.DecodeString(p.SPKI)
-		if err != nil || p.KID == "" {
-			return nil, errors.New("a publisher needs a kid and the base64 of its SubjectPublicKeyInfo")
-		}
-		pub, err := policy.PublisherFromSPKI(p.KID, der, p.CoSigns...)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, pub)
-	}
-	return out, nil
-}
 
 // checkSet is the writer's own check of a set before the loader applies it: the catalogue as a start reads it.
 func checkSet(s *config.Set) error {

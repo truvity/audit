@@ -1528,7 +1528,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: the writer asks the `seal` host to Open an entry; refused
+    ref: the writer asks the `seal` host to Open an entry; refused (audit-seal, TestServeOverASocket and TestTheWriterNeverOpens)
 - id: REQ-AUDIT-152
   area: AUDIT
   statement: A record that concerns no tenant MUST be sealed under the evidence key of the operator's own tenant.
@@ -1978,3 +1978,47 @@ requirements:
   verification:
   - kind: test-vectors
     ref: two logs that differ only in their scope name, one called production, are checked the same
+- id: REQ-AUDIT-204
+  area: AUDIT
+  statement: The `seal` host MUST refuse to start over a store of wraps that does not declare strict durability.
+  rationale: The data keys are kept only wrapped, so a lost wrap is a record that never opens again (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: audit-seal over a store that declares lossy durability, none, or no capabilities exits at the start and serves nothing (TestALossyStoreIsRefused)
+- id: REQ-AUDIT-205
+  area: AUDIT
+  statement: The `seal` host MUST refuse every call from a uid on its socket to which it gives no role.
+  rationale: The host's rules admit a caller by its identity on the socket, not by a grant (record 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: every call of a uid with no role is refused with the reason caller over a real socket (TestServeOverASocket)
+- id: REQ-AUDIT-206
+  area: AUDIT
+  statement: The rules of the `seal` host MUST admit the writer to Sign and PublicKey under the log purpose and to Seal under the evidence purpose, and to no other call.
+  rationale: The writer signs its checkpoints and seals its entries, and holds nothing that opens them or changes the keys (records 0011 and 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the table of every role, every call and every purpose (TestEveryRoleCallAndPurpose)
+  - kind: integration-test
+    ref: the writer's calls over a real socket, and the signature verified under the log key (TestServeOverASocket)
+- id: REQ-AUDIT-207
+  area: AUDIT
+  statement: The rules of the `seal` host MUST admit an emitter to Mac under the pseudonym purpose and to no other call.
+  rationale: An emitter makes pseudonyms where the record is made and holds no other right on the keys (records 0011 and 0020).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the table of every role, every call and every purpose (TestEveryRoleCallAndPurpose)
+  - kind: integration-test
+    ref: an emitter's calls over a real socket (TestServeOverASocket)

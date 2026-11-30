@@ -49,10 +49,11 @@ Status: accepted, 2026-11-30 (the maintainer's decisions C1–C5). Partly supers
 
 ### C1. The caller's identity: a projected ServiceAccount token over TLS
 
-- **The token.** The caller sends a projected ServiceAccount token with the audience `audit-seal` in every request.
+- **The token.** The caller sends a projected ServiceAccount token in every request. Its audience is the seal host's project: `audit-seal.<project>`, such as `audit-seal.example-a`.
+- **One audience per project.** A seal host accepts only the audience of its own project, so a token minted for one project's seal host is refused by another's. This lock holds before the identity map is read (C3).
 - **Verification.**
   - `audit-seal` verifies the token locally against the cluster's published key set (JWKS).
-  - It checks the issuer, the audience and the expiry.
+  - It checks the issuer, its own project's audience and the expiry.
   - The identity is the token's subject, `system:serviceaccount:<namespace>:<name>`.
 - **The token's life.**
   - The token lives 10 minutes. The kubelet renews it, and the writer reads it again from its file at each connect.
@@ -79,7 +80,7 @@ Status: accepted, 2026-11-30 (the maintainer's decisions C1–C5). Partly supers
   - a role for the seal host's own ServiceAccount, as for its own uid today;
   - a role for a namespace's `default` ServiceAccount;
   - any wildcard.
-- **One project per seal host.** A seal host takes **exactly one `writer` identity**.
+- **One project per seal host.** A seal host takes **exactly one `writer` identity**, in addition to its own project's audience (C1).
   - A Service can be reached from anywhere in the cluster, which a socket inside a pod could not.
   - This rule stops another project's writer from signing this project's checkpoints.
 
@@ -101,9 +102,9 @@ Status: accepted, 2026-11-30 (the maintainer's decisions C1–C5). Partly supers
   - Nothing is lost while the stream's retention outlasts the outage (0020).
 - **The batch budget.** The network round trips (up to 256 `Seal` calls and one `Sign` per batch, over HTTP/2) count toward the 30 s budget of [0026](0026-the-writers-batch-bound-and-the-ack-wait.md). They are measured on the first deployment.
 
-### C5. atoom builds the network mode; audit waits for it
+### C5. atoom builds the network mode (B16); audit waits for it
 
-The TCP listener with TLS, the authenticator hook (projected ServiceAccount tokens verified against the cluster's key set) and the client are built in atoom, as a new step in atoom's plan.
+The TCP listener with TLS, the authenticator hook (projected ServiceAccount tokens verified against the cluster's key set) and the client are built in atoom, as step **B16** of [atoom's plan](https://github.com/truvity/atoom/blob/master/docs/plan.md): "a network listener for the socket: TLS plus a workload-identity authenticator, with the matching client". B16 is planned, and its record is being written.
 
 - **Who builds it.** sluis's maintainers build it there; sluis's Kubernetes runtime needs the same thing.
 - **What audit does.** audit uses the step when it is released. audit builds no copy of its own.
@@ -117,7 +118,7 @@ The TCP listener with TLS, the authenticator hook (projected ServiceAccount toke
   - `Rules()` reads the identity that atoom's socket or network guard put in the context.
 - **`audit-seal serve`.**
   - A network listener with its TLS certificate and key, as a switch beside `--socket`: exactly one.
-  - The token's audience, issuer and key set.
+  - The token's audience (`audit-seal.<project>`), issuer and key set.
   - A health port.
   - The identity in its logged facts.
 - **`audit-writer serve`.**
@@ -126,7 +127,7 @@ The TCP listener with TLS, the authenticator hook (projected ServiceAccount toke
   - The token file, read at each connect, as `--nats-token-file` is.
 - **Tests.**
   - End to end over TLS with a fake key set.
-  - The identities: unknown, the wrong audience, expired, `default`, and the seal host's own.
+  - The identities: unknown, the wrong audience (another project's included), expired, `default`, and the seal host's own.
   - A writer of another project, refused.
   - Neither or both switches, refused.
 
@@ -134,7 +135,7 @@ The TCP listener with TLS, the authenticator hook (projected ServiceAccount toke
 
 - **The writer.**
   - A Deployment `audit-writer` of two replicas, with its own ServiceAccount and the role for the bucket and the lease.
-  - A projected token volume (audience `audit-seal`, 600 s), mounted in the writer only.
+  - A projected token volume (audience `audit-seal.<project>`, 600 s), mounted in the writer only.
 - **The seal host.**
   - A Deployment `audit-seal` of two replicas, with its own ServiceAccount and the role for KMS and the wraps.
   - A ClusterIP Service.
@@ -174,7 +175,7 @@ The rest of 0020 stands.
 
 ## Built and planned
 
-Nothing of this record is built. The build waits for atoom's network step (C5). After that step, in order:
+Nothing of this record is built. The build waits for atoom's B16 (C5), which is planned. After that step, in order:
 
 1. `seal` and `audit-seal`.
 2. `audit-writer`.
@@ -192,7 +193,7 @@ The rows are REQ-AUDIT-262 to 266, all planned.
   - its second is atoom's token check instead of the uid guard.
 - Calls from the writer to the seal host gain a network round trip, within 0026's budget.
 - An outage of the seal host stops the project's sealing but loses nothing.
-- The writer's first deployment on Kubernetes waits for atoom's network step.
+- The writer's first deployment on Kubernetes waits for atoom's B16.
 - Boards and Kubernetes share one rules table and one test of it.
 
 ## Roads not taken
@@ -208,6 +209,7 @@ The rows are REQ-AUDIT-262 to 266, all planned.
 - **No TLS, relying on the network plugin's encryption.**
   - That depends on a cluster setting audit cannot check.
   - The token and the plaintext evidence would travel in the clear on any hop that is not encrypted.
+- **One audience, `audit-seal`, for every project.** A token minted for one project's seal host would verify at another's, and only the identity map would refuse it.
 - **A self-signed certificate made by `audit-seal` and pinned by the writer.** The pin would need a second channel at every start and every rotation.
 - **The callers in a mounted file, or in a signed `AuditLog` field.**
   - The file is an unsigned path that decides who may seal.

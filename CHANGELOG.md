@@ -4,6 +4,39 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## 0.24.0 - 2026-12-01
+
+One version for the whole repository: every library is tagged 0.24.0, changed or not.
+
+Libraries that changed since v0.23.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+Every Go module and the Rust crates move to atoom v0.13.0. The emitter leaves v0.9.0, so a host that links both the emitter and atoom carries one atoom. 0.13.0's breaking changes do not reach audit, and the lease and wraps tables need the same DynamoDB actions as before.
+
+### Added
+
+- **`audit-seal` on the network** ([0031](docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). `audit-seal serve --listen` beside `--socket`, exactly one. It serves the seal port with atoom's `ServeTLS` (TLS 1.3, the certificate re-read as it is renewed). On every call it verifies a projected ServiceAccount token of the audience `audit-seal.<project>` against the cluster's key set. `--caller` takes `sa:<namespace>/<name>=ROLE`. A role for the seal host's own account (`--self`), for a default account or for a wildcard is refused at the start, and exactly one account is the writer. `--health-listen` serves `/livez` and `/readyz`, ready once the key set is in. A refused token is reported with the reason `token`, and a refused account with the reason `caller`.
+- **The writer reaches the seal host on the network:** `--seal-url https://HOST:PORT` beside `--seal-socket`, exactly one, with `--seal-ca`, `--seal-token-file` and an optional `--seal-tls-server-name`. The token is read from its file at every call.
+- **`audit-config`** ([0032](docs/decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). `render` checks a payload by the loader's rules and prints its kind, seq and SHA-384. `sign` builds the ES384 JWS in the general JSON serialisation, one signature per KMS key, and refuses to write a document that does not verify. `verify` makes the writer's checks of one document: the pins, the signatures with the co-signers, the seq and the payload's rules.
+- **`config`:** `Decode`, the loader's checks of one payload.
+
+### Changed
+
+- **The writer's NATS consumer is receive-only.** The placeholder subject and emitter name are gone.
+
+### Fixed
+
+- **The lease:** a renewal whose reply was lost confirms the lease only when the item holds the very bytes it sent; each write carries its replica's number, so no two writes have the same bytes. A blob write that reaches the holder's stop point fails as a lost lease, so the holder becomes a standby instead of exiting.
+
+### Planned, decided
+
+- Every project's seal hosts share one KMS wrapping key per environment and keep their own store of wraps ([0032](docs/decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). The owner co-signs `AuditLog` documents with the owner's own KMS key; a delivery pipeline takes the config publisher later, never the co-signer.
+- The chart and the first deployment of the two pods stay planned (REQ-AUDIT-262 partial).
+
+
 ## 0.23.0 - 2026-11-30
 
 One version for the whole repository: every library is tagged 0.23.0, changed or not.

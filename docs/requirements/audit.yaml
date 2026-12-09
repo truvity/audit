@@ -2679,3 +2679,53 @@ requirements:
   verification:
   - kind: integration-test
     ref: two replicas over one store, blob and transport, the standby taking over a dead holder no earlier than the lease and the margin on its own clock, counted in steps, with every record once (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); a holder whose wall clock is an hour ahead or behind is taken over only after the lease and the margin of its last write (TestTheTakeoverReadsNoClockOfTheHolder)
+- id: REQ-AUDIT-272
+  area: AUDIT
+  statement: An emitter MUST take a message id from its caller, refuse one that is not a UUIDv7 in the canonical lower-case form or whose time is more than 120000 ms from the time of its record, and make a fresh UUIDv7 when the caller gives none.
+  rationale: A product that retries an operation passes the id of the first attempt, so the writer's dedup by message id stores the fact once; an id the writer would quarantine is refused where the caller can see it (records 0006 and 0034).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: emitter/vectors/message-id-vectors.json, checked by the Go and Rust emitters (TestMessageIDVectors, message_ids_match_the_vectors); a supplied id is the record's metadata.uid and the prefix of each usage event, two attempts under one id build the same payload, and a refused id sends nothing and asks the seal host for nothing, in Go and Rust
+- id: REQ-AUDIT-273
+  area: AUDIT
+  statement: A writer that is given a consumption stream MUST publish each usage event of a message it stored, in clear and unchanged, to that stream, with the event's id as the message id.
+  rationale: Counters and billing exports need accepted usage within seconds, and the sealed usage log cannot serve them (record 0033).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a stored message with usage events puts each event on the stream, byte for byte, under its event id; a writer without a stream publishes nothing
+- id: REQ-AUDIT-274
+  area: AUDIT
+  statement: The writer MUST NOT publish a usage event of a message that it refused, quarantined or voided.
+  rationale: A consumer of the stream subtracts no void and counts nothing that the log did not take (record 0033).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a refused message and a held event whose message is refused when it comes again publish nothing
+- id: REQ-AUDIT-275
+  area: AUDIT
+  statement: The writer MUST NOT acknowledge a message with usage events before the consumption stream has taken its events.
+  rationale: The clear events come only from the delivered message, so an acknowledgement before the publication would lose them with a crash (record 0033).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a stream that refuses an event leaves the batch unacknowledged, and the redelivered batch publishes it
+- id: REQ-AUDIT-276
+  area: AUDIT
+  statement: The writer MUST publish again the events of a repeat whose id its state lists as owing a publication, and no other repeat's.
+  rationale: A crash between the put of the state and the publication loses nothing, and a repeat that was published is not published again (record 0033).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a crash after the put and before the publication, then the same message delivered again, gives each event once on the stream; a repeat of a published message gives none

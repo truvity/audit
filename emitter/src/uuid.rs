@@ -94,3 +94,41 @@ pub(crate) fn uuid_v7(ms: u64, counter: u16, rand_b: [u8; 8]) -> String {
         &h[20..32]
     )
 }
+
+/// How far the time of a message id may be from the time of its record, in milliseconds. The writer quarantines a message
+/// whose id and record are further apart (the reason `schema`, path `metadata.uid`), so an emitter that was given an id
+/// refuses one that is, and the caller learns of it at once and not from a quarantine report that no product reads.
+pub const MESSAGE_ID_SKEW_MS: i64 = 120_000;
+
+/// Reads a UUIDv7 in the canonical lower-case text form of RFC 9562, 36 characters, and returns its time in Unix
+/// milliseconds. It is the form the writer takes as a message id: any other spelling of the same 128 bits is not one.
+#[must_use]
+pub fn parse_uuid_v7(id: &str) -> Option<i64> {
+    let b = id.as_bytes();
+    if b.len() != 36 || [8, 13, 18, 23].iter().any(|&i| b[i] != b'-') {
+        return None;
+    }
+    let mut raw = [0u8; 16];
+    let mut n = 0;
+    for (i, &c) in b.iter().enumerate() {
+        if [8, 13, 18, 23].contains(&i) {
+            continue;
+        }
+        let v = match c {
+            b'0'..=b'9' => c - b'0',
+            b'a'..=b'f' => c - b'a' + 10,
+            _ => return None,
+        };
+        if n % 2 == 0 {
+            raw[n / 2] = v << 4;
+        } else {
+            raw[n / 2] |= v;
+        }
+        n += 1;
+    }
+    if raw[6] >> 4 != 7 || raw[8] >> 6 != 2 {
+        return None;
+    }
+    let ms = raw[..6].iter().fold(0_u64, |t, &c| t << 8 | u64::from(c));
+    i64::try_from(ms).ok()
+}

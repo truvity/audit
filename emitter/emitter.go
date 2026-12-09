@@ -163,6 +163,13 @@ type Event struct {
 	// EmitBlocking carry it, and a message with usage events waits until the transport holds it durably; Emit and
 	// EmitBlockingBestEffort refuse an event that carries it.
 	Usage *Usage
+	// MessageID is the message id the caller chooses: a UUIDv7 in the canonical lower-case form (RFC 9562), used as
+	// metadata.uid and as the prefix of each usage event (record 0034). Empty, the emitter makes a fresh one at the time of
+	// the call. A product that retries an operation passes the id of the first attempt, so that the writer, which stores a
+	// message id once, stores the fact once (record 0006): a fresh id per call would store a retry twice. The id must be made
+	// near the time of the record: its time and the record's may differ by MessageIDSkew at most, as the writer holds them to.
+	// An id that is not a UUIDv7, or is too far from the clock, is refused with failed_precondition (reason `message_id`).
+	MessageID string
 }
 
 // A MacRequest is one Mac of the pseudonym purpose: what the emitter asks of the host of atoom's seal block (record 0011,
@@ -531,6 +538,13 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 		}
 	}
 	t := e.now()
+	if ev.MessageID != "" {
+		// Record 0034: a caller's id is checked before anything is asked of the Mac, and before a record is built that the writer
+		// would quarantine.
+		if err := CheckMessageID(ev.MessageID, t); err != nil {
+			return nil, "", lostNote{}, nil, err
+		}
+	}
 	var pseudonym string
 	if ev.Subject != nil {
 		p, err := e.pseudonym(ctx, *ev.Subject, t)
@@ -543,7 +557,10 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 			return nil, "", lostNote{}, nil, err
 		}
 	}
-	uid := NewUUIDv7(t)
+	uid := ev.MessageID
+	if uid == "" {
+		uid = NewUUIDv7(t)
+	}
 	correlation := e.correlation(ctx)
 	if !validCorrelation(correlation) {
 		correlation = ""

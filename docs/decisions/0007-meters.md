@@ -41,7 +41,7 @@ audit-v1 counted a metered action's success only, billed a gauge as the average 
 
 ### Built and planned
 
-Planned: the `Meter` kind, the table fields for meters, the comparison check and the period rule in readers. The documents of the usage class are in [reference/usage-event.md](../reference/usage-event.md).
+Built: the `Meter` kind and its fields ([0023](0023-the-fields-of-the-configuration-kinds.md)), the table fields for meters and the emitter's refusal of an undeclared meter, and the writer's check of a message against the `Meter` documents ([0028](0028-the-catalogue-names-the-meters-of-each-action.md)). Planned: the comparison check of a release against the previous one, and the period rule in readers (the reader is [plan](../plan.md) step 3). The documents of the usage class are in [reference/usage-event.md](../reference/usage-event.md).
 
 ## Consequences
 

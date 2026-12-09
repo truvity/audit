@@ -4,6 +4,22 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## Unreleased
+
+Libraries that changed since v0.24.0:
+- `emitter`
+
+### Added
+
+- **A caller may supply the message id** ([0034](docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). `Event.MessageID` in Go and `Event.message_id` in Rust: a UUIDv7 in the canonical lower-case form, used as `metadata.uid` and as the prefix of each usage event. A product that retries an operation passes the id of the first attempt, so the writer stores the fact once. The emitter refuses an id that is not a UUIDv7, or whose time is more than two minutes from its own clock (the writer's own bound), with `failed_precondition`, reason `message_id`, and path `message_id` or `message_id.time`. Without an id the emitter makes a fresh UUIDv7 as before. New exports: `ParseUUIDv7`, `CheckMessageID` and `MessageIDSkew` (Go), `parse_uuid_v7`, `check_message_id` and `MESSAGE_ID_SKEW_MS` (Rust). New shared vectors: `emitter/vectors/message-id-vectors.json`. REQ-AUDIT-272.
+- **Records 0033 and 0034.** 0033 designs the consumption stream: the writer republishes accepted usage events in clear after the state put (planned). 0034 decides that a product's quota admission is truvity/quota's and not audit's, that a product whose effect cannot be undone may record after it through an outbox with a fixed id, and amends 0001 and 0006 by their Status lines. REQ-AUDIT-273 to 276, planned.
+
+### Changed
+
+- **The Rust `Event` has a new field,** `message_id`. A struct literal of `Event` needs `..Event::default()`.
+- The emitter README's pin example names the current tag. The Status lines of 0006 and 0007 say what is built.
+
+
 ## 0.24.0 - 2026-12-01
 
 One version for the whole repository: every library is tagged 0.24.0, changed or not.

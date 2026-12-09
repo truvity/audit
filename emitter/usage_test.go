@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -413,5 +414,120 @@ func TestTheTableRefusesAMeterNoDocumentCouldDeclare(t *testing.T) {
 	r2.Name = "key.read"
 	if _, err := NewTable([]Row{row(count), r2}, docs); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// verifies: REQ-AUDIT-272
+func TestACallerSuppliedMessageIDIsTheRecordsAndTheEventsPrefix(t *testing.T) {
+	tr := &fakeTransport{}
+	e := meteredEmitter(t, tr)
+	id := NewUUIDv7(fixedNow)
+	ev := meteredEvent(StatusSuccess, Use{Meter: "example.requests", Amount: 2}, Use{Meter: "example.stored", Amount: 10})
+	ev.MessageID = id
+	// The same operation, tried twice: the product passes the id of the first attempt.
+	for range 2 {
+		if err := e.EmitRequired(context.Background(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(tr.reqs) != 2 {
+		t.Fatalf("%d messages, want 2", len(tr.reqs))
+	}
+	for i, r := range tr.reqs {
+		if got := r.GetMessage().GetId(); got != id {
+			t.Fatalf("message %d has id %q, want the caller's %q", i, got, id)
+		}
+		rec, events, err := SplitPayload(r.GetMessage().GetPayload())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rr struct {
+			Metadata struct {
+				UID string `json:"uid"`
+			} `json:"metadata"`
+		}
+		if err := json.Unmarshal(rec, &rr); err != nil {
+			t.Fatal(err)
+		}
+		if rr.Metadata.UID != id {
+			t.Errorf("message %d: metadata.uid %q, want %q", i, rr.Metadata.UID, id)
+		}
+		for n, raw := range events {
+			var u struct{ ID string }
+			if err := json.Unmarshal(raw, &u); err != nil {
+				t.Fatal(err)
+			}
+			if want := id + "/" + string(rune('0'+n)); u.ID != want {
+				t.Errorf("message %d event %d: id %q, want %q", i, n, u.ID, want)
+			}
+		}
+	}
+	// Both attempts built the same bytes at the same clock: the writer's dedup by message id stores them once.
+	if !bytes.Equal(tr.reqs[0].GetMessage().GetPayload(), tr.reqs[1].GetMessage().GetPayload()) {
+		t.Error("two attempts under one id and one clock built different payloads")
+	}
+	// Message and Record take the same id.
+	_, mid, err := e.Message(context.Background(), ev)
+	if err != nil || mid != id {
+		t.Fatalf("Message id %q, %v; want %q", mid, err, id)
+	}
+	_, rid, err := e.Record(context.Background(), ev)
+	if err != nil || rid != id {
+		t.Fatalf("Record id %q, %v; want %q", rid, err, id)
+	}
+	// Without an id the emitter still makes a fresh one for each call.
+	ev.MessageID = ""
+	if err := e.EmitRequired(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.EmitRequired(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	a, b := tr.reqs[2].GetMessage().GetId(), tr.reqs[3].GetMessage().GetId()
+	if a == b || a == id || b == id {
+		t.Errorf("default ids %q and %q should differ from each other and from %q", a, b, id)
+	}
+}
+
+// verifies: REQ-AUDIT-272
+func TestAMessageIDThatIsNotAUUIDv7OrIsFarFromTheClockIsRefusedBeforeAnythingIsSent(t *testing.T) {
+	tr := &fakeTransport{}
+	keys := &fakeKeys{mac: testMAC()}
+	e := meteredEmitter(t, tr)
+	e.cfg.Pseudonyms = pseudonymsOf(keys)
+	for _, c := range []struct{ id, path string }{
+		{"order-1234", "message_id"},
+		{"01a1a3da-fc00-4000-8011-223344556677", "message_id"}, // version 4
+		{NewUUIDv7(fixedNow.Add(-time.Hour)), "message_id.time"},
+		{NewUUIDv7(fixedNow.Add(time.Hour)), "message_id.time"},
+	} {
+		ev := meteredEvent(StatusSuccess, Use{Meter: "example.requests", Amount: 1})
+		ev.Subject = &Subject{Tenant: "acme", Kind: "person", Value: "u-1"}
+		ev.MessageID = c.id
+		err := e.EmitRequired(context.Background(), ev)
+		wantRefusal(t, err, "message_id", c.path)
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("%q: code %v, want failed_precondition", c.id, connect.CodeOf(err))
+		}
+		if strings.Contains(err.Error(), c.id) {
+			t.Errorf("the error shows the id %q", c.id)
+		}
+	}
+	if len(tr.reqs) != 0 {
+		t.Fatalf("%d messages sent", len(tr.reqs))
+	}
+	if len(keys.reqs) != 0 {
+		t.Fatalf("%d Mac calls: the id is checked before the seal host is asked", len(keys.reqs))
+	}
+	// A refused usage call is the operation's failure, not a lost fact.
+	if e.Lost() != 0 {
+		t.Fatalf("lost %d, want 0", e.Lost())
+	}
+	// A best-effort call with a bad id is a lost fact, like any other refusal of an event.
+	ev := signEvent
+	ev.MessageID = "order-1234"
+	wantRefusal(t, e.Emit(context.Background(), ev), "message_id", "message_id")
+	if e.Lost() != 1 {
+		t.Fatalf("lost %d, want 1", e.Lost())
 	}
 }

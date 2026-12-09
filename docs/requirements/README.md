@@ -63,6 +63,8 @@ REQ-AUDIT-237 to 239 are new in audit ([0020](../decisions/0020-the-writer-moves
 
 REQ-AUDIT-251 to 256 are new in audit, with the failover of the lease ([writer state](../reference/writer-state.md#the-lease-and-its-epoch)): the holder's stop point as the deadline of its writes, the epoch written at the takeover, a lost reply that keeps the lease, a stale partial bundle skipped, a stale full bundle that stops the log and says so, and the takeover on the standby's own clock. REQ-AUDIT-256 replaces REQ-AUDIT-234, which counted the expiry of the holder's clock, and is withdrawn.
 
+REQ-AUDIT-272 is new in audit ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): the message id a caller may supply. REQ-AUDIT-273 to 276 are new in audit ([0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)): the consumption stream.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:
@@ -74,7 +76,7 @@ REQ-AUDIT-251 to 256 are new in audit, with the failover of the lease ([writer s
 | REQ-AUDIT-159, 160, 181, 182, 184, 185 | The sealed grant of sluis's policy actor that its key service checks. audit's own second check is open ([0013](../decisions/0013-access.md)). |
 | REQ-AUDIT-019, 180 | The roll-forward after a restore, and the idle write rate of an installation |
 
-**The limit check also stays in sluis.** Its rows are in sluis's quota area, for example `REQ-QUOTA-097`. audit supplies the usage records that the counters are made from, and nothing else ([0006](../decisions/0006-the-usage-class.md)).
+**The limit check also stays out of audit.** Its rows in sluis's quota area, for example `REQ-QUOTA-097`, are for sluis's own operations. A product's quota admission is truvity/quota's ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). audit supplies the usage records that counters are made from, and nothing else.
 
 ## Open
 

@@ -1,6 +1,6 @@
 # 0006. The usage class: what was used, never dropped
 
-Status: accepted, 2026-11-21. Partly superseded by [0017](0017-the-organisation-of-a-usage-record-is-optional.md): the organisation of a usage record is optional. Partly superseded by [0019](0019-floors-are-a-declared-switch.md): a log's retention has no default anywhere, and no installation name is a switch. Partly superseded by [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): the open question on the names of the identifier attributes is decided, `customer_id`, `product_id` and `organization_id`.
+Status: accepted, 2026-11-21. Partly superseded by [0017](0017-the-organisation-of-a-usage-record-is-optional.md): the organisation of a usage record is optional. Partly superseded by [0019](0019-floors-are-a-declared-switch.md): a log's retention has no default anywhere, and no installation name is a switch. Partly superseded by [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): the open question on the names of the identifier attributes is decided, `customer_id`, `product_id` and `organization_id`. Partly superseded by [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): a call may carry the message id, a product whose effect cannot be undone may record after it through an outbox, and a product's limit check is truvity/quota's, not sluis's.
 
 ## Context
 
@@ -28,7 +28,7 @@ A usage fact is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/
 
 **A usage event carries no personal data:** no pseudonym, subject, e-mail address or free text. Caps and counts are per customer, organisation and product, so no consumer needs a person in it.
 
-**Open: the names of the identifier attributes.** The aggregation is per customer, organisation and product. Where in the event each identifier sits is fixed with the first emitter.
+The names of the identifier attributes are decided in [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): `customer_id`, `product_id` and `organization_id`. The aggregation is per customer, organisation and product.
 
 ### One call, one message, two logs
 
@@ -53,7 +53,7 @@ A usage fact is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/
 
 ### Built and planned
 
-Planned: the usage part of the emitter, the usage log and its tests. The records of the security class, the writer and its state are built; the writer's registration of two kinds in one write is part of the same plan. See the requirement rows with status `planned` for the usage rules.
+Built: the usage part of the emitters in Go and Rust, the writer's path with the usage log and the one write of the state that registers both logs, and their tests ([plan](../plan.md), step 2). Planned: the reader's export of the usage log and its subtraction of voided events (step 3), and the witness's cosignature of the usage log (step 5). See the requirement rows with status `planned` for the rest.
 
 ## Consequences
 

@@ -72,7 +72,32 @@ pub use usage::{
     ENVELOPE_VERSION, MAX_USAGE_EVENTS, Meter, MeterKind, Parts, Usage, UsageInput, Use,
     build_usage, encode_payload, split_payload,
 };
-pub use uuid::new_uuid_v7;
+pub use uuid::{MESSAGE_ID_SKEW_MS, new_uuid_v7, parse_uuid_v7};
+
+/// Says whether `id` may be the message id of a record made at `time_ms`: a UUIDv7 in the canonical form
+/// (`failed_precondition`, reason `message_id`, path `message_id`), whose time is within [`MESSAGE_ID_SKEW_MS`] of
+/// `time_ms` (`failed_precondition`, reason `message_id`, path `message_id.time`). The error never holds the id.
+///
+/// # Errors
+///
+/// The refusal above.
+pub fn check_message_id(id: &str, time_ms: i64) -> Result<()> {
+    let Some(ms) = parse_uuid_v7(id) else {
+        return Err(refusal(
+            ErrorCode::FailedPrecondition,
+            "message_id",
+            "message_id",
+        ));
+    };
+    if ms.abs_diff(time_ms) > MESSAGE_ID_SKEW_MS.unsigned_abs() {
+        return Err(refusal(
+            ErrorCode::FailedPrecondition,
+            "message_id",
+            "message_id.time",
+        ));
+    }
+    Ok(())
+}
 
 /// The result of every call: a Connect error with atoom's `Refusal` detail, whose reason and field
 /// path name a rule and a member, never a value.
@@ -242,6 +267,13 @@ pub struct Event {
     /// transport holds it durably; [`Emitter::emit`] and [`Emitter::emit_blocking_best_effort`] refuse an event that
     /// carries it.
     pub usage: Option<Usage>,
+    /// The message id the caller chooses: a UUIDv7 in the canonical lower-case form (RFC 9562), used as `metadata.uid` and as
+    /// the prefix of each usage event (record 0034). `None`, the emitter makes a fresh one at the time of the call. A product
+    /// that retries an operation passes the id of the first attempt, so that the writer, which stores a message id once,
+    /// stores the fact once (record 0006): a fresh id per call would store a retry twice. The id must be made near the time of
+    /// the record: its time and the record's may differ by [`MESSAGE_ID_SKEW_MS`] at most, as the writer holds them to. An
+    /// id that is not a UUIDv7, or is too far from the clock, is refused with `failed_precondition` (reason `message_id`).
+    pub message_id: Option<String>,
 }
 
 /// One `Mac` of the `pseudonym` purpose: what the emitter asks of the host of atoom's `seal` block
@@ -778,6 +810,11 @@ impl Emitter {
             usage::validate_usage(u, meters)?;
         }
         let time_ms = unix_ms((self.now)());
+        if let Some(id) = &ev.message_id {
+            // Record 0034: a caller's id is checked before anything is asked of the Mac, and before a record is built that the
+            // writer would quarantine.
+            check_message_id(id, time_ms)?;
+        }
         let pseudonym = match &ev.subject {
             Some(s) => match self.pseudonym(s, time_ms).await {
                 Ok(p) => Some(p),
@@ -789,7 +826,10 @@ impl Emitter {
             },
             None => None,
         };
-        let uid = new_uuid_v7(time_ms);
+        let uid = ev
+            .message_id
+            .clone()
+            .unwrap_or_else(|| new_uuid_v7(time_ms));
         let ambient = (self.correlation)();
         let correlation = ev
             .correlation_id

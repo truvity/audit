@@ -5,6 +5,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
+
+	"github.com/truvity/atoom/common/refusal"
 )
 
 // verifies: REQ-AUDIT-051
@@ -67,5 +71,60 @@ func TestUUIDv7FollowsTheClockAgainAfterASpike(t *testing.T) {
 	again := NewUUIDv7(base.Add(-30 * time.Second))
 	if again <= back {
 		t.Fatalf("%s does not follow %s", again, back)
+	}
+}
+
+// verifies: REQ-AUDIT-272
+func TestMessageIDVectors(t *testing.T) {
+	var f struct {
+		SkewMS int64 `json:"skew_ms"`
+		Cases  []struct {
+			Name   string `json:"name"`
+			ID     string `json:"id"`
+			TimeMS int64  `json:"time_ms"`
+			OK     bool   `json:"ok"`
+			Reason string `json:"reason"`
+			Path   string `json:"path"`
+		} `json:"cases"`
+	}
+	readVectors(t, "message-id-vectors.json", &f)
+	if len(f.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	if f.SkewMS != MessageIDSkew.Milliseconds() {
+		t.Fatalf("the vectors say a skew of %d ms, the package %d ms", f.SkewMS, MessageIDSkew.Milliseconds())
+	}
+	for _, c := range f.Cases {
+		err := CheckMessageID(c.ID, time.UnixMilli(c.TimeMS))
+		if c.OK {
+			if err != nil {
+				t.Errorf("%s: refused: %v", c.Name, err)
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: accepted", c.Name)
+			continue
+		}
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("%s: code %v, want failed_precondition", c.Name, connect.CodeOf(err))
+		}
+		r, _ := refusal.Reason(err)
+		p, _ := refusal.FieldPath(err)
+		if r != c.Reason || p != c.Path {
+			t.Errorf("%s: refused with %s at %s, want %s at %s", c.Name, r, p, c.Reason, c.Path)
+		}
+		if strings.Contains(err.Error(), c.ID) {
+			t.Errorf("%s: the error shows the id", c.Name)
+		}
+	}
+}
+
+func TestParseUUIDv7ReadsWhatNewUUIDv7Makes(t *testing.T) {
+	now := time.UnixMilli(1793750500000)
+	id := NewUUIDv7(now)
+	ms, ok := ParseUUIDv7(id)
+	if !ok || ms < now.UnixMilli() {
+		t.Fatalf("ParseUUIDv7(%q) = %d, %v", id, ms, ok)
 	}
 }

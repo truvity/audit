@@ -1,6 +1,6 @@
 # Emitters
 
-The decisions are in [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md), [0004](../decisions/0004-the-record-format.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0022](../decisions/0022-the-usage-envelope.md). The emitter is a library. There is one in Go and one in Rust. Both write the same bytes, and the shared vectors keep them so ([action table and catalogue](action-table-and-catalogue.md#conformance-vectors)).
+The decisions are in [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md), [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0004](../decisions/0004-the-record-format.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0022](../decisions/0022-the-usage-envelope.md). The emitter is a library. There is one in Go and one in Rust. Both write the same bytes, and the shared vectors keep them so ([action table and catalogue](action-table-and-catalogue.md#conformance-vectors)).
 
 ## What one call does
 
@@ -12,7 +12,7 @@ A product describes an action once: the action, the outcome, the tenant, the fie
 4. adds the note of lost facts, when one is owed ([0005](../decisions/0005-the-security-class.md));
 5. validates the record against the schema of its action, and refuses it if it does not validate;
 6. builds the canonical bytes (RFC 8785);
-7. sets one message id, a UUIDv7, used as `metadata.uid` and as the prefix of each usage event;
+7. sets one message id, a UUIDv7, used as `metadata.uid` and as the prefix of each usage event: the caller's, when it gives one ([below](#a-message-id-the-caller-supplies)), and a fresh one made at the time of the call when it does not;
 8. builds the usage events, only for an outcome that the meter lists ([0007](../decisions/0007-meters.md)): each is a [usage event](usage-event.md) whose `id` is the message id, a slash and its position among the events built, from 0;
 9. hands one message to the transport: the bare record, or the envelope of the record and its usage events ([below](#the-message)).
 
@@ -36,6 +36,16 @@ The transport port's message is an id and an opaque payload, `Message { id, payl
 
 A reader refuses an unknown version, a length of zero or above 16 KiB, a length that runs past the end, a count of zero or above 64, a count that disagrees with the events, and trailing bytes. The Go function `EncodePayload` and the Rust function `encode_payload` make it, and `SplitPayload` and `split_payload` read it; the [usage vectors](../../emitter/README.md#the-vectors) fix its bytes.
 
+## A message id the caller supplies
+
+A call may carry the message id ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): `Event.MessageID` in Go, `Event.message_id` in Rust. It is the id that the writer removes repeats by, so it is what makes a retry safe.
+
+- **A product that retries an operation passes the same id each time.** A fresh id for each call is a new message to the writer, and a retry after an uncertain answer would be stored twice. The product makes the id once, with `NewUUIDv7` or `new_uuid_v7`, when the operation begins, and keeps it with the operation.
+- **The form is a UUIDv7 in the lower-case text form of RFC 9562.** Any other spelling of it, another version and a word of the product's own are refused, so the writer never has to refuse them.
+- **The id is made near the time of the record.** The writer quarantines a message whose id and record are more than two minutes apart, in either direction ([writer state](writer-state.md)). The emitter refuses an id that is further from its clock than that, with reason `message_id` and path `message_id.time`, so that the caller learns it at once and not from a quarantine report. A retry later than two minutes after the id was made is refused. **Open:** whether the writer takes a wider window for a caller's id ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md#the-message-id-may-be-the-callers)).
+- **The id is checked before anything is asked of the `seal` host,** and a refusal sends nothing.
+- **The id is never in the error.** The reason and the path name the rule.
+
 ## The three calls
 
 | Call | Waits? | On failure |
@@ -57,6 +67,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | A meter that the action's row does not declare, or a retired one (reason `meter`), or an amount outside plus or minus (2^53 - 1) (reason `bound`) | [0007](../decisions/0007-meters.md) |
 | A usage part without uses, or with more than 64; without the customer or the product; with an empty organisation; or an identifier, request id or key that is not an id of 1 to 256 characters of `[A-Za-z0-9._:/+=@~*-]` or holds an `@` between two non-empty parts or a pseudonym (`p1.<YYYYMM>.<22 base64url characters>`) anywhere | [usage event](usage-event.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md) |
 | A usage part on a best-effort or wait-never-fail call | [0006](../decisions/0006-the-usage-class.md) |
+| A message id from the caller that is not a UUIDv7 in the canonical form (`failed_precondition`, reason `message_id`, path `message_id`), or whose time is more than 120000 ms from the time of the record (path `message_id.time`) | [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) |
 | A string with the shape of an e-mail address | [0004](../decisions/0004-the-record-format.md) |
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
 | The `lost` field in an event from a caller | Only the emitter writes it |

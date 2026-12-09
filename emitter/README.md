@@ -15,7 +15,7 @@ The crate is consumed from git, by tag, like atoom's crates. Releases follow [re
 
 ```toml
 [dependencies]
-audit-emitter = { git = "https://github.com/truvity/audit", tag = "v0.19.0" }
+audit-emitter = { git = "https://github.com/truvity/audit", tag = "v0.24.0" }
 ```
 
 ```rust
@@ -125,6 +125,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 - **The `Mac`** is a trait: the emitter holds no key and no client of a key service. A product implements it over the host of atoom's `seal` block that serves it; until that block exists, over its own key service ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md), "Planned work in atoom").
 - **The label has no default.** It is the product's ([0018](../docs/decisions/0018-the-pseudonym-domain-label-is-the-products.md)): a label is part of every pseudonym, so each product names its own, and sluis keeps `sluis-pseudonym-v1`.
 - **A summary that stands for several facts** says so in `Event.Facts` (Go): when it is lost, the total of lost facts counts them all ([0005](../docs/decisions/0005-the-security-class.md)). The Rust crate has no such field yet, as sluis's had none.
+- **The message id is the caller's when it gives one** (`Event.MessageID` in Go, `Event.message_id` in Rust): a UUIDv7 in the canonical lower-case form, made at about the time of the call. A product that retries an operation passes the id of the first attempt, so the writer stores the message once ([0034](../docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). The emitter refuses any other id with `failed_precondition`, reason `message_id`. Without one, it makes a fresh UUIDv7 for each call, as before. `NewUUIDv7`, `ParseUUIDv7` and `CheckMessageID` (Go) and `new_uuid_v7`, `parse_uuid_v7` and `check_message_id` (Rust) are exported for the product that makes the id first. The Rust `Event` gained a field, so a literal needs `..Event::default()`.
 - **The table has no default.** A product's table, its generator and the vectors of its own actions stay in the product's repository ([action table and catalogue](../docs/reference/action-table-and-catalogue.md)).
 
 ## The vectors
@@ -139,6 +140,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 | `schema-policy-vectors.json` | The policy of the schema documents of a catalogue ([0004](../docs/decisions/0004-the-record-format.md)) |
 | `semver-vectors.json` | The releases a record may name |
 | `usage-vectors.json` | Usage events built from resolved inputs, with and without an organisation, several in one message and the outcomes a meter records; the refusals of a usage part; the payloads of the envelope and the payloads a reader refuses. The meters are the example meters `example.*`. |
+| `message-id-vectors.json` | The message id a caller supplies ([0034](../docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): the canonical UUIDv7 form, and the 120000 ms the time of the id may be from the time of the record. |
 | `merkle-vectors.json`, `merkle-vectors.py` | RFC 6962 trees: the roots of every size and every inclusion and consistency proof of a tree of thirteen leaves, made by the Python program beside it, which shares no code with the product. The writer's tests read it ([writer/](../writer/README.md)); sluis's Rust indexer reads its copy until the indexer moves here. Moved from sluis's `kits/conformance/audit` with the writer. |
 
 ## Run the tests

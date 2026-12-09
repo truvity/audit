@@ -1,0 +1,26 @@
+{
+ "comment": "Vectors for a message id that a caller supplies (record 0034), read by the Rust crate and the Go package of emitter/. Each case checks one id against the time of the record in Unix milliseconds. ok says the emitter takes it; a refused id is failed_precondition with the reason and the path. The id is a UUIDv7 in the canonical lower-case text form of RFC 9562; its time is the first 48 bits. The time of the id and the time of the record may differ by 120000 ms at most, in either direction, as the writer holds them to (writer/internal/writerd, uidSkew).",
+ "skew_ms": 120000,
+ "cases": [
+  {"name": "the id is made at the time of the record", "id": "01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793750400000, "ok": true},
+  {"name": "the id is 120000 ms older than the record", "id": "01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793750520000, "ok": true},
+  {"name": "the id is 120001 ms older than the record", "id": "01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793750520001, "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "the id is 120000 ms ahead of the record", "id": "01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793750280000, "ok": true},
+  {"name": "the id is 120001 ms ahead of the record", "id": "01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793750279999, "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "the id is an hour older than the record", "id": "01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793754000000, "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "the counter and the random bits do not matter", "id": "01a1a3da-fc01-7fff-bfff-ffffffffffff", "time_ms": 1793750400001, "ok": true},
+  {"name": "version 4", "id": "01a1a3da-fc00-4000-8011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "version 6", "id": "01a1a3da-fc00-6000-8011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "variant 0", "id": "01a1a3da-fc00-7000-0011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "variant c", "id": "01a1a3da-fc00-7000-c011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "upper case", "id": "01A1A3DA-FC00-7000-8011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "no hyphens", "id": "01a1a3dafc00700080112233445566770", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "braces", "id": "{01a1a3da-fc00-7000-8011-223344556677}", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "urn prefix", "id": "urn:uuid:01a1a3da-fc00-7000-8011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "a character that is not hex", "id": "01a1a3da-fc00-7000-8011-22334455667g", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "one character short", "id": "01a1a3da-fc00-7000-8011-22334455667", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "a hyphen in the wrong place", "id": "01a1a3dafc-00-7000-8011-223344556677", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "the nil uuid", "id": "00000000-0000-0000-0000-000000000000", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"},
+  {"name": "a free word", "id": "order-1234", "time_ms": 1793750400000, "ok": false, "reason": "message_id", "path": "message_id"}
+ ]
+}

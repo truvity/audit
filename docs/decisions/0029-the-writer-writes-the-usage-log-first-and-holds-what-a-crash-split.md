@@ -1,6 +1,6 @@
 # 0029. The writer writes the usage log first, and holds the usage events whose record a crash did not write
 
-Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly supersedes [0008](0008-the-log.md). Partly superseded by [0030](0030-a-held-usage-event-whose-message-is-refused-is-voided.md): the held events of a message refused when it comes again are voided in the usage log's seal entry.
+Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly supersedes [0008](0008-the-log.md). Partly superseded by [0030](0030-a-held-usage-event-whose-message-is-refused-is-voided.md): the held events of a message refused when it comes again are voided in the usage log's seal entry. Partly superseded by [0033](0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md): when a consumption stream is configured, a message with usage is acknowledged after its events are published.
 
 ## Context
 

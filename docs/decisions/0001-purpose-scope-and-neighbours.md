@@ -1,6 +1,6 @@
 # 0001. Purpose, scope and neighbours
 
-Status: accepted, 2026-11-21
+Status: accepted, 2026-11-21. Partly superseded by [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): a product's quota admission is truvity/quota's and sluis checks only its own operations; audit still holds no limit, counter, plan, price or balance.
 
 ## Context
 

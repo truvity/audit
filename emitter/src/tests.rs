@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::canonical::{canonical, invalid};
 use crate::record::{RecordInput, build_record, email_shaped, validate_event};
-use crate::uuid::{State, new_uuid_v7, next_uuid_v7, uuid_v7};
+use crate::uuid::{State, new_uuid_v7, next_uuid_v7, parse_uuid_v7, uuid_v7};
 use crate::{
     Action, Decision, Event, LostNote, PolicyRef, RECORD_MAX, STRING_MAX, Status, Subject,
     epoch_of, format_pseudonym, pseudonym_input,
@@ -284,6 +284,7 @@ fn event_of(v: &Value) -> Event {
         caller: text(v, "caller").into(),
         operation: text(v, "operation").into(),
         usage: None,
+        message_id: None,
     }
 }
 
@@ -357,6 +358,43 @@ fn uuids_match_the_vectors() {
         );
         assert_eq!(got, text(v, "expected"));
     }
+}
+
+const MESSAGE_IDS: &str = include_str!("../vectors/message-id-vectors.json");
+
+/// verifies: REQ-AUDIT-272
+#[test]
+fn message_ids_match_the_vectors() {
+    let f = parse(MESSAGE_IDS);
+    assert!(!arr(&f, "cases").is_empty());
+    assert_eq!(f["skew_ms"].as_i64().unwrap(), crate::MESSAGE_ID_SKEW_MS);
+    for c in arr(&f, "cases") {
+        let name = text(c, "name");
+        let res = crate::check_message_id(text(c, "id"), c["time_ms"].as_i64().unwrap());
+        if c["ok"].as_bool().unwrap() {
+            assert!(res.is_ok(), "{name}");
+            continue;
+        }
+        let err = res.expect_err(name);
+        assert_eq!(
+            err.code,
+            connectrpc::error::ErrorCode::FailedPrecondition,
+            "{name}"
+        );
+        let (reason, path) = refusal_of(&err);
+        assert_eq!(reason, text(c, "reason"), "{name}");
+        assert_eq!(path, text(c, "path"), "{name}");
+        assert!(
+            !err.to_string().contains(text(c, "id")),
+            "{name}: shows the id"
+        );
+    }
+}
+
+#[test]
+fn parse_uuid_v7_reads_what_new_uuid_v7_makes() {
+    let ms = parse_uuid_v7(&new_uuid_v7(1_793_750_500_000)).unwrap();
+    assert!(ms >= 1_793_750_500_000);
 }
 
 #[test]

@@ -17,7 +17,7 @@ use atoom_transport::atoom::transport::v1alpha1::{
 };
 use audit_emitter::{
     Action, Activity, Config, DEFS_NAME, ENVELOPE_VERSION, Emitter, Event, Mac, MacFuture,
-    MacRequest, Meter, MeterKind, Pseudonyms, Row, Status, Subject, Table, Usage, Use,
+    MacRequest, Meter, MeterKind, Pseudonyms, Row, Status, Subject, Table, Usage, Use, new_uuid_v7,
     split_payload,
 };
 use connectrpc::error::ErrorCode;
@@ -1510,4 +1510,90 @@ async fn an_undeclared_meter_is_refused_before_anything_is_sent() {
         ("meter".into(), "usage.uses[0].meter".into())
     );
     assert!(u.spool.reqs.lock().unwrap().is_empty());
+}
+
+/// verifies: REQ-AUDIT-272
+#[tokio::test]
+async fn a_caller_supplied_message_id_is_the_records_and_the_events_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, false, metered_table())).unwrap();
+    let id = new_uuid_v7(1_793_750_400_000);
+    let mut ev = metered_event(
+        Status::Success,
+        &[("example.requests", 2), ("example.attempts", 1)],
+    );
+    ev.message_id = Some(id.clone());
+    // The same operation, tried twice: the product passes the id of the first attempt.
+    e.emit_required(ev.clone()).await.unwrap();
+    e.emit_required(ev.clone()).await.unwrap();
+    {
+        let reqs = u.spool.reqs.lock().unwrap();
+        assert_eq!(reqs.len(), 2);
+        for r in reqs.iter() {
+            let m = &*r.message;
+            assert_eq!(m.id, id);
+            let (rec, events) = split_payload(&m.payload).unwrap();
+            let rec: Value = serde_json::from_slice(rec).unwrap();
+            assert_eq!(rec["metadata"]["uid"], id.as_str());
+            for (i, raw) in events.iter().enumerate() {
+                let ue: Value = serde_json::from_slice(raw).unwrap();
+                assert_eq!(ue["id"], format!("{id}/{i}"));
+            }
+        }
+        // Both attempts built the same bytes at the same clock: the writer's dedup by message id stores them once.
+        assert_eq!(reqs[0].message.payload, reqs[1].message.payload);
+    }
+    assert_eq!(e.message(ev.clone()).await.unwrap().1, id);
+    assert_eq!(e.record(ev.clone()).await.unwrap().1, id);
+    // Without an id the emitter still makes a fresh one for each call.
+    ev.message_id = None;
+    e.emit_required(ev.clone()).await.unwrap();
+    e.emit_required(ev).await.unwrap();
+    let reqs = u.spool.reqs.lock().unwrap();
+    let (a, b) = (&reqs[2].message.id, &reqs[3].message.id);
+    assert!(a != b && *a != id && *b != id, "{a} {b} {id}");
+}
+
+/// verifies: REQ-AUDIT-272
+#[tokio::test]
+async fn a_message_id_that_is_not_a_uuid_v7_or_is_far_from_the_clock_is_refused_before_anything_is_sent()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, true, metered_table())).unwrap();
+    let hour = 3_600_000;
+    for (id, path) in [
+        ("order-1234".to_owned(), "message_id"),
+        (
+            "01a1a3da-fc00-4000-8011-223344556677".to_owned(),
+            "message_id",
+        ),
+        (new_uuid_v7(1_793_750_400_000 - hour), "message_id.time"),
+        (new_uuid_v7(1_793_750_400_000 + hour), "message_id.time"),
+    ] {
+        let mut ev = metered_event(Status::Success, &[("example.requests", 1)]);
+        ev.subject = Some(Subject {
+            tenant: "acme".into(),
+            kind: "person".into(),
+            value: "u-1".into(),
+        });
+        ev.message_id = Some(id.clone());
+        let err = e.emit_required(ev).await.unwrap_err();
+        assert_eq!(err.code, ErrorCode::FailedPrecondition);
+        assert_eq!(reason_and_path(&err), ("message_id".into(), path.into()));
+        assert!(!err.to_string().contains(&id), "the error shows the id");
+    }
+    assert!(u.spool.reqs.lock().unwrap().is_empty());
+    assert!(
+        u.keys.reqs.lock().unwrap().is_empty(),
+        "the id is checked before the seal host is asked"
+    );
+    // A refused usage call is the operation's failure, not a lost fact.
+    assert_eq!(e.lost(), 0);
+    // A best-effort call with a bad id is a lost fact, like any other refusal of an event.
+    let mut ev = sign_event();
+    ev.message_id = Some("order-1234".into());
+    e.emit(ev).await.unwrap_err();
+    assert_eq!(e.lost(), 1);
 }

@@ -41,6 +41,9 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		refused []refusedMessage
 		dupes   int
 		inBatch = map[string]struct{}{}
+		// repeats are the repeats whose ids the state lists as owing a publication (record 0033): their events are published again.
+		repeats  []accepted
+		repeated = map[string]struct{}{}
 	)
 	for _, d := range ds {
 		m := d.GetMessage()
@@ -100,6 +103,10 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 			return fmt.Errorf("look up a record id: %w", err)
 		}
 		if seen {
+			if _, again := repeated[m.GetId()]; !again && s.pub != nil && len(usage) > 0 && s.owes(m.GetId()) {
+				repeated[m.GetId()] = struct{}{}
+				repeats = append(repeats, accepted{d, info, info.tenant, rec, usage})
+			}
 			dupes++
 			continue
 		}
@@ -151,9 +158,16 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 			for j, a := range part {
 				ids[j] = a.info.uid
 			}
-			if err := s.write(ctx, entries, usage, ids, gvoided, nowMS, trust.ok); err != nil {
+			if err := s.write(ctx, entries, usage, ids, s.owing(part), gvoided, nowMS, trust.ok); err != nil {
 				return &fatalError{s.explain(ctx, err)}
 			}
+		}
+	}
+	// Record 0033: the events of what the batch stored, and of the repeats that still owe a publication, go to the consumption stream
+	// after the state and the checkpoints are durable and before the acknowledgement.
+	if s.pub != nil {
+		if err := s.publishUsage(ctx, append(slices.Clone(acc), repeats...)); err != nil {
+			return err
 		}
 	}
 	// An empty batch is never sealed, so an idle log signs nothing (0029).
@@ -440,7 +454,7 @@ func payloadRecord(payload []byte) []byte {
 // checkpoint of a fork behind. A crash after the state is finished by the next start, which signs the missing checkpoints
 // (recover). Under a lease the state names the lease's epoch, and a writer whose lease is lost or older writes
 // nothing (fence). usage is empty when the batch took no usage event, and the usage log is then left as it is.
-func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids, voided []string, nowMS int64, trusted bool) error {
+func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids, owing, voided []string, nowMS int64, trusted bool) error {
 	if err := s.fence(s.state.doc); err != nil {
 		return err
 	}
@@ -475,12 +489,18 @@ func (s *Server) write(ctx context.Context, entries, usage [][]byte, ids, voided
 		done[id] = true
 	}
 	doc.UsageHeld = heldAfter(s.state.doc.UsageHeld, nil, done, cutoffMS(doc.Head, nowMS, trusted))
+	// Record 0033: the messages of this group that carry usage owe a publication; those that this process has published since the
+	// last put no longer do.
+	if s.pub != nil {
+		doc.UsageToPublish = heldAfter(s.state.doc.UsageToPublish, owing, s.published, cutoffMS(doc.Head, nowMS, trusted))
+	}
 	if err := s.fence(s.state.doc); err != nil {
 		return err
 	}
 	if err := s.state.commit(ctx, s.blob, doc); err != nil {
 		return err
 	}
+	clear(s.published)
 	for l, n := range next {
 		l.cur = n
 	}

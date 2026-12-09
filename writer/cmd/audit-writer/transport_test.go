@@ -213,3 +213,82 @@ func TestTheNATSServerNameGoesIntoTheTLSConfiguration(t *testing.T) {
 		})
 	}
 }
+
+// fakeUsageJS is a JetStream context that knows the streams the test names.
+type fakeUsageJS struct {
+	fakeJS
+	streams map[string]bool
+}
+
+func (f *fakeUsageJS) Stream(_ context.Context, name string) (jetstream.Stream, error) {
+	if !f.streams[name] {
+		return nil, jetstream.ErrStreamNotFound
+	}
+	return nil, nil
+}
+
+// The consumption stream is off unless the flags name one (record 0033). A JetStream stream goes with a subject and with --transport-nats,
+// and excludes a socket; a socket stands alone.
+//
+// verifies: REQ-AUDIT-273
+func TestTheConsumptionStreamIsOffUnlessTheFlagsNameOne(t *testing.T) {
+	b := base(t)
+	if f, err := parse("serve", b, &bytes.Buffer{}); err != nil || f.usageNATSStream != "" || f.usageSocket != "" {
+		t.Fatalf("the base flags name a consumption stream: %+v, %v", f, err)
+	}
+	nats := without(b, "--transport-socket")
+	nats = append(nats, "--transport-nats", "tls://nats.example.test", "--nats-stream", "audit", "--nats-consumer", "c")
+	for name, tc := range map[string]struct {
+		args []string
+		ok   bool
+	}{
+		"a socket":                      {append(slicesClone(b), "--usage-socket", "usage.sock"), true},
+		"a socket beside nats":          {append(slicesClone(nats), "--usage-socket", "usage.sock"), true},
+		"a stream and a subject":        {append(slicesClone(nats), "--usage-nats-stream", "usage", "--usage-nats-subject", "example.usage.example"), true},
+		"a stream without a subject":    {append(slicesClone(nats), "--usage-nats-stream", "usage"), false},
+		"a subject without a stream":    {append(slicesClone(nats), "--usage-nats-subject", "example.usage.example"), false},
+		"a stream without nats":         {append(slicesClone(b), "--usage-nats-stream", "usage", "--usage-nats-subject", "example.usage.example"), false},
+		"a stream and a socket":         {append(slicesClone(nats), "--usage-nats-stream", "usage", "--usage-nats-subject", "u", "--usage-socket", "usage.sock"), false},
+		"a subject and a socket":        {append(slicesClone(nats), "--usage-nats-subject", "u", "--usage-socket", "usage.sock"), false},
+		"neither (nats, no usage flag)": {nats, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := parse("serve", tc.args, &bytes.Buffer{}); (err == nil) != tc.ok {
+				t.Fatalf("parse = %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+}
+
+// The host makes the publisher of a JetStream stream on the connection of the transport, and only for a stream that exists; none when
+// no flag names one.
+//
+// verifies: REQ-AUDIT-273
+func TestTheHostMakesTheConsumptionStreamOnlyForAStreamThatExists(t *testing.T) {
+	f := flags{transportNATS: "tls://nats.example.test", natsStream: "audit", natsConsumer: "audit-writer"}
+	js := &fakeUsageJS{fakeJS: fakeJS{info: consumer()}, streams: map[string]bool{"usage": true}}
+	withJS(t, &js.fakeJS)
+	h := &host{}
+	if pub, err := h.usage(context.Background(), f); pub != nil || err != nil {
+		t.Fatalf("no flag, and the host made %v, %v", pub, err)
+	}
+	h.js = js
+	f.usageNATSStream, f.usageNATSSubject = "usage", "example.usage.example"
+	pub, err := h.usage(context.Background(), f)
+	if err != nil || pub == nil {
+		t.Fatalf("a stream that exists: %v, %v", pub, err)
+	}
+	h.close()
+	f.usageNATSStream = "missing"
+	if _, err := (&host{js: js}).usage(context.Background(), f); !errors.Is(err, jetstream.ErrStreamNotFound) {
+		t.Fatalf("a stream that does not exist: %v", err)
+	}
+	f = flags{usageSocket: filepath.Join(t.TempDir(), "usage.sock")}
+	h = &host{}
+	if pub, err := h.usage(context.Background(), f); err != nil || pub == nil {
+		t.Fatalf("a socket: %v, %v", pub, err)
+	}
+	h.close()
+}
+
+func slicesClone(s []string) []string { return append([]string(nil), s...) }

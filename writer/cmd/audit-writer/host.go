@@ -83,6 +83,7 @@ const minAckWait = writerd.BatchBound
 type host struct {
 	server  *writerd.Server
 	closers []func()
+	js      jetstream.JetStream // the connection of --transport-nats, which the consumption stream shares
 }
 
 func (h *host) close() {
@@ -121,9 +122,13 @@ func build(ctx context.Context, f flags) (*host, error) {
 	if err != nil {
 		return nil, err
 	}
+	pub, err := h.usage(ctx, f)
+	if err != nil {
+		return nil, err
+	}
 	s, err := writerd.New(writerd.Config{
 		Scope: f.scope, Project: f.project, Instance: f.instance,
-		Documents: docs, Keys: keys, Blob: blob, Transport: tr, Lease: lease,
+		Documents: docs, Keys: keys, Blob: blob, Transport: tr, Lease: lease, UsagePublisher: pub,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
@@ -166,6 +171,7 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 		return nil, fmt.Errorf("the NATS connection: %w", err)
 	}
 	h.closers = append(h.closers, closeNATS)
+	h.js = js
 	// The deployment made the consumer (Create off); it must be the one record 0020 asks for, or the writer does not start.
 	c, err := js.Consumer(ctx, f.natsStream, f.natsConsumer)
 	if err != nil {
@@ -181,6 +187,36 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 	hc, stop := socket.InProcess(svc.Handler())
 	h.closers = append(h.closers, stop)
 	return writerd.TransportClient(transportv1alpha1connect.NewTransportServiceClient(hc, "http://transport", call.ClientOptions()...)), nil
+}
+
+// usagePublisherConsumer and usageEmitter name the driver of the consumption stream. The driver asks for a consumer name and never pulls
+// from it, as the writer only emits through it.
+const (
+	usagePublisherConsumer = "audit-writer-usage"
+	usageEmitter           = "audit-writer"
+)
+
+// usage is the consumption stream of the flags (record 0033), or nil when none is named: atoom's transport/nats on the connection of
+// the transport, publishing to the subject of a stream that the deployment made, or the emit socket of a driver beside the process.
+// The stream must exist; the writer makes none.
+func (h *host) usage(ctx context.Context, f flags) (writerd.UsagePublisher, error) {
+	switch {
+	case f.usageSocket != "":
+		return transportv1alpha1connect.NewTransportServiceClient(h.dial(f.usageSocket), "http://usage", call.ClientOptions()...), nil
+	case f.usageNATSStream != "":
+		if _, err := h.js.Stream(ctx, f.usageNATSStream); err != nil {
+			return nil, fmt.Errorf("the consumption stream %s: %w", f.usageNATSStream, err)
+		}
+		svc, err := nats.New(nats.Options{JetStream: h.js, Role: nats.RoleBoth, Stream: f.usageNATSStream, Subject: f.usageNATSSubject,
+			Consumer: usagePublisherConsumer, Emitter: usageEmitter})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errUsage, err)
+		}
+		hc, stop := socket.InProcess(svc.Handler())
+		h.closers = append(h.closers, stop)
+		return transportv1alpha1connect.NewTransportServiceClient(hc, "http://usage", call.ClientOptions()...), nil
+	}
+	return nil, nil
 }
 
 // natsOptions are the options of the NATS connection of the flags: the credentials, and TLS with the CA file and the name the server's

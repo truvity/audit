@@ -41,7 +41,7 @@ The stream carries what the audit stream already carries: usage events with opaq
 
 ### Built and planned
 
-Planned: the writer's publication, its flags and its tests; the state field `usage_to_publish`. The requirement rows `REQ-AUDIT-273` to `REQ-AUDIT-276` carry the rules.
+Built: the writer's publication behind `--usage-nats-stream` and `--usage-nats-subject`, or `--usage-socket`; the state field `usage_to_publish`; and their tests, on the spool's semantics and on JetStream. The requirement rows `REQ-AUDIT-273` to `REQ-AUDIT-276` carry the rules. Planned: the deployment's stream, and the first consumer, in truvity/quota.
 
 ## Consequences
 

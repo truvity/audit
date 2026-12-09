@@ -120,6 +120,10 @@ type flags struct {
 	transportNATS, natsStream, natsConsumer, natsCreds, natsTokenFile, natsCA, natsServerName string
 	transportSocket                                                                           string
 
+	// The consumption stream (record 0033), off unless one of the two is named: a JetStream stream and its subject on the connection of
+	// --transport-nats, or the emit socket of a transport driver beside the process.
+	usageNATSStream, usageNATSSubject, usageSocket string
+
 	blobS3, blobS3Prefix string
 	blobS3PathStyle      bool
 	blobSocket           string
@@ -157,6 +161,9 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.natsCA, "nats-ca", "", "a PEM file of the CAs that sign the server's certificate")
 	fs.StringVar(&f.natsServerName, "nats-tls-server-name", "", "the name the server's certificate must hold, when it is not the host of the URL (with TLS only)")
 	fs.StringVar(&f.transportSocket, "transport-socket", "", "the receive socket of a transport driver beside the process, such as the spool")
+	fs.StringVar(&f.usageNATSStream, "usage-nats-stream", "", "the JetStream stream of the consumption stream, which the deployment made (with --transport-nats and --usage-nats-subject); off when no consumption stream is named")
+	fs.StringVar(&f.usageNATSSubject, "usage-nats-subject", "", "the subject the usage events are published to, <ns>.usage.<product> (with --usage-nats-stream)")
+	fs.StringVar(&f.usageSocket, "usage-socket", "", "the emit socket of a transport driver beside the process, such as the spool, for the consumption stream (this or --usage-nats-stream)")
 	fs.StringVar(&f.blobS3, "blob-s3", "", "the project's bucket, written through atoom's blob/s3 in the process")
 	fs.StringVar(&f.blobS3Prefix, "blob-s3-prefix", "", "the key prefix in the bucket: empty, or path segments ending in /")
 	fs.BoolVar(&f.blobS3PathStyle, "blob-s3-path-style", false, "address the bucket in the path (a server of S3's protocol on one host)")
@@ -215,6 +222,9 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	} else if f.natsStream != "" || f.natsConsumer != "" || f.natsCreds != "" || f.natsTokenFile != "" || f.natsCA != "" || f.natsServerName != "" {
 		return flags{}, errors.New("the --nats-* flags go with --transport-nats")
 	}
+	if err := checkUsageFlags(f); err != nil {
+		return flags{}, err
+	}
 	if err := exactlyOne("--blob-s3", f.blobS3, "--blob-socket", f.blobSocket); err != nil {
 		return flags{}, err
 	}
@@ -238,6 +248,24 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		f.instance = hostname()
 	}
 	return f, nil
+}
+
+// checkUsageFlags holds the consumption stream's switch (record 0033): none, which is the default, or a JetStream stream and subject
+// beside --transport-nats, or the emit socket of a driver beside the process. The stream is the deployment's, so the writer makes none.
+func checkUsageFlags(f flags) error {
+	switch {
+	case f.usageNATSStream == "" && f.usageNATSSubject == "" && f.usageSocket == "":
+		return nil
+	case f.usageSocket != "" && (f.usageNATSStream != "" || f.usageNATSSubject != ""):
+		return errors.New("--usage-socket and --usage-nats-stream are exclusive")
+	case f.usageSocket != "":
+		return nil
+	case f.usageNATSStream == "" || f.usageNATSSubject == "":
+		return errors.New("--usage-nats-stream and --usage-nats-subject go together")
+	case f.transportNATS == "":
+		return errors.New("--usage-nats-stream goes with --transport-nats: it uses its connection (otherwise use --usage-socket)")
+	}
+	return nil
 }
 
 // checkSealFlags holds the seal switch (record 0031): the socket of a seal host beside the process, or the seal host on the network,

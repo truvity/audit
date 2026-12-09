@@ -103,6 +103,9 @@ type Config struct {
 	Keys      Keys
 	Blob      Blob
 	Transport Transport
+	// UsagePublisher, when set, is the consumption stream: the writer republishes each accepted usage event on it before it
+	// acknowledges the message (record 0033). Nil is off, and the writer is what it was. The AuditLog must declare a usage log.
+	UsagePublisher UsagePublisher
 
 	// BatchMax and BatchWindow close a batch; zero means the defaults.
 	BatchMax    int
@@ -133,6 +136,12 @@ type Server struct {
 	keys Keys
 	blob blobIO
 	tr   Transport
+	// pub is the consumption stream, or nil (Config.UsagePublisher).
+	pub UsagePublisher
+	// published are the ids of the messages whose usage events this process has put on the consumption stream since the last put of the
+	// state. That put drops them from the state's list of ids that owe a publication, and then the set is emptied. Only the consuming
+	// goroutine uses it.
+	published map[string]bool
 
 	// Set by Init, read-only afterwards but for the position of each log, which recover and each batch move.
 	project string
@@ -191,7 +200,8 @@ func New(cfg Config) (*Server, error) {
 		began := time.Now()
 		mono = func() time.Duration { return time.Since(began) }
 	}
-	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{c: cfg.Blob}, tr: cfg.Transport}
+	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{c: cfg.Blob}, tr: cfg.Transport,
+		pub: cfg.UsagePublisher, published: map[string]bool{}}
 	if cfg.Lease != nil {
 		l, err := newLease(cfg.Lease, cfg.Scope, cfg.Project, cfg.Instance, now, mono, s.sleep)
 		if err != nil {
@@ -252,6 +262,9 @@ func (s *Server) Init(ctx context.Context) error {
 	}
 	if s.audit == nil {
 		return errors.New("auditlog: no log of kind audit")
+	}
+	if s.pub != nil && s.usage == nil {
+		return errors.New("auditlog: a consumption stream is configured and the AuditLog declares no usage log") // record 0033
 	}
 	if s.usage != nil && s.usage.origin == s.audit.origin {
 		return errors.New("auditlog: the usage log needs an origin of its own") // REQ-AUDIT-126: a checkpoint names its log

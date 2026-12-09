@@ -101,6 +101,21 @@ audit closes no period. A reader that assigns facts to periods uses its own cale
 
 A reader never merges two meters.
 
+## The consumption stream
+
+When the writer is given a consumption stream, it republishes each usage event of a message it stored, after the state and the checkpoints are durable and before it acknowledges the message ([0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)).
+
+| What | Holds |
+|---|---|
+| Subject | `<ns>.usage.<product>`, in a stream of its own that the deployment made |
+| Message `id` | The event's `id`, `<message id>/<n>`. atoom's NATS driver sets the header `Nats-Msg-Id` to it, so the stream drops a repeat inside its duplicate window. |
+| Message `payload` | The event above, byte for byte as the emitter built it and the writer checked it: in clear, with opaque ids and no personal data |
+| Published | Only the events of a message the writer stored. A refused, quarantined or voided message publishes nothing. |
+| Delivery | At least once. A consumer is idempotent by `source` and `id`. No order across messages. |
+| Truth | Never invoice truth. The sealed usage log is, read through the reader's export with the voided events subtracted. |
+
+The writer's flags are in [writer/](../../writer/README.md); the ids that owe a publication are in [the writer's state](writer-state.md#the-state).
+
 ## Built and planned
 
-Built: the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3).
+Built: the consumption stream of the writer, off by default; the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3).

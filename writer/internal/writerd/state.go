@@ -47,6 +47,11 @@ type stateDoc struct {
 	// their record (record 0029). The repeat of their message stores its record and skips them. An id leaves the list when its
 	// message is stored, or with the window of the hot ids. Absent when empty, so a state without usage is what it was.
 	UsageHeld []string `json:"usage_held,omitempty"`
+	// UsageToPublish are the ids of stored messages that carry usage events and whose events are not yet known to be on the
+	// consumption stream (record 0033). A batch's put adds the ids of its messages with usage; a later put drops the ids that this
+	// process has published. After a crash the transport delivers the messages again, and a repeat whose id is listed here is published
+	// again before it is acknowledged. Absent when empty, and always absent when no consumption stream is configured.
+	UsageToPublish []string `json:"usage_to_publish,omitempty"`
 }
 
 // logSize is where the log is: its size and the root hash at that size, as in the checkpoint.

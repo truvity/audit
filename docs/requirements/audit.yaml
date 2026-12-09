@@ -2694,38 +2694,38 @@ requirements:
   statement: A writer that is given a consumption stream MUST publish each usage event of a message it stored, in clear and unchanged, to that stream, with the event's id as the message id.
   rationale: Billing exports and a product's own totals need accepted usage within seconds, and the sealed usage log cannot serve them (record 0033).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: a stored message with usage events puts each event on the stream, byte for byte, under its event id; a writer without a stream publishes nothing
+    ref: a stored message puts each event on the stream, byte for byte, under its event id, in order, and a writer without a stream publishes nothing and writes no field (TestAStoredMessagePublishesItsUsageEventsBeforeItIsAcknowledged, TestAWriterWithoutAConsumptionStreamPublishesNothingAndKeepsTheStateAsItWas); on JetStream through atoom's transport/nats each event is on the stream once (TestTheConsumptionStreamOnJetStreamHoldsEachEventOnceAfterARedelivery); the flags name no stream by default and refuse the combinations that do not hold (TestTheConsumptionStreamIsOffUnlessTheFlagsNameOne, TestTheHostMakesTheConsumptionStreamOnlyForAStreamThatExists)
 - id: REQ-AUDIT-274
   area: AUDIT
   statement: The writer MUST NOT publish a usage event of a message that it refused, quarantined or voided.
   rationale: A consumer of the stream subtracts no void and counts nothing that the log did not take (record 0033).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: a refused message and a held event whose message is refused when it comes again publish nothing
+    ref: a refused message publishes nothing and is not listed as owing a publication, and a held event whose message is refused when it comes again is voided and never published, while the held events of a message that is stored are (TestARefusedMessagePublishesNothing, TestAHeldMessageIsPublishedWhenStoredAndNeverWhenVoided)
 - id: REQ-AUDIT-275
   area: AUDIT
   statement: The writer MUST NOT acknowledge a message with usage events before the consumption stream has taken its events.
   rationale: The clear events come only from the delivered message, so an acknowledgement before the publication would lose them with a crash (record 0033).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: a stream that refuses an event leaves the batch unacknowledged, and the redelivered batch publishes it
+    ref: the publication comes after the last put of the batch and before the acknowledgement, and a stream that refuses an event leaves the batch unacknowledged (TestAStoredMessagePublishesItsUsageEventsBeforeItIsAcknowledged, TestAStreamThatRefusesAnEventStopsTheAcknowledgementAndTheRepeatIsPublished)
 - id: REQ-AUDIT-276
   area: AUDIT
   statement: The writer MUST publish again the events of a repeat whose id its state lists as owing a publication, and no other repeat's.
   rationale: A crash between the put of the state and the publication loses nothing, and a repeat that was published is not published again (record 0033).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: a crash after the put and before the publication, then the same message delivered again, gives each event once on the stream; a repeat of a published message gives none
+    ref: a crash after the put and before the publication gives each event on the stream after the message is delivered again, and a repeat that owed nothing publishes nothing (TestACrashAfterThePutLosesNothingOnTheStream, TestAStreamThatRefusesAnEventStopsTheAcknowledgementAndTheRepeatIsPublished); an id that a restart left listed is published again (TestAnIDLeftInTheListByARestartIsPublishedAgainIfItsMessageComes)

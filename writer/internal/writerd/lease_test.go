@@ -615,7 +615,7 @@ func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = a.write(ctx, entries, usage, nil, nil, time.Now().UnixMilli(), true)
+	err = a.write(ctx, entries, usage, nil, nil, nil, time.Now().UnixMilli(), true)
 	if err = a.explain(ctx, err); !errors.Is(err, ErrStaleEpoch) || !errors.Is(err, ErrFence) {
 		t.Fatalf("A's write = %v, want the fence, explained by the newer epoch", err)
 	}

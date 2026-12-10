@@ -2692,7 +2692,7 @@ requirements:
 - id: REQ-AUDIT-273
   area: AUDIT
   statement: A writer that is given a consumption stream MUST publish each usage event of a message it stored, in clear and unchanged, to that stream, with the event's id as the message id.
-  rationale: Counters and billing exports need accepted usage within seconds, and the sealed usage log cannot serve them (record 0033).
+  rationale: Billing exports and a product's own totals need accepted usage within seconds, and the sealed usage log cannot serve them (record 0033).
   level: MUST
   status: planned
   owner: audit

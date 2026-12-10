@@ -4,7 +4,9 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
-## Unreleased
+## 0.25.0 - 2026-12-10
+
+One version for the whole repository: every library is tagged 0.25.0, changed or not.
 
 Libraries that changed since v0.24.0:
 - `emitter`
@@ -19,6 +21,7 @@ Libraries that changed since v0.24.0:
 ### Changed
 
 - **The Rust `Event` has a new field,** `message_id`. A struct literal of `Event` needs `..Event::default()`.
+- **Cargo.lock** moves off the serde_json versions named by RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 and off yanked serde, serde_core, serde_derive and pin-project-lite releases.
 - The emitter README's pin example names the current tag. The Status lines of 0006 and 0007 say what is built.
 
 

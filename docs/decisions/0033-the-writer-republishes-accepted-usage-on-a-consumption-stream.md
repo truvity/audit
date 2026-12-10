@@ -4,7 +4,7 @@ Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersed
 
 ## Context
 
-[0006](0006-the-usage-class.md) says that billing and limits read a stream made for them and never parse security records. No such stream exists. The usage log is sealed under the tenant's evidence key ([0011](0011-evidence-encryption-and-pseudonyms.md)), has no index and has no reader yet, so nothing can add up use while it happens. A product that refuses over-use needs running totals within seconds. A product that bills needs the same totals and a way to check them against the evidence.
+[0006](0006-the-usage-class.md) says that billing and limits read a stream made for them and never parse security records. No such stream exists. The usage log is sealed under the tenant's evidence key ([0011](0011-evidence-encryption-and-pseudonyms.md)), has no index and has no reader yet, so nothing can add up use while it happens. A product that bills needs running totals within seconds, and a way to check them against the evidence. Quota counters are not consumers of such totals: they are approximate, admit only, and reset each period ([0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)).
 
 A consumer could read the audit stream (`<ns>.audit.<product>`) and add up the usage parts. It would count what the writer refused, quarantined or voided ([0030](0030-a-held-usage-event-whose-message-is-refused-is-voided.md)), and it would hold the security records it must never parse.
 
@@ -25,15 +25,15 @@ The writer is the one place that knows which usage events are accepted: the ones
 - **The writer's state holds the ids of the stored messages whose events are not yet known to be published** (`usage_to_publish`). The put that stores a batch adds the ids of its messages that carry usage events. A later put drops the ids that this process has published.
 - **A crash between the put and the acknowledgement loses nothing.** The transport delivers the messages again. A repeat is normally dropped. A repeat whose id is in `usage_to_publish` is not: the writer publishes its events again, then acknowledges it. The events come from the message, because the log holds them only sealed and the writer has no `Open` ([0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)).
 - **The ids a restart leaves in the list are harmless.** They belong to messages that were published and acknowledged. They leave the list with the window of the hot ids, and if their message ever came again, its events would be published a second time.
-- **A stream that does not take an event stops the acknowledgement.** The batch is given back and delivered again, and the audit stream's backlog grows for as long as it lasts. This couples audit's progress to the availability of the consumption stream. **Open:** whether a deployment wants a bounded wait, after which the writer acknowledges and counts the events it did not publish. That would make the consumption stream a hint that the sealed log can always correct.
+- **A stream that does not take an event stops the acknowledgement.** The batch is given back and delivered again, and the audit stream's backlog grows for as long as it lasts. This couples audit's progress to the availability of the consumption stream. **Open:** whether a deployment wants a bounded wait, after which the writer acknowledges and counts the events it did not publish. That would make the consumption stream a hint for billing, which no counter corrects from.
 
 ### What consumers may rely on
 
 - **Delivery is at least once.** A consumer is idempotent by the event's `source` and `id`, and keeps that memory for as long as it keeps a total. The stream's duplicate window is a convenience of minutes.
 - **There is no order across messages.** The events of one message are published in their order. A consumer that needs an order uses the `time` of the events.
-- **The retention is the stream's.** A consumer that is down for longer than that loses events from its totals, and rebuilds them from the reader export.
-- **The stream is never invoice truth.** The sealed usage log is, read through the reader's export with the voided events subtracted ([0006](0006-the-usage-class.md), [0007](0007-meters.md)). A consumer's totals may differ from it: a late event, a consumer that was down, a bug. A product that bills compares its totals with the export before it closes a period, and the export wins.
-- **The consumers are counters and billing exports.** They are the product's, or truvity/quota's ([0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). audit builds none of them.
+- **The retention is the stream's.** A consumer that is down for longer than that loses those events; a billing consumer takes its totals from the reader export. Nothing rebuilds a counter.
+- **The stream is never invoice truth.** The sealed usage log is, read through the reader's export with the voided events subtracted ([0006](0006-the-usage-class.md), [0007](0007-meters.md)). A consumer's totals may differ from it: a late event, a consumer that was down, a bug. A product that bills takes its invoice from the export, and the export wins.
+- **The consumers are billing exports and a product's own totals.** Quota counters do not consume the stream ([0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). audit builds none of the consumers.
 
 ### What it carries and for how long
 
@@ -45,12 +45,12 @@ Planned: the writer's publication, its flags and its tests; the state field `usa
 
 ## Consequences
 
-- A counter or a billing export reads accepted usage within seconds of the batch, and never sees what the writer refused.
+- A billing export reads accepted usage within seconds of the batch, and never sees what the writer refused.
 - A deployment makes one more stream, gives the writer the right to publish to it, and chooses its retention.
 - A batch with usage takes a little longer, by one publish for each message.
 - The writer's state has one more optional field. A state without it reads as before.
 - The writer's acknowledgement depends on the consumption stream when it is on.
-- A consumer must be idempotent and must reconcile with the reader export. The stream makes counting easy and does not make it exact.
+- A billing consumer must be idempotent and takes its invoice from the reader export. Quota counters do not consume the stream. The stream makes counting easy and does not make it exact.
 
 ## Roads not taken
 

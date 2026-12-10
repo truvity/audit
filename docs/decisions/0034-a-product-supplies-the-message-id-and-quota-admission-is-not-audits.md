@@ -18,7 +18,7 @@ Products that sell by use must refuse over-use before they act, and they must co
 - **A product's quota admission is truvity/quota's.** It is a sibling repository, a library on atoom's `state` block that a product runs in its own project's store. Its design is its own.
 - **sluis checks only its own operations,** with counters of its own. It does not admit the paid actions of products. This overtakes the words of [0001](0001-purpose-scope-and-neighbours.md) that say sluis "keeps the limit check", and the paragraph of [0006](0006-the-usage-class.md), "The limit check stays with the product that runs it", which names sluis's counters for products.
 - **A refusal by a limit is never metered use,** as before ([0007](0007-meters.md)).
-- **The usage log stays the evidence of use,** and the source of truth for invoices. A counter, wherever it lives, is the source of admission now and never of money. The consumption stream ([0033](0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)) is how counters learn what was accepted.
+- **The usage log stays the evidence of use,** and the source of truth for invoices. A quota counter, wherever it lives, is approximate, admits only and resets each period. It is never the source of money, it never reads the consumption stream and nothing corrects it: there is no reconciler. Invoices come from the sealed usage log through the reader export, or from a product's own ledger. The consumption stream ([0033](0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)) is how billing exports learn what was accepted; quota counters never read it.
 
 ### The message id may be the caller's
 
@@ -26,7 +26,7 @@ Products that sell by use must refuse over-use before they act, and they must co
 - **A product that retries an operation passes the id of the first attempt.** The writer removes a repeat by that id, so the fact is stored once. This makes the promise of [0006](0006-the-usage-class.md) true for a retry by the product. The product makes the id once, when the operation begins, and keeps it with the operation.
 - **The id's time must be near the record's.** The writer quarantines a message whose id and record are more than two minutes apart ([0008](0008-the-log.md); [writer state](../reference/writer-state.md)), and the quarantine tells the product nothing. A call that builds a message takes the clock for the record's time, so the emitter refuses an id more than two minutes from its own clock (reason `message_id`, path `message_id.time`), where the caller sees it. The rule is between the id and the record, and not between either and the time of delivery: a message that was built at the time of the action and is sent later keeps both times, and passes (see the outbox below).
 - **A retry that builds again is bound by the two minutes.** A call that is repeated with the old id after more than two minutes builds a new record, with a new time, and the emitter refuses it. A product that must retry later sends the message that it built the first time and stored (`SendMessage` in Go, `send_message` in Rust), and does not build it again. The writer's rule did not change.
-- **The id is not secret and not personal data.** It is the record's `metadata.uid`.
+- **The id is not secret and not personal data.** It is the record's `metadata.uid`. Its time is also the time from which truvity/quota takes the period of a quota counter; that rule is quota's, and audit only keeps the id's time honest.
 
 ### The outbox is an exception to the required call
 
@@ -54,5 +54,6 @@ Products that sell by use must refuse over-use before they act, and they must co
 - **sluis as the shared check.** Products do not pass through sluis, so a product's action would call across projects, and writing limits needs a caller identity that does not exist.
 - **A new id for each attempt, with the product deduplicating.** Every product would build the dedup that the writer already has.
 - **A wider window between the id and the record in the writer.** A relay that sends the bytes built at the time of the action needs none, so the writer's rule stays.
+- **A reconciler that corrects quota counters from the consumption stream or the sealed log.** A counter would turn into a second ledger. The owner chose approximate, admission-only counters that reset each period; money is read from the sealed usage log.
 - **The outbox for every call.** A stateless product has no database to hold a row, and the required call is simpler and as safe where the effect can be repeated.
 - **No exception: fail the operation when the record is not accepted, for every effect.** A charge that happened would be reported as failed, and the customer would retry and pay again.

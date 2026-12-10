@@ -168,7 +168,9 @@ type Event struct {
 	// the call. A product that retries an operation passes the id of the first attempt, so that the writer, which stores a
 	// message id once, stores the fact once (record 0006): a fresh id per call would store a retry twice. The id must be made
 	// near the time of the record: its time and the record's may differ by MessageIDSkew at most, as the writer holds them to.
-	// An id that is not a UUIDv7, or is too far from the clock, is refused with failed_precondition (reason `message_id`).
+	// An id that is not a UUIDv7, or is too far from the clock, is refused with failed_precondition (reason `message_id`). A product
+	// that cannot repeat its effect builds the message once, at the time of the action, and sends the stored bytes later with
+	// SendMessage: the clock is not asked then.
 	MessageID string
 }
 
@@ -349,6 +351,64 @@ func (e *Emitter) EmitBlocking(ctx context.Context, ev Event) error {
 // for Emit.
 func (e *Emitter) EmitBlockingBestEffort(ctx context.Context, ev Event) error {
 	return e.emit(ctx, ev, true, true)
+}
+
+// SendMessage sends a message that was built earlier, by Message, and keeps its id: the relay of an outbox calls it with the
+// payload and the id that the product stored in the same transaction as its action (record 0034). It waits for the
+// transport to hold the message durably (blocking is true), like EmitBlocking, because the relay deletes its row on success;
+// it counts nothing as lost, because the product's row is the copy; and it sends the bytes unchanged, so that a repeat under
+// the same id is the same message and the writer stores it once.
+//
+// The check is of the frame and not of the clock: the id is a UUIDv7 in the canonical form, the payload is a record or the
+// envelope of a record and its usage events, the record's metadata.uid is the id, the record validates against the schema of
+// its action, and the time of the id is within MessageIDSkew of the record's time (the writer's own rule). The record's time
+// is not compared with now. A message sent hours after it was built is late and not wrong: the writer takes it up to its stale
+// window (14 days, record 0008) and quarantines it as stale past it. A refusal is failed_precondition with reason
+// message_id, or the refusal of the envelope or the schema; it never holds the id or a value.
+func (e *Emitter) SendMessage(ctx context.Context, id string, payload []byte) error {
+	if err := e.checkMessage(id, payload); err != nil {
+		return err
+	}
+	req := &transportv1alpha1.EmitRequest{
+		Message:  &transportv1alpha1.Message{Id: id, Payload: payload},
+		Blocking: true,
+	}
+	if _, err := e.cfg.Transport.Emit(ctx, connect.NewRequest(req)); err != nil {
+		return fmt.Errorf("audit: emit: %w", err)
+	}
+	return nil
+}
+
+// checkMessage is the check of SendMessage: the frame of a prebuilt message, without the clock.
+func (e *Emitter) checkMessage(id string, payload []byte) error {
+	idMS, ok := ParseUUIDv7(id)
+	if !ok {
+		return refusal.New(connect.CodeFailedPrecondition, "message_id", "message_id")
+	}
+	rec, _, err := SplitPayload(payload)
+	if err != nil {
+		return err
+	}
+	if err := e.table.Validate(rec); err != nil {
+		return err
+	}
+	v, err := ParseJSON(rec)
+	if err != nil {
+		return refusal.New(connect.CodeInvalidArgument, "schema", "record")
+	}
+	root, _ := v.(map[string]any)
+	md, _ := root["metadata"].(map[string]any)
+	if uid, _ := md["uid"].(string); uid != id {
+		return refusal.New(connect.CodeFailedPrecondition, "message_id", "metadata.uid")
+	}
+	timeMS, ok := root["time"].(int64)
+	if !ok {
+		return refusal.New(connect.CodeInvalidArgument, "schema", "time")
+	}
+	if d := idMS - timeMS; d > MessageIDSkew.Milliseconds() || -d > MessageIDSkew.Milliseconds() {
+		return refusal.New(connect.CodeFailedPrecondition, "message_id", "message_id.time")
+	}
+	return nil
 }
 
 // Lost is the total of best-effort facts this process has failed to deliver, over all tenants, since it started. It

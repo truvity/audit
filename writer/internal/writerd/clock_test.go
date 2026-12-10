@@ -190,6 +190,31 @@ func TestAnUntrustedClockSealsASpoolBacklogOnceAndSaysSo(t *testing.T) {
 	}
 }
 
+// The relay of a product's outbox sends bytes that were built at action time, minutes or hours later (record 0034): the id
+// and the record carry the action's time, so the two-minute rule between them holds, and the message is late and not wrong.
+// The writer takes it until the stale window and no further, and a repeat of it is the same id.
+//
+// verifies: REQ-AUDIT-272
+func TestAMessageBuiltHoursEarlierIsSealedLateOnceAndStaleOnlyPastTheWindow(t *testing.T) {
+	e, _, s, _ := clockEnv(t) // the clock reads windowStart, and is trusted
+	hourOld := madeAt(t, windowStart.Add(-time.Hour))
+	dayOld := madeAt(t, windowStart.Add(-13*day))
+	tooOld := madeAt(t, windowStart.Add(-15*day))
+	process(t, s, hourOld, dayOld, tooOld)
+	// The relay tries again after a crash: the same bytes under the same id.
+	process(t, s, hourOld, dayOld, tooOld)
+	if got := recordUIDs(logEntries(t, e.logDir())); strings.Join(got, ",") != strings.Join([]string{hourOld.uid, dayOld.uid}, ",") {
+		t.Fatalf("records = %v, want the message of an hour and the one of 13 days once each", got)
+	}
+	if r := e.reportReasons(t); len(r) != 1 || r[0] != "stale:time" {
+		t.Fatalf("quarantined = %v, want the message of 15 days, once", r)
+	}
+	if seals := sealEntries(logEntries(t, e.logDir())); seals[len(seals)-1]["duplicates"] != float64(2) {
+		t.Fatalf("the repeats were not found: %v", seals[len(seals)-1])
+	}
+	e.mustVerify(t)
+}
+
 // verifies: REQ-AUDIT-178
 func TestAClockThatHasSteppedAndHoldsIsTrustedAgainWithoutARestartAndTheLogSaysSo(t *testing.T) {
 	e, clk, s, _ := clockEnv(t)

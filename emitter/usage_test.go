@@ -531,3 +531,110 @@ func TestAMessageIDThatIsNotAUUIDv7OrIsFarFromTheClockIsRefusedBeforeAnythingIsS
 		t.Fatalf("lost %d, want 1", e.Lost())
 	}
 }
+
+// verifies: REQ-AUDIT-272
+func TestAMessagePrebuiltAnHourEarlierIsSentUnchangedUnderItsOwnID(t *testing.T) {
+	ctx := context.Background()
+	// The product builds the whole message at action time, and stores the bytes with its action.
+	builder := meteredEmitter(t, &fakeTransport{})
+	at := fixedNow.Add(-time.Hour)
+	builder.now = func() time.Time { return at }
+	id := NewUUIDv7(at)
+	ev := meteredEvent(StatusSuccess, Use{Meter: "example.requests", Amount: 2})
+	ev.MessageID = id
+	payload, mid, err := builder.Message(ctx, ev)
+	if err != nil || mid != id {
+		t.Fatalf("Message id %q, %v; want %q", mid, err, id)
+	}
+	stored := bytes.Clone(payload)
+
+	// An hour later the relay sends the stored bytes through an emitter whose clock has moved on.
+	tr := &fakeTransport{}
+	relay := meteredEmitter(t, tr)
+	// Building and sending at once is checked against the clock: the same id is an hour away from it.
+	wantRefusal(t, relay.EmitRequired(ctx, ev), "message_id", "message_id.time")
+	if len(tr.reqs) != 0 {
+		t.Fatalf("%d messages sent by a refused build", len(tr.reqs))
+	}
+	// Sending the prebuilt bytes is not.
+	for range 2 {
+		if err := relay.SendMessage(ctx, id, stored); err != nil {
+			t.Fatalf("SendMessage of a message built an hour earlier: %v", err)
+		}
+	}
+	if len(tr.reqs) != 2 {
+		t.Fatalf("%d messages, want 2", len(tr.reqs))
+	}
+	for i, r := range tr.reqs {
+		if got := r.GetMessage().GetId(); got != id {
+			t.Errorf("send %d: id %q, want %q", i, got, id)
+		}
+		if !bytes.Equal(r.GetMessage().GetPayload(), stored) {
+			t.Errorf("send %d: the payload changed", i)
+		}
+		if !r.GetBlocking() {
+			t.Errorf("send %d: not blocking", i)
+		}
+	}
+	// A repeat is the same id and the same bytes: the writer's dedup by id stores it once (writerd's
+	// TestAMessageBuiltHoursEarlierIsSealedLateOnceAndStaleOnlyPastTheWindow).
+	if relay.Lost() != 0 {
+		t.Fatalf("lost %d, want 0", relay.Lost())
+	}
+	// A failure of the transport is the relay's to retry, and is not counted either.
+	tr.err = errors.New("down")
+	if err := relay.SendMessage(ctx, id, stored); err == nil {
+		t.Fatal("a transport failure was swallowed")
+	}
+	if relay.Lost() != 0 {
+		t.Fatalf("lost %d after a failed send, want 0", relay.Lost())
+	}
+}
+
+// verifies: REQ-AUDIT-272
+func TestSendMessageRefusesAFrameThatTheWriterWouldNotTake(t *testing.T) {
+	ctx := context.Background()
+	tr := &fakeTransport{}
+	e := meteredEmitter(t, tr)
+	id := NewUUIDv7(fixedNow)
+	ev := meteredEvent(StatusSuccess, Use{Meter: "example.requests", Amount: 1})
+	ev.MessageID = id
+	good, _, err := e.Message(ctx, ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A record whose id is an hour from its time: BuildRecord is the pure serialiser, so it makes what no emitter would.
+	far := NewUUIDv7(fixedNow.Add(-time.Hour))
+	skewed, err := BuildRecord(RecordInput{
+		Product: "example", Component: "key", Scope: "dev", Release: "0.0.0-test", UID: far, TimeMS: fixedNow.UnixMilli(), Event: ev,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := NewUUIDv7(fixedNow)
+	for _, c := range []struct {
+		name, id string
+		payload  []byte
+		reason   string
+		path     string
+	}{
+		{"an id that is not a UUIDv7", "order-1234", good, "message_id", "message_id"},
+		{"an id that is not the record's", other, good, "message_id", "metadata.uid"},
+		{"an id far from the record's time", far, skewed, "message_id", "message_id.time"},
+		{"a payload that is no envelope", id, []byte("garbage"), "envelope", "version"},
+		{"a record that is not the schema's", id, []byte(`{"metadata":{"uid":"` + id + `"}}`), "schema", "metadata.event_code"},
+	} {
+		err := e.SendMessage(ctx, c.id, c.payload)
+		wantRefusal(t, err, c.reason, c.path)
+		if strings.Contains(err.Error(), c.id) {
+			t.Errorf("%s: the error shows the id", c.name)
+		}
+	}
+	if len(tr.reqs) != 0 {
+		t.Fatalf("%d messages sent", len(tr.reqs))
+	}
+	// And the good message goes.
+	if err := e.SendMessage(ctx, id, good); err != nil || len(tr.reqs) != 1 {
+		t.Fatalf("%v, %d sent", err, len(tr.reqs))
+	}
+}

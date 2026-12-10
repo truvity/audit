@@ -272,7 +272,9 @@ pub struct Event {
     /// that retries an operation passes the id of the first attempt, so that the writer, which stores a message id once,
     /// stores the fact once (record 0006): a fresh id per call would store a retry twice. The id must be made near the time of
     /// the record: its time and the record's may differ by [`MESSAGE_ID_SKEW_MS`] at most, as the writer holds them to. An
-    /// id that is not a UUIDv7, or is too far from the clock, is refused with `failed_precondition` (reason `message_id`).
+    /// id that is not a UUIDv7, or is too far from the clock, is refused with `failed_precondition` (reason `message_id`). A product
+    /// that cannot repeat its effect builds the message once, at the time of the action, and sends the stored bytes later with
+    /// [`Emitter::send_message`]: the clock is not asked then.
     pub message_id: Option<String>,
 }
 
@@ -718,6 +720,72 @@ impl Emitter {
     /// As [`emit`](Self::emit).
     pub async fn emit_blocking_best_effort(&self, ev: Event) -> Result<()> {
         self.send(ev, true, true).await
+    }
+
+    /// Sends a message that was built earlier, by [`message`](Self::message), and keeps its id: the relay of an outbox calls
+    /// it with the payload and the id that the product stored in the same transaction as its action (record 0034). It
+    /// waits for the transport to hold the message durably (`blocking` is true), like [`emit_blocking`](Self::emit_blocking),
+    /// because the relay deletes its row on success; it counts nothing as lost, because the product's row is the copy; and
+    /// it sends the bytes unchanged, so that a repeat under the same id is the same message and the writer stores it once.
+    ///
+    /// The check is of the frame and not of the clock: the id is a UUIDv7 in the canonical form, the payload is a record
+    /// or the envelope of a record and its usage events, the record's `metadata.uid` is the id, the record validates
+    /// against the schema of its action, and the time of the id is within [`MESSAGE_ID_SKEW_MS`] of the record's time (the
+    /// writer's own rule). The record's time is not compared with now. A message sent hours after it was built is late
+    /// and not wrong: the writer takes it up to its stale window (14 days, record 0008) and quarantines it as stale past
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// `failed_precondition` with the reason `message_id` (path `message_id`, `metadata.uid` or `message_id.time`), the
+    /// refusal of the envelope or of the schema, or the transport's. None holds the id or a value.
+    pub async fn send_message(&self, id: &str, payload: &[u8]) -> Result<()> {
+        self.check_message(id, payload)?;
+        let req = EmitRequest {
+            message: Message {
+                id: id.to_owned(),
+                payload: payload.to_vec(),
+                ..Message::default()
+            }
+            .into(),
+            blocking: true,
+            ..EmitRequest::default()
+        };
+        self.transport.emit(req).await?;
+        Ok(())
+    }
+
+    /// The check of [`send_message`](Self::send_message): the frame of a prebuilt message, without the clock.
+    fn check_message(&self, id: &str, payload: &[u8]) -> Result<()> {
+        let Some(id_ms) = parse_uuid_v7(id) else {
+            return Err(refusal(
+                ErrorCode::FailedPrecondition,
+                "message_id",
+                "message_id",
+            ));
+        };
+        let (rec, _) = split_payload(payload)?;
+        self.table.validate(rec)?;
+        let v: Value = serde_json::from_slice(rec)
+            .map_err(|_| refusal(ErrorCode::InvalidArgument, "schema", "record"))?;
+        if v["metadata"]["uid"].as_str() != Some(id) {
+            return Err(refusal(
+                ErrorCode::FailedPrecondition,
+                "message_id",
+                "metadata.uid",
+            ));
+        }
+        let Some(time_ms) = v["time"].as_i64() else {
+            return Err(refusal(ErrorCode::InvalidArgument, "schema", "time"));
+        };
+        if id_ms.abs_diff(time_ms) > MESSAGE_ID_SKEW_MS.unsigned_abs() {
+            return Err(refusal(
+                ErrorCode::FailedPrecondition,
+                "message_id",
+                "message_id.time",
+            ));
+        }
+        Ok(())
     }
 
     /// The total of best-effort facts this process has failed to deliver, over all tenants, since

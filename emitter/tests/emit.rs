@@ -1532,27 +1532,27 @@ async fn a_caller_supplied_message_id_is_the_records_and_the_events_prefix() {
         assert_eq!(reqs.len(), 2);
         for r in reqs.iter() {
             let m = &*r.message;
-            assert_eq!(m.id, id);
+            assert!(m.id == id);
             let (rec, events) = split_payload(&m.payload).unwrap();
             let rec: Value = serde_json::from_slice(rec).unwrap();
-            assert_eq!(rec["metadata"]["uid"], id.as_str());
+            assert!(rec["metadata"]["uid"] == id.as_str());
             for (i, raw) in events.iter().enumerate() {
                 let ue: Value = serde_json::from_slice(raw).unwrap();
-                assert_eq!(ue["id"], format!("{id}/{i}"));
+                assert!(ue["id"] == format!("{id}/{i}").as_str());
             }
         }
         // Both attempts built the same bytes at the same clock: the writer's dedup by message id stores them once.
         assert_eq!(reqs[0].message.payload, reqs[1].message.payload);
     }
-    assert_eq!(e.message(ev.clone()).await.unwrap().1, id);
-    assert_eq!(e.record(ev.clone()).await.unwrap().1, id);
+    assert!(e.message(ev.clone()).await.unwrap().1 == id);
+    assert!(e.record(ev.clone()).await.unwrap().1 == id);
     // Without an id the emitter still makes a fresh one for each call.
     ev.message_id = None;
     e.emit_required(ev.clone()).await.unwrap();
     e.emit_required(ev).await.unwrap();
     let reqs = u.spool.reqs.lock().unwrap();
     let (a, b) = (&reqs[2].message.id, &reqs[3].message.id);
-    assert!(a != b && *a != id && *b != id, "{a} {b} {id}");
+    assert!(a != b && *a != id && *b != id);
 }
 
 /// verifies: REQ-AUDIT-272
@@ -1596,4 +1596,118 @@ async fn a_message_id_that_is_not_a_uuid_v7_or_is_far_from_the_clock_is_refused_
     ev.message_id = Some("order-1234".into());
     e.emit(ev).await.unwrap_err();
     assert_eq!(e.lost(), 1);
+}
+
+fn an_hour_before_now() -> SystemTime {
+    fixed_now() - Duration::from_secs(3600)
+}
+
+/// verifies: REQ-AUDIT-272
+#[tokio::test]
+async fn a_message_prebuilt_an_hour_earlier_is_sent_unchanged_under_its_own_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    // The product builds the whole message at action time, and stores the bytes with its action.
+    let mut cfg = config(&u, false, metered_table());
+    cfg.now = Some(an_hour_before_now);
+    let builder = Emitter::new(cfg).unwrap();
+    let id = new_uuid_v7(1_793_750_400_000 - 3_600_000);
+    let mut ev = metered_event(Status::Success, &[("example.requests", 2)]);
+    ev.message_id = Some(id.clone());
+    let (stored, mid) = builder.message(ev.clone()).await.unwrap();
+    assert!(mid == id);
+
+    // An hour later the relay sends the stored bytes through an emitter whose clock has moved on.
+    let relay = Emitter::new(config(&u, false, metered_table())).unwrap();
+    // Building and sending at once is checked against the clock: the same id is an hour away from it.
+    let err = relay.emit_required(ev).await.unwrap_err();
+    assert_eq!(
+        reason_and_path(&err),
+        ("message_id".into(), "message_id.time".into())
+    );
+    assert!(u.spool.reqs.lock().unwrap().is_empty());
+    // Sending the prebuilt bytes is not.
+    relay.send_message(&id, &stored).await.unwrap();
+    relay.send_message(&id, &stored).await.unwrap();
+    {
+        let reqs = u.spool.reqs.lock().unwrap();
+        assert_eq!(reqs.len(), 2);
+        for r in reqs.iter() {
+            assert!(r.message.id == id);
+            assert_eq!(r.message.payload, stored, "the payload changed");
+            assert!(r.blocking, "not blocking");
+        }
+    }
+    // A repeat is the same id and the same bytes: the writer's dedup by id stores it once (the writer's
+    // `TestAMessageBuiltHoursEarlierIsSealedLateOnceAndStaleOnlyPastTheWindow`).
+    assert_eq!(relay.lost(), 0);
+    // A failure of the transport is the relay's to retry, and is not counted either.
+    *u.spool.fail.lock().unwrap() = Some(ErrorCode::Unavailable);
+    relay.send_message(&id, &stored).await.unwrap_err();
+    assert_eq!(relay.lost(), 0);
+}
+
+/// verifies: REQ-AUDIT-272
+#[tokio::test]
+async fn send_message_refuses_a_frame_that_the_writer_would_not_take() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = up(dir.path()).await;
+    let e = Emitter::new(config(&u, false, metered_table())).unwrap();
+    let id = new_uuid_v7(1_793_750_400_000);
+    let mut ev = metered_event(Status::Success, &[("example.requests", 1)]);
+    ev.message_id = Some(id.clone());
+    let (good, _) = e.message(ev.clone()).await.unwrap();
+    // The record of the same id with its time an hour away, bare: no emitter makes it.
+    let (record, _) = split_payload(&good).unwrap();
+    let mut rec: Value = serde_json::from_slice(record).unwrap();
+    rec["time"] = Value::from(1_793_750_400_000_i64 + 3_600_000);
+    let skewed = serde_json::to_vec(&rec).unwrap();
+    let other = new_uuid_v7(1_793_750_400_000);
+    let bare = format!(r#"{{"metadata":{{"uid":"{id}"}}}}"#).into_bytes();
+    let cases: [(&str, &str, &[u8], &str, &str); 5] = [
+        (
+            "not a UUIDv7",
+            "order-1234",
+            &good,
+            "message_id",
+            "message_id",
+        ),
+        (
+            "not the record's",
+            &other,
+            &good,
+            "message_id",
+            "metadata.uid",
+        ),
+        (
+            "far from the time",
+            &id,
+            &skewed,
+            "message_id",
+            "message_id.time",
+        ),
+        ("no envelope", &id, b"garbage", "envelope", "version"),
+        (
+            "not the schema's",
+            &id,
+            &bare,
+            "schema",
+            "metadata.event_code",
+        ),
+    ];
+    for (name, id, payload, reason, path) in cases {
+        let err = e.send_message(id, payload).await.unwrap_err();
+        assert_eq!(
+            reason_and_path(&err),
+            (reason.into(), path.into()),
+            "{name}"
+        );
+        assert!(
+            !err.to_string().contains(id),
+            "{name}: the error shows the id"
+        );
+    }
+    assert!(u.spool.reqs.lock().unwrap().is_empty());
+    e.send_message(&id, &good).await.unwrap();
+    assert_eq!(u.spool.reqs.lock().unwrap().len(), 1);
 }

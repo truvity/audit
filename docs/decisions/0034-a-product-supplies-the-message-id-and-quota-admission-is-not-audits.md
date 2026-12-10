@@ -1,6 +1,6 @@
 # 0034. A product may supply the message id, and quota admission is not audit's
 
-Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0001](0001-purpose-scope-and-neighbours.md) and [0006](0006-the-usage-class.md).
+Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0001](0001-purpose-scope-and-neighbours.md) and [0006](0006-the-usage-class.md). Partly superseded by [0035](0035-the-message-id-is-made-when-the-message-is-built.md): the id is made when the message is built, not at an earlier step of the operation.
 
 ## Context
 

@@ -54,7 +54,7 @@ gomod() { # dir requires... (replace lines for every sibling)
     local dir=$1 mod=github.com/truvity/audit/$1
     shift
     {
-        printf 'module %s\n\ngo 1.27.0\n\ntoolchain go1.27.4\n\n' "$mod"
+        printf 'module %s\n\ngo 1.27.0\n\ntoolchain go1.27.5\n\n' "$mod"
         for dep in "$@"; do printf 'require github.com/truvity/audit/%s v0.18.0\n' "$dep"; done
         for dep in "$@"; do
             up=..

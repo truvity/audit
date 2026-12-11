@@ -4,6 +4,25 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## 0.25.1 - 2026-12-11
+
+One version for the whole repository: every library is tagged 0.25.1, changed or not.
+
+Libraries that changed since v0.25.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+### Changed
+
+- **Go toolchain 1.27.5.** Every Go module moves from `toolchain go1.27.4` to `go1.27.5`, which carries the standard-library security fixes GO-2026-7038, GO-2026-7049, GO-2026-7051 and GO-2026-7052 (`encoding/json`, `net/http`, `net/http/internal/http2`). No code changes.
+
+### Documentation
+
+- **The usage and quota state.** The README, the plan and the reference pages say what is built as of 0.25.0 (the latest release is named, the decision records run to 0035). Quota is a library over atoom's store port that a product runs, and it never reads usage. The glossary gains the ids: event id, idempotency key, message id and operation id. The emitter README's pin example names the current tag, and internal decision ids are removed from the docs.
+- **[Record 0035](docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md).** The message id is made when the message is built: for the required call when the operation begins, for an outbox when the action the message records takes place, never at an earlier reservation. Behaviour and the two-minute rule are unchanged. The emitters reference and the emitter README say so.
+
 ## 0.25.0 - 2026-12-10
 
 One version for the whole repository: every library is tagged 0.25.0, changed or not.

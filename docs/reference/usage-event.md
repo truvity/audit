@@ -21,7 +21,7 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../dec
 |---|---|
 | `unit` | The meter's unit, a lower-case word |
 | `amount` | A signed integer within plus or minus (2^53 - 1), for a count and a gauge alike ([0022](../decisions/0022-the-usage-envelope.md)). A count adds up. A gauge is an absolute sample. |
-| `request_id` | The request id, where there is one |
+| `request_id` | Carries the operation id given to quota `Admit`, or a reservation id, when it differs from the message id ([0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). |
 | `customer_id` | The customer. **Required.** An opaque id, never personal data. |
 | `product_id` | The product. **Required.** An opaque id, never personal data. |
 | `organization_id` | The organisation. **Optional.** An opaque id, never personal data. Carried when the emitting product knows the organisation, and left out otherwise. |

@@ -1,12 +1,12 @@
 # 0020. The writer moves here first, as a Go service in its own image that reads NATS JetStream, before the usage step
 
-Status: accepted, 2026-11-25 (owner decisions on the pull request: D90 A, D91 A, D107 B, D108 to D111 A, D112 A, D113 A, D114 A). Partly supersedes [0008](0008-the-log.md), [0011](0011-evidence-encryption-and-pseudonyms.md) and [0015](0015-configuration-kinds.md). Partly superseded by [0025](0025-a-record-with-no-tenant.md): a record that names no tenant has no tenant in its entry and is sealed at `[scope, "-", kind, id]`, so its entry is not sluis's; sluis switches only when its indexer reads such an entry. Partly superseded by [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): on Kubernetes, `audit-seal` is a Deployment of its own per project, reached over TLS, and a caller's role comes from its projected ServiceAccount token instead of its uid
+Status: accepted, 2026-11-25 (the owner's decisions on the pull request, each named below). Partly supersedes [0008](0008-the-log.md), [0011](0011-evidence-encryption-and-pseudonyms.md) and [0015](0015-configuration-kinds.md). Partly superseded by [0025](0025-a-record-with-no-tenant.md): a record that names no tenant has no tenant in its entry and is sealed at `[scope, "-", kind, id]`, so its entry is not sluis's; sluis switches only when its indexer reads such an entry. Partly superseded by [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): on Kubernetes, `audit-seal` is a Deployment of its own per project, reached over TLS, and a caller's role comes from its projected ServiceAccount token instead of its uid
 
 ## Context
 
-- **The owner's decision D90 A (2026-11-25):** the next step of audit is to move the writer out of sluis into this repository, so that it reads NATS JetStream, before the usage step. The [plan](../plan.md) had usage first and the writer second.
+- **The owner's decision (2026-11-25), the writer first:** the next step of audit is to move the writer out of sluis into this repository, so that it reads NATS JetStream, before the usage step. The [plan](../plan.md) had usage first and the writer second.
 - **Why now.** session's development site sends its security records to a JetStream stream through atoom's in-process `transport/nats` ([session record 0032](https://github.com/truvity/session/blob/master/docs/decisions/0032-atoom-0.8.0-transports-and-the-appconfig-source.md), `--audit-nats`). Nothing consumes that stream yet. Until a writer reads it, the records are kept by the stream's limits and are evidence of nothing.
-- **The owner's decision D91 A (2026-11-25):** mimic, sluis's test identity provider for development ([sluis record 0054](https://github.com/truvity/sluis/blob/main/docs/decisions/0054-mimic-is-a-test-identity-provider-of-fixed-identities-on-development-only.md)), gets its own action table in the catalogue: create, lease, use and revoke a test identity. The actor is the real sluis subject behind the identity, and the target is the test identity.
+- **The owner's decision (2026-11-25), mimic's action table:** mimic, sluis's test identity provider for development ([sluis record 0054](https://github.com/truvity/sluis/blob/main/docs/decisions/0054-mimic-is-a-test-identity-provider-of-fixed-identities-on-development-only.md)), gets its own action table in the catalogue: create, lease, use and revoke a test identity. The actor is the real sluis subject behind the identity, and the target is the test identity.
 
 ### The writer as it runs in sluis today
 
@@ -53,7 +53,7 @@ emitters ──publish──> JetStream stream ──durable consumer──> aud
 
 ### One active replica by lease
 
-The owner's D112 A ([C6](#c6-the-workload-shape)). On Kubernetes the writer of a project is a Deployment of two replicas, and one of them is active. The second takes over when the first stops. Rolling deploys are ordinary rollouts.
+The owner's choice A ([C6](#c6-the-workload-shape)). On Kubernetes the writer of a project is a Deployment of two replicas, and one of them is active. The second takes over when the first stops. Rolling deploys are ordinary rollouts.
 
 - **The lease is one item of atoom's store port** per project (`store/dynamodb` on the first deployment, linked in the writer's process), with an owner id (the replica's name and a random part drawn at start), an expiry, and the item's version. It is created and renewed only by a conditional write under the port's version guard, so two replicas never both believe they hold it. A lossy store is refused at start.
 - **The holder renews it well before the expiry:** by default a lease of 30 seconds renewed every 10. All three figures are flags; a deployment may lengthen them, and the writer refuses a renewal period that is not at most a third of the lease.
@@ -99,7 +99,7 @@ The owner's D112 A ([C6](#c6-the-workload-shape)). On Kubernetes the writer of a
 | The `state` block (B7) | Not built | Not needed to start (above) |
 | The generic transport message (B12) | Not built: released in 0.9.0 with `blob/s3` | The writer reads it from the start; the wire bytes are today's |
 
-The one thing this step asks of atoom is `blob/s3`, which atoom builds in B12 (the owner's D112 A, 0025). The writer's code can move and be tested before 0.9.0, against the blob kit's fake and the release candidate; it deploys on 0.9.0.
+The one thing this step asks of atoom is `blob/s3`, which atoom builds in B12 (the owner's choice of C6). The writer's code can move and be tested before 0.9.0, against the blob kit's fake and the release candidate; it deploys on 0.9.0.
 
 ### sluis's switch and the dual period
 
@@ -146,7 +146,7 @@ mimic is an emitting unit of its own, so it is a project of its own on the devel
 
 ## The owner's choices
 
-Each has options, their pros and cons, and the recommendation that was made. The owner decided all eight on the pull request on 2026-11-25: C2 to C5, C7 and C8 as recommended (D108 to D111, D113, D114), C6 against it (D112 A), which also changed C1 (D107 B).
+Each has options, their pros and cons, and the recommendation that was made. The owner decided all eight on the pull request on 2026-11-25: C2 to C5, C7 and C8 as recommended, C6 against it (A), which also changed C1 (B).
 
 ### C1. Log storage of the first deployment
 
@@ -155,7 +155,7 @@ Each has options, their pros and cons, and the recommendation that was made. The
 | A. `blob/fs` on a volume now; copy to a bucket when `blob/s3` is released | Starts with what is released; the fence is proven on `fs`; nothing waits for atoom | A sidecar; a volume tied to one zone, so two replicas cannot share it; a later copy and a switch of the writer's blob flag |
 | **B. `blob/s3` in the process from the start** | The bucket from the first record; object lock and lifecycle at once; two replicas share it; no copy | The writer deploys only after atoom builds and releases `blob/s3` (0.9.0) |
 
-Decided: **B** (the owner's D107, changed to B by D112 A, 2026-11-25). The recommendation was A. With two replicas under a lease (C6), the log must sit where both can reach it, so atoom builds `blob/s3` in B12 ([atoom record 0025](https://github.com/truvity/atoom/blob/master/docs/decisions/0025-generic-blob-transport-and-index.md)).
+Decided: **B** (the owner's choice, changed to B by the choice of A in C6, 2026-11-25). The recommendation was A. With two replicas under a lease (C6), the log must sit where both can reach it, so atoom builds `blob/s3` in B12 ([atoom record 0025](https://github.com/truvity/atoom/blob/master/docs/decisions/0025-generic-blob-transport-and-index.md)).
 
 ### C2. Whether the writer starts before B7
 
@@ -165,7 +165,7 @@ Decided: **B** (the owner's D107, changed to B by D112 A, 2026-11-25). The recom
 | B. Wait for B7 | One read path, as 0015 says | B7 comes after B12 in atoom's order; the stream stays unread for that long |
 | C. An unsigned file or environment variables until B7 | Least code | 0015 refused it: no signature, no review |
 
-Decided: **A** (the owner's D108 A, 2026-11-25).
+Decided: **A** (the owner's choice, 2026-11-25).
 
 ### C3. The source of the documents in the first deployment
 
@@ -174,7 +174,7 @@ Decided: **A** (the owner's D108 A, 2026-11-25).
 | **A. `source/file` over a read-only mount** | The cluster's usual way; nothing outside the cluster | A reload needs the mount updated |
 | B. `source/appconfig` | The same path as a Lambda function; polling built in | A cloud service for a cluster workload |
 
-Decided: **A** (the owner's D109 A, 2026-11-25). B stays a switch for the Lambda shape.
+Decided: **A** (the owner's choice, 2026-11-25). B stays a switch for the Lambda shape.
 
 ### C4. One writer per project, per environment, or per vendor
 
@@ -184,7 +184,7 @@ Decided: **A** (the owner's D109 A, 2026-11-25). B stays a switch for the Lambda
 | B. One per environment for every project | One workload | One credential and one key for every project: refused by 0002 |
 | C. One per vendor | Fewer workloads than A | Still several projects under one key; a vendor is not a unit of audit's model |
 
-Decided: **A** (the owner's D110 A, 2026-11-25). On the first deployment that is two writers, session's and mimic's, each of two replicas.
+Decided: **A** (the owner's choice, 2026-11-25). On the first deployment that is two writers, session's and mimic's, each of two replicas.
 
 ### C5. Keys and wraps of the first deployment
 
@@ -194,7 +194,7 @@ Decided: **A** (the owner's D110 A, 2026-11-25). On the first deployment that is
 | B. `key/software` from a secret, and `store/rqlite` | All inside the cluster | A root key in a secret; an rqlite cluster to run and back up, and its Rust driver as one more sidecar |
 | C. The block in the writer's own process | One container fewer | The writer's process holds the evidence data keys and could open what it wrote: against 0002 and 0011 |
 
-Decided: **A** (the owner's D111 A, 2026-11-25). In the separate `audit-seal` container.
+Decided: **A** (the owner's choice, 2026-11-25). In the separate `audit-seal` container.
 
 ### C6. The workload shape
 
@@ -204,7 +204,7 @@ Decided: **A** (the owner's D111 A, 2026-11-25). In the separate `audit-seal` co
 | B. A StatefulSet of one replica | A stable instance name and log; never two pods of one ordinal | A stuck node holds the pod until it is evicted; a volume per pod |
 | C. A Deployment of one replica with the Recreate strategy | Simplest | A gap at every deploy; a new log per pod name unless the name is pinned |
 
-Decided: **A** (the owner's D112 A, 2026-11-25). The recommendation was B. The owner's reason: the durable consumer keeps what was not acknowledged, and the bucket and the store hold everything else, so a pod need not keep anything of its own. The shape is in [One active replica by lease](#one-active-replica-by-lease).
+Decided: **A** (the owner's choice, 2026-11-25). The recommendation was B. The owner's reason: the durable consumer keeps what was not acknowledged, and the bucket and the store hold everything else, so a pod need not keep anything of its own. The shape is in [One active replica by lease](#one-active-replica-by-lease).
 
 ### C7. sluis's logs at the switch
 
@@ -213,7 +213,7 @@ Decided: **A** (the owner's D112 A, 2026-11-25). The recommendation was B. The o
 | **A. Continue each node's log** | One chain per node for a verifier; no closed logs to keep track of | The switch must prove it opens sluis's state (a test on a copy) |
 | B. Close sluis's logs and start new ones | No dependence on the old state | Twice the logs for every node, and a final checkpoint to sign at the switch |
 
-Decided: **A** (the owner's D113 A, 2026-11-25).
+Decided: **A** (the owner's choice, 2026-11-25).
 
 ### C8. Where mimic's table lives
 
@@ -223,7 +223,7 @@ Decided: **A** (the owner's D113 A, 2026-11-25).
 | B. In this repository | One place for the tables of the group's test tools | audit would hold a product's table and follow its changes |
 | C. Rows in sluis's own table, product `sluis` | No new product | mimic is not part of sluis's product (0054); its records would mix with sluis's |
 
-Decided: **A** (the owner's D114 A, 2026-11-25).
+Decided: **A** (the owner's choice, 2026-11-25).
 
 ## Built and planned
 

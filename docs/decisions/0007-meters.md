@@ -7,7 +7,7 @@ Status: accepted, 2026-11-21
 The [usage class](0006-the-usage-class.md) says that an action may carry meters, with units, and that an undeclared meter is refused. It does not say what a meter is, which outcomes of an action become usage, what happens to a meter over releases, or which time a usage fact counts at. The readers of the usage log need those answers to agree.
 
 - **The product** builds its billing log from the usage facts. audit closes no period and writes no statement.
-- **A limit check** reads counters made from usage facts.
+- **A limit check** counts its own admissions. It never reads the usage log or the stream.
 - **Anyone granted the usage log** without the security log totals it by their own rules.
 
 audit-v1 counted a metered action's success only, billed a gauge as the average of hourly samples, and treated a renamed meter as a new one. This design keeps those three rules.

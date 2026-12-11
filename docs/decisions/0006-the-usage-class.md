@@ -51,6 +51,8 @@ The names of the identifier attributes are decided in [0021](0021-the-identifier
 - **audit holds no plan, price, money or balance.** The product keeps them.
 - **The limit check stays with the product that runs it.** sluis compares a counter of usage per customer, organisation and product with a limit that the product writes, and refuses at the limit on the request path. The counters, their period and the check are sluis's ([sluis records](https://github.com/truvity/sluis/blob/main/docs/decisions/README.md), the usage and limit record 0046). audit supplies the usage records that the counters are made from, and nothing else.
 
+  Note (2026-12-11): a limit check counts its own admissions. It never reads the usage log or the stream, and sluis checks only its own operations ([0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)).
+
 ### Built and planned
 
 Built: the usage part of the emitters in Go and Rust, the writer's path with the usage log and the one write of the state that registers both logs, and their tests ([plan](../plan.md), step 2). Planned: the reader's export of the usage log and its subtraction of voided events (step 3), and the witness's cosignature of the usage log (step 5). See the requirement rows with status `planned` for the rest.

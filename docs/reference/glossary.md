@@ -16,16 +16,20 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Cosignature** | A witness's signature on a checkpoint. |
 | **Emitter** | The library in an emitting process. It builds one message from one call. |
 | **Envelope** | The clear part of an entry: the id, time, tenant, class, outcome and actor type, and the writer's stamps. |
+| **Event id** | The id of a usage event: `<uid>/<n>`, the message's `metadata.uid` and the event's position ([usage event](usage-event.md)). |
 | **Evidence** | The records of a log, sealed under the tenant's `evidence` key. They outlive the tenant's personal data. |
 | **Fence** | The write-once rule of the blob store: an object is created only if absent. |
 | **Front** | The audit's only edge listener. It holds no key, secret or state. |
 | **Grant** | The result of a decision: the projects, log kinds and tenants a call may reach, its operations, its time window and its view. |
+| **Idempotency key** | What the writer removes a repeat by: the message id for a message, and `source` plus the event id for a usage event ([usage event](usage-event.md#the-idempotency-key)). |
 | **Index** | A search database derived from the log. Never evidence. |
 | **Log** | One tiled log of one kind, written by one writer instance. |
 | **Log kind** | A kind of log a project keeps: `audit` or `usage`. |
 | **Lock mode** | The blob backend's lock: `none`, `removable` or `compliance`. |
 | **Message** | What the emitter hands to the transport: an id and a payload. The payload is the record, and from the usage step the record and its usage events in one envelope ([emitters](emitters.md#the-message)). |
+| **Message id** | The `metadata.uid` of a record and the id of its message. A UUIDv7 in the lower-case form, made when the message is built, by the emitter or by the product that supplies it ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). |
 | **Meter** | A named, fixed measure of use, with a unit and a kind ([0007](../decisions/0007-meters.md)). |
+| **Operation id** | The id a product gives quota `Admit` for one operation. It is not the message id. When it differs from the message id it travels in a usage event as `data.request_id` ([0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). |
 | **Owner co-signing key** | A pinned key that only the owner may use. Its `co_signs` names the kinds whose documents need its signature as well as the config publisher's. In the writer's pins it co-signs `AuditLog` ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
 | **Product** | The software that emits. Its name is `metadata.product.name`. |
 | **Product object** | `unmapped.<product>`: a product's own facts that OCSF has no attribute for. |

@@ -111,19 +111,24 @@ shell-lint:
 workflow-lint:
     actionlint
 
-# The release (docs/release.md). The maintainer chooses X.Y.Z, runs `release-prepare` on a branch, commits it as `release: X.Y.Z` and opens
-# the PR, waits for the candidate (.github/workflows/candidate.yaml) on the merge commit, and runs `release-tag` there. Nothing here pushes.
-# `just release-prepare X.Y.Z`: the Cargo workspace version and Cargo.lock, the sibling Go requires, and the CHANGELOG.md section.
+# The release (docs/release.md, record 0036). The maintainer chooses X.Y.Z, runs `release-prepare` on a branch, commits it and opens the PR, titled
+# exactly `chore: release vX.Y.Z` (release-prepare prints that title). After the rebase merge the release bot cuts the tag
+# (.github/workflows/auto-release.yaml) once the checks of the merge commit, the candidate (.github/workflows/candidate.yaml) among them, are green,
+# and the release workflow makes the library tags. Nothing here pushes.
+# `just release-prepare X.Y.Z`: the Cargo workspace version and Cargo.lock, the sibling Go requires, the CHANGELOG.md section (`## vX.Y.Z`), and
+# the title of the pull request.
 release-prepare version *flags: rust-toolchain
     tools/release/prepare.sh {{ flags }} {{ version }}
 
-# The tags of one release: vX.Y.Z and <dir>/vX.Y.Z for every Go library (emitter/vX.Y.Z), all or none, signed by hand.
+# Break-glass: the tags of one release, vX.Y.Z and <dir>/vX.Y.Z for every Go library (emitter/vX.Y.Z), all or none, signed by hand (the release bot
+# makes them otherwise, record 0036). An owner runs it when the bot cannot cut the tag.
 # `just release-tag X.Y.Z --dry-run` runs every check and makes none.
 release-tag version *flags:
     tools/release/tag.sh {{ flags }} {{ version }}
 
 # The rehearsal of the release flow on a throw-away copy of the repository with fixture libraries: release-prepare, release-tag as a
-# dry run and for real with unsigned tags in the copy, the tag verification and the consumption listing. No tag here, nothing pushed.
+# dry run and for real with unsigned tags in the copy, the module tags that the release workflow makes (tag-modules.sh, pushed to a bare
+# repository of its own), the check of a release pull request, the tag verification and the consumption listing. No tag here, nothing pushed.
 release-rehearsal: rust-toolchain
     tools/release/rehearse.sh
 

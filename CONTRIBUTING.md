@@ -46,7 +46,7 @@ Every pull request runs the `check` job. It passes when every other job of the w
 
 ## Releasing
 
-The maintainer releases, by the checklist in [docs/release.md](docs/release.md). A pull request does not change the version or the tags.
+The maintainer releases, by the checklist in [docs/release.md](docs/release.md): `just release-prepare X.Y.Z`, then a pull request titled `chore: release vX.Y.Z`; the release bot cuts the tag when it merges ([record 0036](docs/decisions/0036-release-tags-are-cut-by-the-release-bot.md)). A pull request of any other kind does not change the version or the tags.
 
 ## Licence
 

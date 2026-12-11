@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# `just release-tag X.Y.Z`: the tags of one release (docs/release.md).
+# `just release-tag X.Y.Z`: the BREAK-GLASS way to make the tags of one release (docs/release.md). The usual way is the release bot (record 0036): it
+# cuts the root tag when the release pull request merges, and the release workflow makes the library tags (tools/release/tag-modules.sh). Use this when
+# the bot cannot cut the tag; an owner runs it.
 #
 #   tools/release/tag.sh [--dry-run [--allow-off-master]] X.Y.Z
 #

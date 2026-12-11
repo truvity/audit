@@ -13,8 +13,9 @@
 # calls it (workflow_call, rehearsal: true) on every pull request and push to master that can affect the release, with the version 0.0.0
 # that no release is, so that the whole path (the archive, the programs' tarballs and packages, the smoke on both architectures, the images,
 # the evidence and the mutants of its gate, and the push of the images to a registry that the job starts and throws away) runs before a
-# candidate has to. A rehearsal keeps its artifacts for a day, a candidate for 30: the owner tags a candidate days later, and an
-# expired candidate is built again by a new commit that changes the first heading of CHANGELOG.md.
+# candidate has to. A rehearsal keeps its artifacts for a day, a candidate for 30: the release bot (auto-release.yaml) tags the merge commit once its checks, this candidate among them, are
+# green, a tag by hand (the break-glass way, docs/release.md) may come days later, and an expired candidate is built again by a new commit
+# that changes the first heading of CHANGELOG.md.
 #
 # Safety. Every job holds `contents: read` and nothing else, no id-token, and no job passes a token to a step that runs the code of a
 # dependency; it runs on GitHub-hosted runners only. The evidence is a defect gate and not a supply-chain control (tools/release/evidence.sh).

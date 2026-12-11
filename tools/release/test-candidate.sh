@@ -52,6 +52,45 @@ e=$(heading "## Unreleased" 5)
 expect "going back to Unreleased is no candidate" "run=false reason=the head of CHANGELOG.md is '## Unreleased': 'Unreleased' is not a release version (X.Y.Z) " "$(scope "$d" "$e")"
 f=$(heading "## 0.3.0-rc.1" 6)
 expect "a pre-release version is no candidate" "run=false reason=the head of CHANGELOG.md is '## 0.3.0-rc.1': '0.3.0-rc.1' is not a release version (X.Y.Z) " "$(scope "$e" "$f")"
+# The heading that release-prepare writes and the release bot reads: with the v (record 0036).
+g1=$(heading "## v0.4.0 - 2026-11-22" 7)
+expect "a heading with the v is a candidate" "run=true version=0.4.0 " "$(scope "$f" "$g1")"
+
+# check-release-pr.sh: a release pull request, as the release bot reads it (the heading, the title, the arming), and a merged one (the heading).
+# crp prints the exit status and the output on one line; AUTO_RELEASE and ACCESS_ROSTER_ISSUER are the organisation variables as the workflow sees them.
+crp() {
+    local out rc=0
+    out=$(cd "$repo" && "$here/check-release-pr.sh" "$@" 2>&1) || rc=$?
+    echo "rc=$rc $(tr '\n' ' ' <<<"$out")"
+}
+armed() { AUTO_RELEASE=true ACCESS_ROSTER_ISSUER=https://issuer.example.invalid crp "$@"; }
+has() { # what pattern text
+    case "$3" in *"$2"*) ok "$1" ;; *) no "$1: no '$2' in '$3'" ;; esac
+}
+r=$(armed --pr "$f" "$g1" "chore: release v0.4.0")
+has "a release pull request that the bot reads passes" "rc=0 " "$r"
+has "and says so" "the heading, the title and the arming are as the release bot needs" "$r"
+has "a scope in the title passes" "rc=0 " "$(armed --pr "$f" "$g1" "chore(release): release v0.4.0")"
+r=$(armed --pr "$f" "$g1" "release: 0.4.0")
+has "a title that the bot does not read is refused" "rc=1 " "$r"
+has "and the title it needs is named" "'release: 0.4.0': the release bot reads it and must find 'chore: release v0.4.0'" "$r"
+has "the title of another version is refused" "rc=1 " "$(armed --pr "$f" "$g1" "chore: release v0.4.1")"
+has "a title with text after the version is refused" "rc=1 " "$(armed --pr "$f" "$g1" "chore: release v0.4.0 and more")"
+r=$(ACCESS_ROSTER_ISSUER=https://issuer.example.invalid crp --pr "$f" "$g1" "chore: release v0.4.0")
+has "a release pull request fails loudly when AUTO_RELEASE is not set" "rc=1 " "$r"
+has "and says that the bot is not switched on" "the release bot is not switched on for this repository (AUTO_RELEASE is ''" "$r"
+has "AUTO_RELEASE false is the same" "rc=1 " "$(AUTO_RELEASE=false ACCESS_ROSTER_ISSUER=https://issuer.example.invalid crp --pr "$f" "$g1" "chore: release v0.4.0")"
+has "an empty issuer is the same" "rc=1 " "$(AUTO_RELEASE=true crp --pr "$f" "$g1" "chore: release v0.4.0")"
+h1=$(heading "## 0.5.0 - 2026-11-23" 8)
+r=$(armed --pr "$g1" "$h1" "chore: release v0.5.0")
+has "a heading without the v is refused" "rc=1 " "$r"
+has "and the heading it needs is named" "the release bot needs the v, '## v0.5.0 - <date>'" "$r"
+i1=$(heading "## Unreleased" 9)
+r=$(crp --pr "$h1" "$i1" "docs: a change")
+has "a pull request that is no release passes, armed or not" "rc=0 check-release-pr: not a release" "$r"
+has "a merged release with the v passes, armed or not" "rc=0 " "$(crp --push "$f" "$g1")"
+has "a merged release without the v is refused" "rc=1 " "$(crp --push "$g1" "$h1")"
+has "a wrong mode is refused" "rc=2 " "$(crp --other "$f" "$g1")"
 
 # publish.sh against a stand-in for gh: the order (draft, check, publish, immutability) and the refusals
 bin=$tmp/bin

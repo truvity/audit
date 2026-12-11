@@ -30,14 +30,15 @@ audit is built on [atoom](https://github.com/truvity/atoom) ports (blob, transpo
 
 ## Status
 
-The emitters are built and released: the Go and Rust libraries in [emitter/](emitter/README.md), security part, from release 0.17.0 ([CHANGELOG.md](CHANGELOG.md)). The configuration kinds and their loader are built in [config/](config/README.md) and not released yet. The writer's code has moved here from sluis ([writer/](writer/README.md)), and no binary runs it yet: the writer that runs, the first indexer and reader, and `audit verify` are inside [sluis](https://github.com/truvity/sluis), and the blob, transport and index ports and their first drivers are atoom's. [The plan](docs/plan.md) gives the steps in order: the move of the writer, then usage, then the moves of the indexer and reader and of `audit verify`, then the witness. Each page and record says what is built and what is planned. The requirement rows in [docs/requirements/audit.yaml](docs/requirements/audit.yaml) carry a status for each rule: `done`, `partial` or `planned`.
+The emitters are built and released, security and usage, in Go and Rust ([emitter/](emitter/README.md)), and so are the configuration kinds and their loader ([config/](config/README.md)), `audit-seal` ([seal/](seal/README.md)) and `audit-writer` ([writer/](writer/README.md)): the latest release is 0.25.0 ([CHANGELOG.md](CHANGELOG.md)). The writer stores usage events in the usage log and can republish each accepted one on a consumption stream ([0033](docs/decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md), off by default), and a product may supply the message id, so that a retry stores one fact ([0034](docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). What does not run here yet: the writer that runs in production is still [sluis](https://github.com/truvity/sluis)'s until its switch, the first indexer and reader and `audit verify` are inside sluis, and the blob, transport and index ports and their first drivers are atoom's. [The plan](docs/plan.md) gives the steps in order: the writer's deployment, then the moves of the indexer and reader and of `audit verify`, then the witness. Each page and record says what is built and what is planned. The requirement rows in [docs/requirements/audit.yaml](docs/requirements/audit.yaml) carry a status for each rule: `done`, `partial` or `planned`.
 
 ## Read next
 
 - [The plan](docs/plan.md): what is built and the steps that come next, with what each needs from atoom and sluis.
-- [Decision records](docs/decisions/README.md): the design, one subject per record, 0001 to 0018.
+- [Decision records](docs/decisions/README.md): the design, one subject per record, 0001 to 0035.
 - [Reference](docs/reference/README.md): record fields, the log layout, the reader API, the usage event, `audit verify`, configuration kinds, compliance profiles, threats and the glossary.
 - [Runbooks](docs/runbooks/README.md): verify a log, investigate a failed verification, place a legal hold, rebuild the index, handle quarantine, recover from a writer or witness outage.
+- Usage and quota: [0033](docs/decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md) (the consumption stream), [0034](docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) (the message id; quota admission is not audit's), [0035](docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md) (when the id is made) and the [usage event](docs/reference/usage-event.md).
 - [Requirements](docs/requirements/README.md): the testable rules.
 - [Releasing](docs/release.md): the versions, the tags and the release workflow. [CHANGELOG.md](CHANGELOG.md) says what each release holds.
 
@@ -46,7 +47,8 @@ The emitters are built and released: the Go and Rust libraries in [emitter/](emi
 | Repository | Relation |
 |---|---|
 | [atoom](https://github.com/truvity/atoom) | Ports, drivers, blocks and conformance kits that audit is built on. |
-| [sluis](https://github.com/truvity/sluis) | The identity product. It emits records, maps its boundary to an audit scope, runs the limit check on the usage counters, and embeds the audit console page. |
+| [sluis](https://github.com/truvity/sluis) | The identity product. It emits records, maps its boundary to an audit scope, runs the limit check for its own operations only (through [truvity/quota](https://github.com/truvity/quota)), and embeds the audit console page. |
+| [quota](https://github.com/truvity/quota) | Admission against per-customer limits. A library over atoom's store port that a product runs. It never reads usage. |
 | [session](https://github.com/truvity/session) | Browser sessions. It emits security records and never usage records. |
 | [audit-v1](https://github.com/truvity/audit-v1) | The archived first audit. History only. |
 

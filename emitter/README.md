@@ -15,7 +15,7 @@ The crate is consumed from git, by tag, like atoom's crates. Releases follow [re
 
 ```toml
 [dependencies]
-audit-emitter = { git = "https://github.com/truvity/audit", tag = "v0.24.0" }
+audit-emitter = { git = "https://github.com/truvity/audit", tag = "v0.25.0" }
 ```
 
 ```rust

@@ -8,9 +8,9 @@ Reference pages say what the [decision records](../decisions/README.md) fix, in 
 | [Action table and catalogue](action-table-and-catalogue.md) | The table a product writes, the catalogue it publishes, the value types, the vectors | [0004](../decisions/0004-the-record-format.md) |
 | [Log layout and checkpoints](log-layout.md) | The objects of a log, the checkpoint history, the limits and the tests | [0008](../decisions/0008-the-log.md), [0009](../decisions/0009-witnesses-and-verification.md) |
 | [Reader API](reader-api.md) | The calls, the filter grammar, cursors, facets, proofs, export | [0012](../decisions/0012-search-and-the-reader-api.md) |
-| [Emitters](emitters.md) | The Go and Rust emitters: calls, checks and bounds | [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md) |
+| [Emitters](emitters.md) | The Go and Rust emitters: calls, checks and bounds | [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md), [0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md), [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md) |
 | [Writer state](writer-state.md) | The state object, the id segments, the clock rules, the arithmetic | [0008](../decisions/0008-the-log.md) |
-| [Usage event](usage-event.md) | The attributes of a usage event and the rules of its time | [0006](../decisions/0006-the-usage-class.md), [0007](../decisions/0007-meters.md) |
+| [Usage event](usage-event.md) | The attributes of a usage event and the rules of its time | [0006](../decisions/0006-the-usage-class.md), [0007](../decisions/0007-meters.md), [0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md), [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md) |
 | [`audit verify`](audit-verify.md) | What the command checks and the closed reasons | [0009](../decisions/0009-witnesses-and-verification.md), [0014](../decisions/0014-the-front-the-console-page-and-audit-verify.md) |
 | [Configuration kinds](config-kinds.md) | The four kinds and their fields | [0015](../decisions/0015-configuration-kinds.md) |
 | [Compliance profiles](compliance-profiles.md) | The five profiles, their floors and clauses | [0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md) |
@@ -19,4 +19,4 @@ Reference pages say what the [decision records](../decisions/README.md) fix, in 
 | [Glossary](glossary.md) | The terms of the model | [0003](../decisions/0003-the-neutral-model.md) |
 | [Requirements](../requirements/README.md) | The testable rules | all |
 
-Each page says what is built and what is planned. "Built" means built in sluis or atoom today. The code moves to this repository in steps.
+Each page says what is built and what is planned. "Built" means built in this repository, or in atoom, today. What runs in production is still sluis's writer, indexer and reader until they switch, and the plan gives the steps ([plan](../plan.md)).

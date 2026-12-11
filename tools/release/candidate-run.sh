@@ -12,8 +12,8 @@
 #
 # To build a candidate again (the run failed, was cancelled, or its artifacts have expired) a NEW commit is needed whose push changes the
 # first `## ` heading line of CHANGELOG.md, because that is all tools/release/candidate-scope.sh looks at: a commit that edits the notes
-# below the heading starts nothing. Append a date to the heading (`## 0.2.0 - 2026-11-21`; the notes still belong to the release), and tag
-# THAT commit. A failed job of a candidate is also recovered by `gh run rerun --failed` on the run of candidate.yaml, and then the tag is
+# below the heading starts nothing. Append a date to the heading (`## v0.2.0 - 2026-11-21`; the notes still belong to the release), and tag
+# THAT commit (the bot's run for the new push does, once its checks are green; by hand, the break-glass way, an owner). A failed job of a candidate is also recovered by `gh run rerun --failed` on the run of candidate.yaml, and then the tag is
 # that run's commit.
 set -euo pipefail
 sha=${1:-}
@@ -21,7 +21,7 @@ sha=${1:-}
 repo=${GITHUB_REPOSITORY:?candidate: GITHUB_REPOSITORY is not set}
 workflow=${AUDIT_CANDIDATE_WORKFLOW:-candidate.yaml}
 branch=${AUDIT_GATE_BRANCH:-master}
-rebuild="build it again with a new commit that changes the first '## ' heading line of CHANGELOG.md (for example append a date: '## <version> - <date>'; editing the notes below it starts nothing) and tag that commit"
+rebuild="build it again with a new commit that changes the first '## ' heading line of CHANGELOG.md (for example append a date: '## v<version> - <date>'; editing the notes below it starts nothing) and tag that commit"
 refuse() { echo "candidate: refused: $*" >&2; exit 1; }
 
 runs=$(gh api "repos/$repo/actions/workflows/$workflow/runs?head_sha=$sha&branch=$branch&event=push&per_page=50") ||

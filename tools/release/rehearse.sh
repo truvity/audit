@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The rehearsal of the release flow (docs/release.md, "The rehearsals"): `just release-prepare`, `just release-tag --dry-run`, its refusals,
-# a real run with unsigned tags, the tag verification and the consumption check as a listing, on a throw-away copy of the working tree with
+# a real run with unsigned tags, the module tags that the release workflow makes after the bot's root tag (tools/release/tag-modules.sh), the tag
+# verification and the consumption check as a listing, on a throw-away copy of the working tree with
 # fixture libraries (fixture and fixture/sub, two Go modules that require each other and the emitter) added. It makes no tag in this
 # repository and pushes nothing. It needs the network only when `cargo update` of release-prepare finds no cached copy of a git dependency. Copied from atoom's tools/release/rehearse.sh, with the names of this repository; atoom's
 # isolation check of the drivers has no counterpart here.
@@ -91,6 +92,7 @@ expect_fail "prepare refuses a version below the first" run_in_repo tools/releas
 contains "names the first version" "$out" "is below 0.17.0"
 expect_fail "prepare refuses a malformed version" run_in_repo tools/release/prepare.sh 1.0
 expect_ok "prepare ${rv}" run_in_repo tools/release/prepare.sh ${rv}
+contains "prepare prints the exact title the release bot needs" "$out" "  chore: release v${rv}"
 contains "the workspace version" "$(cat "$repo/Cargo.toml")" "version = \"${rv}\""
 contains "the lock file follows" "$(grep -A1 'name = "audit-emitter"' "$repo/Cargo.lock")" "version = \"${rv}\""
 sw=$(cat "$repo/fixture/sub/go.mod")
@@ -104,8 +106,11 @@ contains "go.work replaces fixture/sub at the new version" "$gw" "github.com/tru
 contains "go.work replaces the emitter at the new version" "$gw" "github.com/truvity/audit/emitter v${rv} => ./emitter"
 lacks "go.work keeps no replace at the placeholder version" "$gw" "v0.0.0 =>"
 # Only the new section: the sections of the real releases above it name libraries too.
-cl=$(awk -v h="## ${rv} - " 'index($0, h) == 1 { on = 1; print; next } /^## / { on = 0 } on' "$repo/CHANGELOG.md")
-contains "the changelog has the section" "$cl" "## ${rv} - "
+cl=$(awk -v h="## v${rv} - " 'index($0, h) == 1 { on = 1; print; next } /^## / { on = 0 } on' "$repo/CHANGELOG.md")
+contains "the changelog has the section, with the v the release bot needs" "$cl" "## v${rv} - "
+contains "the section is the first heading" "$(awk '/^## / { print; exit }' "$repo/CHANGELOG.md")" "## v${rv} - "
+contains "the notes of the version are found" "$(run_in_repo tools/release/notes.sh ${rv})" "One version for the whole repository"
+expect_fail "release-prepare refuses a version that has its section already" run_in_repo tools/release/prepare.sh --allow-dirty ${rv}
 contains "the changelog names the changed library" "$cl" "- \`fixture/sub\`"
 lacks "the changelog leaves the unchanged library out" "$cl" "- \`emitter\`"
 
@@ -117,6 +122,12 @@ git_ commit -q -m "release ${rv}"
 expect_ok "tag dry run on the prepared tree" run_in_repo tools/release/tag.sh --dry-run --allow-off-master ${rv}
 for t in v${rv} emitter/v${rv} fixture/v${rv} fixture/sub/v${rv}; do contains "the set has $t" "$out" "  $t"; done
 lacks "the tooling is not tagged" "$out" "tools/v${rv}"
+# The break-glass path still takes the heading of a release before 0.25.2 (no `v`).
+sed -i "s/^## v${rv} - /## ${rv} - /" "$repo/CHANGELOG.md"
+git_ commit -q -a -m "the old heading"
+expect_ok "tag dry run on a heading without the v" run_in_repo tools/release/tag.sh --dry-run --allow-off-master ${rv}
+expect_ok "the notes of a heading without the v" run_in_repo tools/release/notes.sh ${rv}
+git_ reset -q --hard HEAD~1
 expect_fail "tag dry run off master without the flag" run_in_repo tools/release/tag.sh --dry-run ${rv}
 git_ tag fixture/v${rv}
 expect_fail "tag dry run with an existing tag" run_in_repo tools/release/tag.sh --dry-run --allow-off-master ${rv}
@@ -146,6 +157,49 @@ git_ tag -d emitter/v${rv} >/dev/null
 expect_fail "verify-tags with a missing tag" run_in_repo tools/release/verify-tags.sh v${rv}
 contains "names the missing tag" "$out" "the tag emitter/v${rv} is missing"
 expect_fail "tag again once a tag exists" run_in_repo tools/release/tag.sh --dry-run ${rv}
+git_ tag --list "v${rv}" "*/v${rv}" | while read -r t; do git_ tag -d "$t" >/dev/null; done
+
+# 3c. The module tags that the release workflow makes (tag-modules.sh): the bot cuts the root tag alone, annotated and unsigned, and the job makes
+# the tag of every Go library on the same commit and pushes them together. The root tag goes to the bare repository as the bot's does.
+git_ -c tag.gpgsign=false tag -a -m "audit ${rv}" v${rv}
+git_ push -q origin refs/tags/v${rv}
+wantmods=$(( want - 1 ))
+tag_modules() { (cd "$repo" && GIT_COMMITTER_NAME=rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.invalid tools/release/tag-modules.sh "$@"); }
+expect_ok "tag-modules dry run" tag_modules --dry-run v${rv}
+contains "the dry run lists a module tag" "$out" "  emitter/v${rv}"
+if [ -z "$(git_ tag --list "*/v${rv}")" ]; then ok "the dry run made no tag"; else no "the dry run made a tag"; fi
+expect_fail "tag-modules refuses a version with no root tag" tag_modules v0.98.0
+contains "names the missing root tag" "$out" "the root tag v0.98.0 is not in this clone"
+expect_ok "tag-modules" tag_modules v${rv}
+contains "it says what it pushed" "$out" "pushed ${wantmods} annotated module tags"
+if [ "$(git_ tag --list "*/v${rv}" | wc -l)" -eq "$wantmods" ]; then ok "$wantmods module tags were made"; else no "the module tags are not $wantmods"; fi
+if [ "$(git_ ls-remote --tags origin "refs/tags/*/v${rv}" | grep -vc '\^{}')" -eq "$wantmods" ]; then ok "origin has the $wantmods module tags"; else no "origin does not have the $wantmods module tags"; fi
+head=$(git_ rev-parse HEAD)
+for t in emitter/v${rv} fixture/sub/v${rv}; do
+    if [ "$(git_ cat-file -t "refs/tags/$t")" = tag ] && [ "$(git_ rev-parse "refs/tags/$t^{commit}")" = "$head" ]; then ok "$t is an annotated tag on the root tag's commit"; else no "$t is not an annotated tag on $head"; fi
+    if git_ cat-file -p "refs/tags/$t" | grep -q 'BEGIN PGP\|BEGIN SSH'; then no "$t is signed, it must not be"; else ok "$t is unsigned"; fi
+done
+expect_ok "verify-tags on the set that the bot and the job made" run_in_repo tools/release/verify-tags.sh v${rv}
+expect_ok "tag-modules run again changes nothing" tag_modules v${rv}
+contains "it says that they are all there" "$out" "are on origin at $head already"
+# A tag of the set that is missing here but present on origin is refused, a tag at another commit is refused, and a tag only here is pushed.
+git_ tag -d emitter/v${rv} >/dev/null
+expect_fail "tag-modules with a tag on origin that is not in the clone" tag_modules v${rv}
+contains "names that tag" "$out" "the tag emitter/v${rv} is on origin but not in this clone"
+git_ fetch -q origin "refs/tags/emitter/v${rv}:refs/tags/emitter/v${rv}"
+git_ push -q origin ":refs/tags/fixture/sub/v${rv}"
+expect_ok "tag-modules pushes a tag that only the clone has" tag_modules v${rv}
+contains "it pushed that one" "$out" "pushed 1 annotated module tags"
+git_ commit -q --allow-empty -m "a later commit"
+git_ push -q origin master
+expect_fail "tag-modules on a commit that the root tag does not name" tag_modules v${rv}
+contains "names the commit" "$out" "not the checked-out commit"
+git_ reset -q --hard HEAD~1
+git_ tag -d fixture/sub/v${rv} >/dev/null
+git_ tag -a -m other fixture/sub/v${rv} HEAD~1
+expect_fail "tag-modules with a module tag at another commit" tag_modules v${rv}
+contains "names the misplaced tag" "$out" "the tag fixture/sub/v${rv} names"
+git_ tag -d fixture/sub/v${rv} >/dev/null
 git_ tag --list "v${rv}" "*/v${rv}" | while read -r t; do git_ tag -d "$t" >/dev/null; done
 
 # 4. The consumption check, as a listing.

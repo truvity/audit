@@ -6,7 +6,7 @@
 # On a branch, it sets `workspace.package.version` and refreshes Cargo.lock for it; for every Go library it sets the `require` of each
 # sibling audit module to vX.Y.Z with `go mod edit` and removes the replace lines of audit modules (never `go mod tidy`, which cannot
 # resolve tags that do not exist yet); and it writes a CHANGELOG.md section that lists the libraries that changed since the last
-# release. It makes no commit, no tag and no push.
+# release, under the heading `## vX.Y.Z - <date>` (record 0036). It makes no commit, no tag and no push.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=tools/release/common.sh
@@ -93,8 +93,9 @@ fi
 marker='<!-- release-prepare: new sections go below this line -->'
 [ -f CHANGELOG.md ] || die "CHANGELOG.md is missing"
 grep -qxF "$marker" CHANGELOG.md || die "CHANGELOG.md has no marker line: $marker"
-if grep -q "^## $version " CHANGELOG.md; then die "CHANGELOG.md already has a section for $version"; fi
-section="## $version - $(date -u +%Y-%m-%d)
+if changelog_has_section "$version"; then die "CHANGELOG.md already has a section for $version"; fi
+# The heading is `## vX.Y.Z - <date>`: the release bot (record 0036) reads the version of the first heading, and it needs the `v`.
+section="## v$version - $(date -u +%Y-%m-%d)
 
 One version for the whole repository: every library is tagged $version, changed or not.
 
@@ -107,4 +108,8 @@ echo "release-prepare: $version"
 echo "  Cargo.toml workspace.package.version = $version"
 for dir in $libs; do echo "  $dir/go.mod: sibling requires at v$version, no replace of an audit module"; done
 echo "  CHANGELOG.md: section $version"
-echo "Next: open the release PR; after the rebase merge run \`just release-tag $version\` on the merge commit."
+echo "Next: commit it and open the release PR. The release bot reads the title of the pull request, so it must be exactly:"
+echo
+echo "  chore: release v$version"
+echo
+echo "After the rebase merge the release bot cuts the tag v$version and the release workflow makes the rest (docs/release.md)."

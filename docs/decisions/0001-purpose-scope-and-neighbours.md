@@ -1,6 +1,6 @@
 # 0001. Purpose, scope and neighbours
 
-Status: accepted, 2026-11-21. Partly superseded by [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): a product's quota admission is truvity/quota's and sluis checks only its own operations; audit still holds no limit, counter, plan, price or balance.
+Status: accepted, 2026-11-21. Partly superseded by [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): a product's quota admission is truvity/quota's and sluis checks only its own operations; audit still holds no limit, counter, plan, price or balance. Amended 2026-12-11 (owner decision): sluis has no quota limits, so the words that sluis runs or keeps a limit check are withdrawn (see the note under "Not a limit check").
 
 ## Context
 
@@ -21,6 +21,8 @@ The first audit product, [audit-v1](https://github.com/truvity/audit-v1), solved
 - **Not a log pipeline.** Telemetry stays in OpenTelemetry. A record points at a trace by id and never carries one.
 - **Not billing.** audit holds no price, plan, balance or invoice. The product builds its billing from the usage log ([0006](0006-the-usage-class.md)).
 - **Not a limit check.** A check that compares a counter with a limit on a request path belongs to the product that does it. sluis runs one on its own counters, and it stays in sluis.
+
+  Note (2026-12-11): withdrawn for sluis, here and in the sluis row of the neighbours table below ("It keeps the limit check", and the note on its own operations through truvity/quota). The accepted text is kept. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). A product checks its own quota, and audit still holds no limit, counter, plan, price or balance.
 - **Not an identity product, and not a key store.** audit trusts a token source that its configuration names, and it uses keys through atoom's `seal` block.
 
 ### Neighbours

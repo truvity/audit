@@ -1,12 +1,14 @@
 # 0017. The organisation of a usage record is optional
 
-Status: accepted, 2026-11-22. Partly supersedes [0006](0006-the-usage-class.md). Partly superseded by [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): the open question on the names of the members is decided, `customer_id`, `product_id` and `organization_id`.
+Status: accepted, 2026-11-22. Partly supersedes [0006](0006-the-usage-class.md). Partly superseded by [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): the open question on the names of the members is decided, `customer_id`, `product_id` and `organization_id`. Amended 2026-12-11 (owner decision): sluis has no quota limits, so sluis has no limit counter (see the note under the Context).
 
 ## Context
 
 [0006](0006-the-usage-class.md) says that a usage event carries the identifiers of the customer, the organisation and the product that the use is aggregated by. That makes all three required.
 
 An emitter does not always know an organisation. sluis never uses or looks one up: a customer's identity token carries none, and the organisations of a customer are owned by the products, which still send them. sluis's limit counter is keyed by the customer and the product ([sluis record 0053](https://github.com/truvity/sluis/blob/main/docs/decisions/0053-the-limit-counter-is-keyed-by-customer-and-product-and-sluis-never-uses-the-organisation.md)), so the usage records from which its counters are made name the customer and the product only. A rule that requires an organisation would make sluis invent one, or make the writer refuse every usage record of sluis.
+
+Note (2026-12-11): the words above about sluis's limit counter, and the counters made from its usage records, are withdrawn; the accepted text is kept. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). The rule stands that sluis never uses an organisation and its usage records name the customer and the product only.
 
 ## Decision
 

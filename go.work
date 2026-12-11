@@ -1,6 +1,6 @@
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 use (
 	// Every Go module of the repository, listed explicitly. Development only: a consumer resolves a module through its own

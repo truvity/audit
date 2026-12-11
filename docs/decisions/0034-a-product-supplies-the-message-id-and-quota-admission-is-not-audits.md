@@ -1,6 +1,6 @@
 # 0034. A product may supply the message id, and quota admission is not audit's
 
-Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0001](0001-purpose-scope-and-neighbours.md) and [0006](0006-the-usage-class.md). Partly superseded by [0035](0035-the-message-id-is-made-when-the-message-is-built.md): the id is made when the message is built, not at an earlier step of the operation.
+Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0001](0001-purpose-scope-and-neighbours.md) and [0006](0006-the-usage-class.md). Partly superseded by [0035](0035-the-message-id-is-made-when-the-message-is-built.md): the id is made when the message is built, not at an earlier step of the operation. Amended 2026-12-11 (owner decision): sluis has no quota limits, so the bullet "sluis checks only its own operations" and the line on sluis's roadmap row are withdrawn (see the note under that bullet).
 
 ## Context
 
@@ -17,6 +17,8 @@ Products that sell by use must refuse over-use before they act, and they must co
 - **audit admits nothing and refuses nothing.** It holds no limit, counter, plan, price or balance. What [0001](0001-purpose-scope-and-neighbours.md) says audit is not, it still is not.
 - **A product's quota admission is truvity/quota's.** It is a sibling repository, a library over atoom's store port that a product runs in its own project's store. Its counters count its own admissions: they never read the usage log or the consumption stream. Its design is its own.
 - **sluis checks only its own operations,** with counters of its own. It does not admit the paid actions of products. This overtakes the words of [0001](0001-purpose-scope-and-neighbours.md) that say sluis "keeps the limit check", and the paragraph of [0006](0006-the-usage-class.md), "The limit check stays with the product that runs it", which names sluis's counters for products.
+
+  Note (2026-12-11): withdrawn, together with the line under Consequences about sluis re-cutting its roadmap row for its own operations. The accepted text is kept. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). A product checks its own quota. What this record decides about the message id, and that a product's admission is not audit's, stands.
 - **A refusal by a limit is never metered use,** as before ([0007](0007-meters.md)).
 - **The usage log stays the evidence of use,** and the source of truth for invoices. A quota counter, wherever it lives, is approximate, admits only and resets each period. It is never the source of money, it never reads the consumption stream and nothing corrects it: there is no reconciler. Invoices come from the sealed usage log through the reader export, or from a product's own ledger. The consumption stream ([0033](0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)) is how billing exports learn what was accepted; quota counters never read it.
 

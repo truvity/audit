@@ -76,7 +76,7 @@ REQ-AUDIT-272 is new in audit ([0034](../decisions/0034-a-product-supplies-the-m
 | REQ-AUDIT-159, 160, 181, 182, 184, 185 | The sealed grant of sluis's policy actor that its key service checks. audit's own second check is open ([0013](../decisions/0013-access.md)). |
 | REQ-AUDIT-019, 180 | The roll-forward after a restore, and the idle write rate of an installation |
 
-**The limit check also stays out of audit.** Its rows in sluis's quota area, for example `REQ-QUOTA-097`, are for sluis's own operations. A product's quota admission is truvity/quota's ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). A limit check counts its own admissions. It never reads the usage log or the stream.
+**The limit check also stays out of audit.** A product's quota admission is truvity/quota's ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). A limit check counts its own admissions. It never reads the usage log or the stream.
 
 ## Open
 

@@ -21,7 +21,7 @@ Three needs push against that:
 - **Each emitting project keeps its own writer.** It seals and writes to its own write-once archive. Nothing changes here: the bucket, the log keys, the stream and the fence are as in [0002](0002-pieces-and-holders.md) and [0008](0008-the-log.md).
 - **One shared audit installation for each vendor and customer.** It holds three things: an indexer that reads the archives of the projects of that vendor and customer, an index database (PostgreSQL), and a search API.
 - **The index database is rebuilt from the archives by `audit reindex`.** It is not backed up ([0012](0012-search-and-the-reader-api.md)).
-- **A product holds no audit index.** The writer's lease stays in the product's additional database for now. It may move into the audit installation later (open question 6).
+- **A product holds no audit index.** The writer's lease is meant to stay in the product's additional database for now, and it may move into the audit installation later (open question 6). **The lease store for that database does not exist yet: it is a prerequisite** (section 4, "The writer's lease store").
 
 ### What "installation" means here
 
@@ -147,6 +147,31 @@ What fits is to run the audit installation as the vendor and customer's own inst
 - **Open (question 2):** whether one role that lists each project bucket meets [0013](0013-access.md)'s "scoped to it".
 - **Key-policy prerequisite, before any build.** Each read needs `Decrypt` on the bucket's encryption key, granted in that key's policy. Opening a record is a separate step, under the seal's `evidence` key.
 
+### The writer's lease store
+
+The proposal keeps the writer's lease in the product's additional database, which is PostgreSQL. **Today the writer cannot do that.** `audit-writer` takes `--lease-store dynamodb` (the driver linked in the process) or `--lease-store socket` (a store driver beside the process), and no other value ([writer/cmd/audit-writer/main.go](../../writer/cmd/audit-writer/main.go), [host.go](../../writer/cmd/audit-writer/host.go)). Only DynamoDB is linked.
+
+What the lease needs from a store ([writer/internal/writerd/lease.go](../../writer/internal/writerd/lease.go)): `Capabilities` that declare strict durability (a lossy store is refused), a linearizable `Get`, a `Transact` whose condition is "absent" or "at this version" and that answers `aborted` when the condition fails, and a version that grows and is returned by the write, because the version is the lease's epoch.
+
+What atoom's PostgreSQL store driver offers (read at atoom commit 91ccba3, on 2026-12-12), in `store/postgres/service.go`:
+
+| Need | The driver |
+|---|---|
+| Strict durability | declared in `Capabilities` (lines 34-36) |
+| Linearizable `Get` | served on the primary, refused on a standby (lines 94-96) |
+| Condition "absent" or "at this version" | checked inside `Transact` (lines 266-272), `aborted/version` when it fails (line 272) |
+| Version that never goes back | a put raises the version by one, and continues it over an expired row not yet swept (lines 296-300) |
+
+So the operations exist in atoom. Two things are not shown: no test in this repository runs the lease against that driver, and the strict claim holds across a failover only if the PostgreSQL cluster has a synchronous standby, which is the deployment's part (atoom's README for the driver says so).
+
+**Prerequisite.**
+
+| | |
+|---|---|
+| What | A PostgreSQL lease store for the writer, built on atoom's `store/postgres`. The first way needs no writer change: run the driver's thin main (`serve --socket`) beside the writer and give `--lease-store socket`. The second way is a new value of `--lease-store` that links the driver in the process, which is a change in the writer. **To verify:** which of the two the code supports end to end (the socket guard admits only the driver's own uid unless `--allow-uid` names the writer's, and no test covers it). |
+| Who | The maintainers of the quota and writer work, in this repository's writer. Atoom's maintainers too, if a test of the lease finds that `store/postgres` lacks an operation. None is known to be missing today. |
+| When | Before the first writer switch-on that keeps its lease in a product's additional database. Until then the writer keeps the DynamoDB lease where it runs today. |
+
 The indexer must also `Open` records under each tenant's `evidence` key. Today `audit-seal` is a host for each project, with its own store of wraps and its own token audience, `audit-seal.<project>` ([0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). The role `indexer` exists in code and is refused until the indexer moves here ([seal/](../../seal/README.md)). [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) says a seal role must never be given another project's table. So how one indexer opens the records of many projects is open question 3.
 
 ## 5. Retention for each customer
@@ -219,7 +244,14 @@ Each drill records the time taken. **No rebuild time is measured today.** The de
 
 ## 9. Open questions
 
-Each has options. The maintainer decides ([AGENTS.md](../../AGENTS.md)); a recommendation is marked as such.
+**Prerequisites before any build** (not questions; each is stated where it arises):
+
+- The PostgreSQL lease store for the writer (section 4).
+- `Decrypt` on each bucket's encryption key, in that key's policy (section 4).
+- One conditional put proved on a locked test bucket (section 4).
+- Closed issuance of client certificates in the audit namespace (section 3).
+
+Each question has options. The maintainer decides ([AGENTS.md](../../AGENTS.md)); a recommendation is marked as such.
 
 **1. Is one vendor and customer pair exactly one scope?**
 
@@ -269,7 +301,7 @@ The second check on `Open` ([0013](0013-access.md), open) belongs here. Whatever
 
 | Option | Result |
 |---|---|
-| A. In the product's additional database, as now (proposed for now) | The audit installation holds no product state. **To verify:** the `audit-writer` flags take `dynamodb` or a store driver on a socket ([writer/](../../writer/README.md)). Whether a driver for the product's database exists is atoom's. |
+| A. In the product's additional database (proposed for now) | The audit installation holds no product state. It needs the PostgreSQL lease store of section 4, a prerequisite that is not built. Until it is, the writer keeps its DynamoDB lease. |
 | B. In the audit installation | The product holds nothing of audit. The writer then needs a network path and a credential into another installation, which makes the write path depend on it. |
 
 **7. Where are the audit installation's own read records written?** Every read is audited ([0013](0013-access.md)). The reader of the audit installation is not a product. Options: it is a project of the pair with its own writer and archive (recommended: the same rules, no new path); or its records go to the vendor's own project.
@@ -302,7 +334,7 @@ The second check on `Open` ([0013](0013-access.md), open) belongs here. Whatever
 
 - A new customer means a new audit installation, and each is its own place to operate. That is the price of the separation.
 - The indexer holds a read credential on many archives and an `Open` right on many projects. It becomes the most sensitive piece of the installation, and its roles need their own tests with the other checks switched off ([0013](0013-access.md)).
-- A product no longer needs a search database. It keeps its writer, its archive, and (for now) its lease.
+- A product no longer needs a search database. It keeps its writer, its archive, and (for now) its lease. A lease in the product's additional database needs the PostgreSQL lease store of section 4 first. Until then the writer keeps its DynamoDB lease, and no switch-on may rely on the other.
 - Search availability depends on the read path and the seal hosts of every project of the pair, but writing does not.
 
 ## Roads not taken

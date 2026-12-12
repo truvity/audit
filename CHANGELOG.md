@@ -4,6 +4,14 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.25.2 - 2026-12-12
+
+One version for the whole repository: every library is tagged 0.25.2, changed or not.
+
+Libraries that changed since v0.25.1:
+- no library changed (the release re-tags every library at the new version)
+
+
 ## 0.25.1 - 2026-12-11
 
 One version for the whole repository: every library is tagged 0.25.1, changed or not.

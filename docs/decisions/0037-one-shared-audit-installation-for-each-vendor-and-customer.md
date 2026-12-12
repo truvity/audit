@@ -1,6 +1,6 @@
 # 0037. One shared audit installation for each vendor and customer
 
-Status: proposed, 2026-12-12 (the maintainer's direction; a design note and a draft, with no build yet; five questions are decided and eight are open, in section 9). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
+Status: proposed, 2026-12-12 (the maintainer's direction; a design note and a draft, with no build yet; four questions are decided and nine are open, in section 9). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
 
 ## 1. Context and decision
 
@@ -21,7 +21,7 @@ Three needs push against that:
 - **Each emitting project keeps its own writer.** It seals and writes to its own write-once archive. The bucket, the log keys, the stream and the fence are as in [0002](0002-pieces-and-holders.md) and [0008](0008-the-log.md).
 - **One shared audit installation for each vendor and customer.** It holds an indexer that reads the archives of that pair's projects, a PostgreSQL index, and a search API.
 - **The index is rebuilt from the archives by `audit reindex`.** It is not backed up ([0012](0012-search-and-the-reader-api.md)). A backup would be a second copy of index data, and a rebuild is the path that gets tested.
-- **A product holds no audit index.** The writer's lease stays in the product's additional database (decided, question 6). That needs a lease store that does not exist yet (section 4).
+- **A product holds no audit index.** The writer's lease stays in the product's additional database, as the platform's earlier product-database shape gives each product one for its counters and the lease. That needs a lease store that does not exist yet (section 4, a prerequisite).
 
 In this note an **audit installation** is the indexer, the index database, the reader and the front of one scope. It is not the `--installation` flag of `audit-seal`, which names a project inside an environment ([0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)).
 
@@ -116,15 +116,15 @@ The reader decides the grant, filters the index on the columns of section 4, and
 
 The seal host does not check the user's grant. Under [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) it authenticates the caller's workload by a projected token with the audience `audit-seal.<project>`, maps the identity to a role (`--caller`), and the role's rules decide the call ([seal/](../../seal/README.md)). So:
 
-- **The reader's seal role** is the `reader` role of [0011](0011-evidence-encryption-and-pseudonyms.md): `Open` under `evidence`. It is named in the code and refused until it is built ([seal/seal.go](../../seal/seal.go)). One identity has one role, so the reader and the indexer are two identities.
-- **What the seal host receives** is the role and audience of the caller and the call, which carries the entry's address (the bound data is the scope, tenant, project, log and record id, [0011](0011-evidence-encryption-and-pseudonyms.md), "Evidence encryption"). It never sees the user or the grant. The records show that a refusal logs the ServiceAccount; **to verify:** whether a successful `Open` is logged, and what the call carries.
+- **The reader's seal role** is the `reader` role of [0011](0011-evidence-encryption-and-pseudonyms.md): `Open` under `evidence`. It is named in the code and refused every call until it is built (the roles at [seal/seal.go](../../seal/seal.go) lines 64-68, and the `Decide` comment at lines 326-329). One identity has one role, so the reader and the indexer are two identities.
+- **What the seal host receives** is the role and audience of the caller and the call, which carries the entry's address (the bound data is the scope, tenant, project, log and record id, [0011](0011-evidence-encryption-and-pseudonyms.md), "Evidence encryption"). It never sees the user or the grant. The seal host's log does not make a read record: `observe` logs every event with the caller, the operation and the purpose, and leaves the scope and the tenant out on purpose ([main.go](../../seal/cmd/audit-seal/main.go), lines 554-572), and [seal/README.md](../../seal/README.md) (line 87) mentions only refusals. So the audited read record has to come from the reader (question 7).
 - **So the grant is checked once, in the reader.** A compromised reader that asks for the right tenant can open that tenant's records in every project of the pair, and the seal host cannot tell it from a true call. That is the second check that [0013](0013-access.md) leaves open. It is a **prerequisite**: before any build, decide how a grant that the Cedar decision made reaches the seal host (a signed grant that names the tenant, or another way).
 
 ### Joining a person across products
 
 The join is a **named-subject reversal under [0011](0011-evidence-encryption-and-pseudonyms.md)** ("Pseudonyms"):
 
-- Only the tenant's own audit role, whose grant carries the tenant's declared reversal permission, may ask. The reader answers for a subject that the asker names, and the operator of the installation cannot. Vendor staff who read as the scope auditor are operators here, so they cannot join on their own. **To verify:** who holds that permission when the investigator is the vendor's staff.
+- Only the tenant's own audit role, whose grant carries the tenant's declared reversal permission, may ask. The reader answers for a subject that the asker names, and the operator of the installation cannot. Who holds the permission when vendor staff investigate is question 14.
 - It is bounded for each epoch (a UTC month): the reader answers for a range of epochs, and a pseudonym of one product and one month.
 - It is logged under the asker's name.
 - **Which key applies.** A pseudonym is made under the tenant's `pseudonym` key, so a pair with several tenants has several keys, and a join is made for one tenant at a time. A pair with one tenant needs one key. This depends on question 12.
@@ -134,7 +134,7 @@ The join is a **named-subject reversal under [0011](0011-evidence-encryption-and
 
 ### Where the pods run, and who administers them
 
-- **The indexer, reader, front and index database run on the platform's shared cluster**, in its single region, in a namespace of their own for each pair (decided, question 10). For a regulated customer, the account of the archives is the customer's, but the pods are not (see the read path). Whether a regulated customer needs the pods themselves in its own account is question 13: the reader holds opened content in memory while it answers.
+- **The indexer, reader, front and index database run on the platform's shared cluster**, in its single region, in a namespace of their own for each pair. The decision on question 10 is about the index, which holds no record content. For a regulated customer the account of the archives is the customer's and the pods are not (see the read path). Question 13 asks whether that is enough.
 - **Who administers the shared cluster** is not shown in the records. **To verify:** whether those people overlap with the operators of the products. If they do, the independence of section 1 rests on the database roles, the network policy and the proof of `Get`, not on separate people.
 - **The seal host is on the product's side** (record 0031: a Deployment for each project). Product operators can stop it or refuse `Open`, which stops search from showing records. The index rows stay, so a hit that cannot be opened is visible, and a rise of refusals is an alarm (section 7).
 
@@ -155,7 +155,7 @@ The join is a **named-subject reversal under [0011](0011-evidence-encryption-and
 
 - **The object (target) identifier is not in the table.** The catalogue declares the target path ([action table and catalogue](../reference/action-table-and-catalogue.md)), but [0004](0004-the-record-format.md) and [0012](0012-search-and-the-reader-api.md) do not say that a target is never personal data, and 0012 lets a catalogue mark a personal field searchable. So the object is stored only where a catalogue declares its path indexable. **To verify:** that this declaration is a sufficient guard.
 - There is **no copy of the record, no full-text table over content, and no attribute table of content fields.** This overtakes the parts of [0012](0012-search-and-the-reader-api.md) that store the record once and a full-text table.
-- **The indexer opens each record once**, through the seal host, to read the action and the actor, because the clear envelope holds only the id, time, tenant, class, outcome and actor type and leaves out the action ([0011](0011-evidence-encryption-and-pseudonyms.md)). It keeps only the columns above. **To verify:** that the envelope holds nothing more.
+- **The indexer opens each record once**, through the seal host. The clear envelope ([0011](0011-evidence-encryption-and-pseudonyms.md), "Evidence encryption") holds `metadata.uid`, `time`, `metadata.tenant_uid`, `class_uid`, `activity_id`, `status_id` and `actor.user.type_id`, plus the writer's stamps. So the id, time, tenant, class, activity, outcome and stamps need no `Open`. The envelope leaves out the action (`metadata.event_code`) on purpose, and it holds the actor's type, not a pseudonym. The trace and request ids are not in it either. **The action alone forces the `Open`**, and the actor pseudonym and the ids do too. The operator's view is "the class, the outcome and rotating pseudonyms" (0011, same section), but the envelope's list has no pseudonym field. **To verify:** whether those pseudonyms could fill the actor column; the action would still need the `Open`. The indexer keeps only the columns above.
 - A pseudonym links one person's records within one month only ([0011](0011-evidence-encryption-and-pseudonyms.md)). A search across months or products goes through the join of section 3.
 
 ### The archives
@@ -186,7 +186,7 @@ Decided (question 3). Each seal host has its own store of wraps and its own audi
 
 ### The writer's lease store
 
-Decided (question 6): the writer's lease lives in the product's additional database, with its counters. **Today the writer cannot do that.** `--lease-store` takes `dynamodb` (linked in the process) or `socket` (a store driver beside the process), and nothing else ([host.go](../../writer/cmd/audit-writer/host.go)). atoom's [store/postgres](https://github.com/truvity/atoom/tree/master/store/postgres) declares strict durability and offers a linearizable `Get`, conditions "absent" and "at this version", and growing versions, which are the operations the lease reads ([lease.go](../../writer/internal/writerd/lease.go)). Nothing here runs the lease against it, and its durability across a failover needs a synchronous standby, which is the deployment's.
+The writer's lease lives in the product's additional database, with the product's counters. This follows the platform's earlier product-database shape, where each product gets an additional database for counters and the lease; it is not a decision of this note. **Today the writer cannot do that.** `--lease-store` takes `dynamodb` (linked in the process) or `socket` (a store driver beside the process), and nothing else ([host.go](../../writer/cmd/audit-writer/host.go)). atoom's [store/postgres](https://github.com/truvity/atoom/tree/master/store/postgres) declares strict durability and offers a linearizable `Get`, conditions "absent" and "at this version", and growing versions, which are the operations the lease reads ([lease.go](../../writer/internal/writerd/lease.go)). Nothing here runs the lease against it, and its durability across a failover needs a synchronous standby, which is the deployment's.
 
 **Prerequisite.** *What:* a PostgreSQL lease store for the writer, built on `store/postgres`, either through the socket driver (no writer change; **to verify** the socket guard's uid and a test) or linked in the process with a new `--lease-store` value. *Who:* the maintainers of the quota and writer work, in this repository's writer, and atoom's if a test finds an operation missing. *When:* before the first writer switch-on that keeps its lease in a product's additional database. Until then the writer keeps its DynamoDB lease where it runs today.
 
@@ -201,8 +201,8 @@ Decided (question 6): the writer's lease lives in the product's additional datab
 
 What deletion means for an index you can rebuild:
 
-- **A deleted row comes back at the next rebuild** unless the rebuild skips it. [0012](0012-search-and-the-reader-api.md) says a tenant's exit purges its rows and every later rebuild skips them. **To verify:** how the skip is kept, and who purges. The records do not say.
-- **When the evidence wrap is deleted**, the `seal` block deletes the wrap ([0011](0011-evidence-encryption-and-pseudonyms.md)) and nothing in the records touches the index. The proposal: the indexer is the only writer of the index, so it deletes the rows of that tenant, on a signal that the design must name. **To verify:** the signal. After that, a reindex cannot recreate the action and actor columns, because the entries no longer open and the `unreadable` path skips them. Columns that come from the clear envelope (time, tenant, class, outcome) could be recreated, so the rebuild must skip the tenant too.
+- **A deleted row comes back at the next rebuild** unless the rebuild skips it. The rule is that a tenant's exit purges its rows and every later rebuild skips them ([0011](0011-evidence-encryption-and-pseudonyms.md), "A tenant's exit"; [0012](0012-search-and-the-reader-api.md)). Only the mechanism and the signal are open: how the skip is kept, and who purges.
+- **When the evidence wrap is deleted**, the `seal` block deletes the wrap ([0011](0011-evidence-encryption-and-pseudonyms.md)) and nothing in the records touches the index. The proposal: the indexer is the only writer of the index, so it deletes the rows of that tenant, on a signal that the design must name. The signal is open. After that, a reindex cannot recreate the action and actor columns, because the entries no longer open and the `unreadable` path skips them. Columns that come from the clear envelope (time, tenant, class, outcome) could be recreated, so the rebuild must skip the tenant too.
 - **A legal hold is placed on the archive**, with the store's means ([legal hold](../runbooks/legal-hold.md)). The index holds nothing the archive does not.
 - **A customer that leaves** takes its audit installation with it: the database is dropped, and the archive follows the exit rule of [0011](0011-evidence-encryption-and-pseudonyms.md).
 
@@ -220,7 +220,7 @@ What deletion means for an index you can rebuild:
 | **An archive the indexer cannot read** (the target role changed, the key policy lacks `Decrypt`, the bucket policy is wrong, the account is closed) | one project goes stale | One cursor for each log, so one unreadable log must not stall the rest (**to verify**: this repository has no indexer). The cursor stays and the next pass resumes. The reader must say which projects are stale, so "no results" is not mistaken for "not indexed". |
 | **A checkpoint that does not verify** (bad signature or a consistency failure) | one log stops | Not lag: the indexer stops that log and raises an alarm of its own. Next: `audit verify` and [the runbook](../runbooks/investigate-a-failed-verification.md). |
 | **A checkpoint that shrinks** (size below the cursor) | one log stops | A rollback or a fork. Handled as a failed consistency check. |
-| **A missing entry below a checkpoint's size** | one log stops at that entry | The log cannot verify. The indexer does not skip it as `unreadable`: it stops and alarms. **To verify** against the `unreadable` rule of [0012](0012-search-and-the-reader-api.md), which skips an entry that does not open or decode. |
+| **A missing entry below a checkpoint's size** | one log stops at that entry | The log could not be read, so the cursor stays and the next pass resumes (`retry`, [rebuild the index](../runbooks/rebuild-the-index.md), line 28). `unreadable` is for an entry that was read and does not open or decode, which is skipped and is a finding (line 29). A signed checkpoint with a missing entry below it is also a failed verification, so it alarms. |
 | **A skipped checkpoint** (the next checkpoint is far ahead) | none | Normal if the consistency proof from the cursor's checkpoint holds. A gap in the history under `checkpoints/<size>` is a verification finding ([0008](0008-the-log.md)). |
 | **The writer's lease is lost** (the lease store is down, or a replica fails) | new records arrive later | The holder stops writing before the lease expires and a standby takes over after it ([writer state](../reference/writer-state.md)). Messages wait in the stream, so products are not blocked. The index is unaffected and shows only the delay, because no new checkpoint is written meanwhile. |
 | **A seal host is down, or its operators refuse `Open`** | rows stop arriving; a hit cannot be shown | The same `retry` path. Rows already indexed stay visible, so a hit that cannot be opened is visible, and the refusals are an alarm. This is the product-side dependency of section 4. |
@@ -235,19 +235,18 @@ This repository holds no indexer and no index, and today's index is one for each
 
 ## 9. Decided and open questions
 
-**Prerequisites before any build** (not questions; each is stated where it arises): the PostgreSQL lease store for the writer (section 4); the grant that reaches the seal host (section 3); `Decrypt` in each bucket key's policy and one conditional put on a locked test bucket (section 4); closed issuance of client certificates in the audit namespace (section 3).
+**Prerequisites before any build** (not questions; each is stated where it arises): the PostgreSQL lease store for the writer (section 4); the grant that reaches the seal host, and the place of the read records (question 7), which both `Open` and the join depend on (section 3); `Decrypt` in each bucket key's policy and one conditional put on a locked test bucket (section 4); closed issuance of client certificates in the audit namespace (section 3).
 
 ### Decided
 
-2026-12-12, maintainer decision. The numbers of the questions are kept, so that references hold.
+2026-12-12, maintainer decision. The numbers of the questions are kept, so that references hold. Question 6 (where the lease lives) is not a question any more: it is a prerequisite, above.
 
 | Question | Decision |
 |---|---|
 | 1. Is one vendor and customer pair exactly one scope? | **One pair is one scope.** The model of [0003](0003-the-neutral-model.md) holds without change. |
 | 3. How does one indexer `Open` the records of many projects? | **Through each project's seal host**, with the `indexer` role and that project's audience ([0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): no seal role holds another project's table). The reader does the same with the `reader` role. |
 | 4. How are two products' pseudonyms of one person joined? | **On demand in the reader, per investigation, and the join is logged.** It is a named-subject reversal under [0011](0011-evidence-encryption-and-pseudonyms.md) (section 3). The labels stay each product's. |
-| 6. Where does the writer's lease live? | **In the product's additional database**, with its counters. It needs the lease store of section 4 first. |
-| 10. May a regulated customer's opened content sit in the shared index? | **No record content; the actor is a pseudonym; the other columns are structured fields the catalogue declares indexable.** A record is opened at query time through the seal. This replaces the option first written for this question, an installation in the customer's own account. |
+| 10. May a regulated customer's opened content sit in the shared index? | **No record content; the actor is a pseudonym; the other columns are structured fields the catalogue declares indexable.** A record is opened at query time through the seal. |
 
 ### Open
 
@@ -266,13 +265,15 @@ Each question has options. The maintainer decides ([AGENTS.md](../../AGENTS.md))
 
 **8. How often do drills run, and who runs them?** Options: each release; each quarter; on a change of the read path. The owner is a person of the audit installation, not of a product.
 
-**9. How does a product that serves several customers pick the project?** [0003](0003-the-neutral-model.md) gives a project in each scope, but an emitter is configured by its process ([0002](0002-pieces-and-holders.md)), and the records do not say how one process serves two pairs. It stays open for that reason. Options: one emitter instance for each pair, chosen by the customer of the operation (recommended); one deployment of the product for each pair.
+**9. How does a product that serves several customers choose the project?** [0003](0003-the-neutral-model.md) gives a product that emits in two scopes a project in each. An emitter is a library configured by its process ([0002](0002-pieces-and-holders.md)), so one process may hold two emitter instances. Two points stay open: (a) how the operation's tenant picks the instance; (b) whether one process may hold an identity on two projects' streams, as [0002](0002-pieces-and-holders.md) lets only a project's own emitters publish to it and authenticates each emitter by its platform identity. Options: one instance for each pair, chosen by the customer of the operation, with one identity for each stream (recommended); one deployment of the product for each pair.
 
 **11. What is the auditor path for a customer with no staff realm?** Options: none (the vendor's staff read for it); a realm that the vendor runs for such customers; an export under the vendor's staff, audited.
 
 **12. Which tenants does a pair have?** The usage record names the customer and the product ([0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md)), but the security record's tenant is the key's owner ([0003](0003-the-neutral-model.md)). Options: one tenant for each pair; several tenants, listed in the scope's configuration. The answer sets how many pseudonym keys a join touches (section 3).
 
-**13. Does a regulated customer need the reader and indexer pods in its own account?** The index holds no content, but the reader holds opened records in memory while it answers. Options: the shared cluster (decided for the index; simple); the customer's environment account (the content never leaves it; a cluster and a database to run there).
+**13. For a regulated customer, is a target role in its account enough?** The index holds no content (question 10), but the reader and the indexer hold opened records in memory while they work. Options: a target role in the customer's account, with the pods on the shared cluster (simple); also the reader and indexer pods in the customer's environment account (opened content never leaves it; a cluster and a database to run there).
+
+**14. Who holds the reversal permission when vendor staff investigate?** [0011](0011-evidence-encryption-and-pseudonyms.md) gives the permission to the tenant's own audit role and not to the operator. Options: the customer's audit role makes the join when vendor staff ask it to; the permission is granted to a named vendor role, which needs a change to 0011's rule; vendor staff get no cross-product join.
 
 ## 10. Not in scope
 

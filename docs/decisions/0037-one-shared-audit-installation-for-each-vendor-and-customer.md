@@ -1,6 +1,6 @@
 # 0037. One shared audit installation for each vendor and customer
 
-Status: proposed, 2026-12-12 (the maintainer's direction; this is a design note and a draft, with no build yet, and the open questions below are not decided). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
+Status: proposed, 2026-12-12 (the maintainer's direction; this is a design note and a draft, with no build yet, some questions are decided, and the others in section 9 are open). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
 
 ## 1. Context and decision
 
@@ -29,15 +29,15 @@ In this note an **audit installation** is the set of processes and stores that s
 
 ### Scope, vendor and customer
 
-[0003](0003-the-neutral-model.md) defines the **scope** as the unit of keys and policy, with one audit for each scope, and a tenant that belongs to one scope. The proposal maps one **vendor and customer pair to one scope**. Then the model already says what we want: one set of keys, one policy, one audit, and a project for each product that emits for that pair. What is new is only where the scope's search runs, and who may operate it. Whether the pair is exactly one scope is open question 1.
+[0003](0003-the-neutral-model.md) defines the **scope** as the unit of keys and policy, with one audit for each scope, and a tenant that belongs to one scope. The proposal maps one **vendor and customer pair to one scope**. Then the model already says what we want: one set of keys, one policy, one audit, and a project for each product that emits for that pair. What is new is only where the scope's search runs, and who may operate it. This is decided (section 9, question 1).
 
 ### Why
 
 | Reason | How the design gives it |
 |---|---|
 | Independence from the audited product | The index and the search API run in an installation that no product operator administers. The product has no credential on them. The index is never evidence: a record is read from the archive with its inclusion proof ([0012](0012-search-and-the-reader-api.md), `Get`), so an investigator who opens a record does not rely on the index row, and a changed row does not change what the archive holds. |
-| One timeline of a person across products and installations | One index holds the projects of the pair, so one query spans them. The pseudonym is made under the tenant's key of the scope ([0011](0011-evidence-encryption-and-pseudonyms.md)), but its input starts with a label that each product sets ([0018](0018-the-pseudonym-domain-label-is-the-products.md)). Two products with different labels give different pseudonyms for one person. See open question 4. |
-| Per-customer separation, residency and retention | One customer has its own archives, its own index database, its own keys and its own retention. A customer's data never shares a database or an index with another customer. Where the index may run for a regulated customer is open question 10. |
+| One timeline of a person across products and installations | One index holds the projects of the pair, so one query spans them. The pseudonym is made under the tenant's key of the scope ([0011](0011-evidence-encryption-and-pseudonyms.md)), but its input starts with a label that each product sets ([0018](0018-the-pseudonym-domain-label-is-the-products.md)). Two products with different labels give different pseudonyms for one person, so the reader joins them on demand, per investigation, and the join is logged (decided, section 9, question 4). |
+| Per-customer separation, residency and retention | One customer has its own archives, its own index database, its own keys and its own retention. A customer's data never shares a database or an index with another customer. The index holds no opened record content (decided, section 9, question 10), so it may run on the shared cluster. |
 
 ### Not chosen
 
@@ -80,8 +80,8 @@ flowchart LR
 | Writer and its seal host | the product's side, one pair for each project | the project's write credential; the seal host's keys | the code is in [writer/](../../writer/README.md) and [seal/](../../seal/README.md); the writer that runs is still the identity product's |
 | Archive | one bucket for each project | the write-once log, `audit/` and `usage/` prefixes | the layout is built ([log layout](../reference/log-layout.md)) |
 | Indexer | the audit installation | a read credential on each archive, the write credential on the index, `Open` under `evidence` | not in this repository; the first one is inside the identity product |
-| Index database | the audit installation | rows derived from the `audit` logs | the SQLite driver is atoom's; the `postgres` driver is planned ([0012](0012-search-and-the-reader-api.md)) |
-| Reader (search API) | the audit installation | a read-only credential on the index and the archives | not in this repository |
+| Index database | the audit installation | structured fields of the `audit` logs that are sealed or pseudonymous: no record content | the SQLite driver is atoom's; the `postgres` driver is planned ([0012](0012-search-and-the-reader-api.md)) |
+| Reader (search API) | the audit installation | a read-only credential on the index and the archives; `Open` under `evidence` at query time, under the call's grant | not in this repository |
 | Front | the audit installation | nothing; it parses internet input | not built ([0014](0014-the-front-the-console-page-and-audit-verify.md)) |
 
 Facts of the flow that the code and records fix today:
@@ -106,8 +106,10 @@ What the repo does show, and what it leaves open:
 - **A token whose audience is not the front's registered client is refused**, and a token for one scope's audit cannot be used for another's ([0013](0013-access.md)). In this design the audience is the audit installation's client, one for each installation. **Open:** the audience and client names, who registers them, and the principal types of the Cedar schema. It is one audience for the audit search, apart from any product's, because a token carries one audience. The identity side registers a client on request.
 - **The tenant claim decides what a customer sees.** A tenant reads its own records, and only under grants for its own tenant ([0013](0013-access.md)).
 - **Two checks must fail before a wrong read.** The reader's decision, and the stores below it: row-level security on the index, the bucket's access control, and the seal host's rules ([0013](0013-access.md)). The audit installation adds one more wall: no product credential reaches the index, because the database accepts only the indexer, the reader and the migration role, by certificate ([0012](0012-search-and-the-reader-api.md)). A network policy admits only those pods. **To verify:** who can issue client certificates in the audit namespace. Today a namespace can issue from its own issuer, and the database-role guard only reports. "Only the indexer, the reader and the migration role" holds only if issuance is closed, and that is the deployment's.
+- **How a search runs.** The reader decides the grant, filters the index on the structured fields it holds (section 4), and returns rows that name their log entry. It opens a record only to show it (the `full` view, `Get`, an export), through the project's seal host and under the grant, and `Get` returns the canonical bytes with their inclusion proof ([0012](0012-search-and-the-reader-api.md)). **Word search over record content is not offered.**
+- **Joining a person across products.** The reader joins the pseudonyms of one person on demand, for one investigation, and logs the join. **To verify:** that this stays inside the rule of [0011](0011-evidence-encryption-and-pseudonyms.md) that only the tenant's own audit role reverses a pseudonym and that the operator cannot. Who may ask for a join is not shown in the repo.
 - **Every read is audited**, with the rule that granted it ([0013](0013-access.md)). Where that record goes is open question 7: the audit installation reads the archives and also writes its own reads.
-- **The seal host's second check on `Open` is still open** ([0013](0013-access.md)). A compromised reader that asks for the right tenant can open that tenant's records. That gap is larger when one reader holds many projects. See open question 3.
+- **The seal host's second check on `Open` is still open** ([0013](0013-access.md)). A compromised reader that asks for the right tenant can open that tenant's records. That gap is larger when one reader holds many projects, and the reader now opens records at query time. It must be decided with the grant for the indexer and the reader.
 
 ## 4. Where it runs and stores
 
@@ -117,7 +119,26 @@ What the repo does show, and what it leaves open:
 - One database for one vendor and customer. No other customer's rows are in it.
 - **Not backed up.** The cost of losing it is the time of a rebuild (section 6).
 - Two roles: the indexer writes, the reader reads. A migration role owns the tables ([0012](0012-search-and-the-reader-api.md)).
-- **Where.** The index runs in the platform's single region on a shared cluster, as product databases do. **Open (question 10, needs a maintainer decision):** whether a regulated customer's opened audit content may sit there, outside the customer's own environment account.
+- **Where.** The index runs in the platform's single region on a shared cluster, as product databases do. This is settled for a regulated customer too, because the index holds no opened content (decided, section 9, question 10).
+
+#### What the index holds
+
+Only fields that are sealed or pseudonymous, in typed columns:
+
+| Column | Content |
+|---|---|
+| Time, recorded at | when the action happened, and the writer's stamp |
+| Project, log kind, log, tenant | where the entry lives |
+| Action, class, activity, outcome | what happened, and how it ended |
+| Actor | the actor's pseudonym, never a name |
+| Object | the target's identifier, as the catalogue declares it |
+| Record id, trace id, request id | the joins to other records and to a trace |
+| Entry position | the log and the entry in the archive, so the reader can fetch and open it |
+
+There is **no copy of the record, no full-text table over record content, and no attribute table of content fields.** This overtakes the parts of [0012](0012-search-and-the-reader-api.md) that store the record once and a full-text table over the searchable fields; the record is opened from the archive at query time instead.
+
+- **The indexer still opens each record once**, through the seal host, to read the action, the actor and the object, because the entry's clear envelope holds only the id, time, tenant, class, outcome and actor type, and leaves out the action ([0011](0011-evidence-encryption-and-pseudonyms.md)). It keeps only the fields above. **To verify:** that the envelope has nothing more, and that an object identifier is never personal data. The catalogue must declare which paths are indexable ([0012](0012-search-and-the-reader-api.md)).
+- **A pseudonym links one person's records within one month only** ([0011](0011-evidence-encryption-and-pseudonyms.md)). A search for a person across months, or across products, goes through the join of section 3.
 
 ### The archives
 
@@ -172,7 +193,7 @@ So the operations exist in atoom. Two things are not shown: no test in this repo
 | Who | The maintainers of the quota and writer work, in this repository's writer. Atoom's maintainers too, if a test of the lease finds that `store/postgres` lacks an operation. None is known to be missing today. |
 | When | Before the first writer switch-on that keeps its lease in a product's additional database. Until then the writer keeps the DynamoDB lease where it runs today. |
 
-The indexer must also `Open` records under each tenant's `evidence` key. Today `audit-seal` is a host for each project, with its own store of wraps and its own token audience, `audit-seal.<project>` ([0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). The role `indexer` exists in code and is refused until the indexer moves here ([seal/](../../seal/README.md)). [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) says a seal role must never be given another project's table. So how one indexer opens the records of many projects is open question 3.
+The indexer must also `Open` records under each tenant's `evidence` key. Today `audit-seal` is a host for each project, with its own store of wraps and its own token audience, `audit-seal.<project>` ([0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). The role `indexer` exists in code and is refused until the indexer moves here ([seal/](../../seal/README.md)). [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) says a seal role must never be given another project's table. **Decided (section 9, question 3):** the indexer calls each project's seal host with the `indexer` role and that project's audience, so no seal role holds another project's table. The reader opens records at query time the same way. Both roles are refused in code until they are built.
 
 ## 5. Retention for each customer
 
@@ -180,7 +201,7 @@ Two clocks run, and they are different things.
 
 | | Archive | Index |
 |---|---|---|
-| What it is | the evidence | a derived copy, readable by search |
+| What it is | the evidence | derived, structured fields; no record content |
 | Retention set by | `AuditLog` for each log, in days, with no default ([0010](0010-lock-modes-retention-and-compliance-floors.md)) | follows the archive: rows of records past the log's retention go when the log's objects do ([0012](0012-search-and-the-reader-api.md)) |
 | Can be shortened | never, once locked in compliance mode | yes, and a rebuild restores what is still in the archive |
 | Differs for each customer | yes, one `AuditLog` for each project of the pair | yes, because the index is the pair's own |
@@ -220,7 +241,7 @@ Each drill records the time taken. **No rebuild time is measured today.** The de
 | **The indexer lags** (slow, stopped, or the database is slow) | search misses the newest records | `audit.index.lag` and `audit.index.deferred` ([telemetry](../reference/telemetry-and-alerts.md)) alert. The reader's `Health` call shows the lag of each project. The writers and the archives are not affected. |
 | **An archive the indexer cannot read** (the target role is changed, the key policy lacks `Decrypt`, the bucket policy is wrong, the account is closed) | one project goes stale; others do not | The indexer keeps one cursor for each log, so one unreadable log must not stall the rest. **To verify:** that the first indexer behaves so; this repo has no indexer code. The log's cursor stays where it was, the reason is `retry`, and the next pass resumes after the cause is fixed. The reader must say which projects are stale, so a person is not told "no results" when the truth is "not indexed". |
 | **A checkpoint that does not verify** (bad signature or inconsistency) | one log stops | This is not lag. The indexer stops that log and raises an alarm that is not a lag alarm. The next step is `audit verify` and [the runbook](../runbooks/investigate-a-failed-verification.md). |
-| **The `Open` grant is gone** (the seal host is down, or the indexer's role is refused) | rows stop arriving | The same `retry` path. The seal host's availability becomes a dependency of search, not of writing. |
+| **The `Open` grant is gone** (a seal host is down, or the indexer's or reader's role is refused) | rows stop arriving, and a record cannot be shown | The same `retry` path. The seal host's availability becomes a dependency of search, not of writing. |
 | **An entry that does not open or decode** | none; it is skipped | `unreadable`: skipped and counted, because it will not read later either. It is a finding ([rebuild the index](../runbooks/rebuild-the-index.md)). |
 | **The index database is lost or damaged** | search is down | Rebuild from the archives (section 6). No evidence is lost. |
 | **The index database is altered by someone with access** | wrong search results | The record is read from the archive with its proof (`Get`), so an investigator who opens a record sees the truth. A forged row that points at no record shows as a missing proof. The installation's own operators are the people to restrict. |
@@ -238,11 +259,11 @@ Each drill records the time taken. **No rebuild time is measured today.** The de
 4. Point the front and the console at the new reader. The old reader keeps serving until then.
 5. Stop the old indexer and drop the old index after a period the maintainer chooses.
 
-**The one thing that is not a rebuild: splitting a mixed index.** If today's scope holds several customers (one index with the tenants of several customers), the new installations split it by customer. That needs a map from tenant to customer. **To verify:** how many scopes exist today, and whether any holds more than one customer. This is open question 1.
+**The one thing that is not a rebuild: splitting a mixed index.** If today's scope holds several customers (one index with the tenants of several customers), the new installations split it by customer. That needs a map from tenant to customer. **To verify:** how many scopes exist today, and whether any holds more than one customer. Question 1 is decided; the map from tenant to customer is open question 12.
 
 **Order.** One pair first, a pair whose archives are in the shared environment account, so that the read path is proved with no cross-account read before a regulated customer's account joins it.
 
-## 9. Open questions
+## 9. Decided and open questions
 
 **Prerequisites before any build** (not questions; each is stated where it arises):
 
@@ -251,17 +272,20 @@ Each drill records the time taken. **No rebuild time is measured today.** The de
 - One conditional put proved on a locked test bucket (section 4).
 - Closed issuance of client certificates in the audit namespace (section 3).
 
-Each question has options. The maintainer decides ([AGENTS.md](../../AGENTS.md)); a recommendation is marked as such.
+### Decided
 
-**1. Is one vendor and customer pair exactly one scope?**
+2026-12-12, maintainer decision. The numbers of the questions are kept, so that references hold.
 
-| Option | Result |
+| Question | Decision |
 |---|---|
-| A. One pair is one scope (recommended) | The model of [0003](0003-the-neutral-model.md) holds without change. One set of keys, one audit. |
-| B. One pair for each environment is one scope | Development and production never share keys or an index. More installations to run. [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) already keeps one wrapping key for each environment. |
-| C. A scope holds several customers, filtered by tenant | Fewer installations. It gives up the per-customer separation that is the point. |
+| 1. Is one vendor and customer pair exactly one scope? | **One pair is one scope.** The model of [0003](0003-the-neutral-model.md) holds without change. |
+| 3. How does one indexer `Open` the records of many projects? | **Through each project's seal host**, with the `indexer` role and that project's audience. No seal role holds another project's table ([0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). The second check on `Open` ([0013](0013-access.md), open) is still to be decided with the grant. |
+| 4. How are two products' pseudonyms of one person joined? | **On demand in the reader, per investigation, and the join is logged.** The labels stay each product's ([0018](0018-the-pseudonym-domain-label-is-the-products.md)). Who may ask for a join is to verify against [0011](0011-evidence-encryption-and-pseudonyms.md). |
+| 10. May a regulated customer's opened content sit in the shared index? | **No opened content rests in the index.** It holds only sealed or pseudonymous structured fields (the actor's pseudonym, the action, the time, the object). A record is opened at query time through the seal. This replaces the option first written for this question, a separate installation in the customer's own account. |
 
-Linked: who the customer is in the records. A customer may be one tenant or many. The usage record names the customer and the product ([0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md)), but the security record's tenant is the key's owner ([0003](0003-the-neutral-model.md)). The mapping is not written down.
+### Open
+
+Each question has options. The maintainer decides ([AGENTS.md](../../AGENTS.md)); a recommendation is marked as such.
 
 **2. How is the read path scoped?** The path is settled (section 4): one pod identity association whose target role is in the account that holds the archives. What is open is the scope of that role.
 
@@ -272,30 +296,12 @@ Linked: who the customer is in the records. A customer may be one tenant or many
 
 Not options, and why: a role chain from pod code (pod code never calls the token service), and a bucket policy naming the indexer's role (it bypasses the target-role rule). A replica of each archive in the installation's own bucket is also refused: it is a second copy of the evidence, with its own lock, as [0010](0010-lock-modes-retention-and-compliance-floors.md) refused for profiles.
 
-**3. How does one indexer `Open` the records of many projects?**
-
-| Option | Pros | Cons |
-|---|---|---|
-| A. The indexer calls each project's seal host with the `indexer` role and that project's audience | Keeps the wall of [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): no role gets another project's table. | The seal host of every project is a dependency of search. Network paths from the audit installation to each product's cluster. |
-| B. One seal host in the audit installation, with read on each project's store of wraps | One place. | Breaks the rule that no seal role holds another project's table. A compromise of it reaches every project of the pair. |
-| C. The writer adds a search envelope in clear for chosen fields | The indexer never opens a record. | Changes the format and puts readable fields in the clear. Against [0011](0011-evidence-encryption-and-pseudonyms.md). |
-
-The second check on `Open` ([0013](0013-access.md), open) belongs here. Whatever the option, the grant for the indexer and the reader must be decided with it.
-
-**4. How are two products' pseudonyms of one person joined?** [0018](0018-the-pseudonym-domain-label-is-the-products.md) says to revisit when a second product names people.
-
-| Option | Result |
-|---|---|
-| A. A shared label for every product of the pair | One pseudonym for one person. Changes the pseudonyms already written by a product that has records. |
-| B. Keep the labels; join in the reader by the tenant's reversal role | No change to written records. Each join is a reversal, audited. |
-| C. No join; one search for each product | The timeline of a person is not delivered. |
-
 **5. May the index retention be shorter than the archive's?**
 
 | Option | Result |
 |---|---|
 | A. Equal (proposed) | Simple. The index holds what the archive holds. |
-| B. A shorter window, older records through `audit search` or a partition rebuild on demand | Less data in a readable copy. Slower old searches. |
+| B. A shorter window, older records through `audit search` or a partition rebuild on demand | Fewer rows kept. Slower old searches. |
 
 **6. Where does the writer's lease live?**
 
@@ -310,14 +316,9 @@ The second check on `Open` ([0013](0013-access.md), open) belongs here. Whatever
 
 **9. How does a product that serves several customers pick the project?** An emitter is configured by its process ([0002](0002-pieces-and-holders.md)). A product that serves two customers in one process needs one stream and one project for each pair. Options: one emitter instance for each pair, chosen by the customer of the operation (recommended); one deployment of the product for each pair.
 
-**10. May a regulated customer's opened audit content sit in the shared index?** The index is in the platform's single region on a shared cluster, outside the customer's environment account. This needs a maintainer decision.
-
-| Option | Result |
-|---|---|
-| A. Yes, with the separate database and the walls of section 3 | One platform to run. The content leaves the customer's account. |
-| B. No: the regulated customer's installation, index included, runs in its own environment account | The content stays in the customer's account. A cluster and a database to run there. |
-
 **11. How do staff-realm groups and customer-auditor roles map to the bindings?** Also, what is the customer-auditor path for a customer that has no staff realm? Options: no customer-auditor path (the vendor's staff read for them); a realm that the vendor runs for such customers; an export under the vendor's staff, audited.
+
+**12. How does a customer map to tenants?** The usage record names the customer and the product ([0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md)), but the security record's tenant is the key's owner ([0003](0003-the-neutral-model.md)). The mapping is not written down. Options: one customer is one tenant; a customer has several tenants, mapped by a list in the scope's configuration; the customer is the scope itself and the tenants are its organisations.
 
 ## 10. Not in scope
 
@@ -336,11 +337,14 @@ The second check on `Open` ([0013](0013-access.md), open) belongs here. Whatever
 - The indexer holds a read credential on many archives and an `Open` right on many projects. It becomes the most sensitive piece of the installation, and its roles need their own tests with the other checks switched off ([0013](0013-access.md)).
 - A product no longer needs a search database. It keeps its writer, its archive, and (for now) its lease. A lease in the product's additional database needs the PostgreSQL lease store of section 4 first. Until then the writer keeps its DynamoDB lease, and no switch-on may rely on the other.
 - Search availability depends on the read path and the seal hosts of every project of the pair, but writing does not.
+- **Word search over record content is not offered** (decision on question 10). A search finds records by action, time, actor pseudonym, object and ids, and the reader opens the records it returns. [0012](0012-search-and-the-reader-api.md)'s full-text table over searchable fields is not built in this shape, and a tokenizer or a newly searchable field no longer needs a rebuild.
+- **Showing records costs a call to the seal host for each record** the reader opens, and a seal host that is down stops that view, not the index. The latency of a page of results is a figure to measure.
+- **The index leaks less.** A copy of it holds structured metadata and pseudonyms, not record content, which is why it may run on the shared cluster. It still tells who did what and when.
 
 ## Roads not taken
 
 See [section 1](#not-chosen) for the three installation shapes. In addition:
 
 - **The writer indexes as it writes.** Refused already in [0002](0002-pieces-and-holders.md): the writer would hold the index credential and stall when the index fails.
-- **Back up the index.** It is derived. A backup would be a second copy of readable data, and a rebuild is the tested path.
+- **Back up the index.** It is derived. A backup would be a second copy of the index data, and a rebuild is the tested path.
 - **One database for every customer with row-level security as the only wall.** Row-level security is a second wall ([0012](0012-search-and-the-reader-api.md)), not the first. With one database for each customer, the first wall is the database itself.

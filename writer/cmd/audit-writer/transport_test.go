@@ -292,3 +292,16 @@ func TestTheHostMakesTheConsumptionStreamOnlyForAStreamThatExists(t *testing.T) 
 }
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
+
+// A verified workload caller may be written as the actor only by an emitter that the flag lists (record 0038, record 0039). With no
+// flag the list is empty and every such record is refused.
+func TestTheWorkloadEmittersAreEmptyUnlessTheFlagListsThem(t *testing.T) {
+	b := base(t)
+	if f, err := parse("serve", b, &bytes.Buffer{}); err != nil || len(f.workloadEmitters) != 0 {
+		t.Fatalf("the base flags list workload emitters: %+v, %v", f.workloadEmitters, err)
+	}
+	f, err := parse("serve", append(slicesClone(b), "--workload-emitters", "gate@dev, gate-2@dev"), &bytes.Buffer{})
+	if err != nil || len(f.workloadEmitters) != 2 || f.workloadEmitters[0] != "gate@dev" || f.workloadEmitters[1] != "gate-2@dev" {
+		t.Fatalf("workload emitters = %v, err = %v", f.workloadEmitters, err)
+	}
+}

@@ -145,6 +145,14 @@ type Event struct {
 	Facts int64
 	// Entity is the thing an Entity Management action (class 3004) changed; required there and refused elsewhere.
 	Entity *Entity
+	// VerifiedCaller is the canonical workload name of a caller that a gate or a seal host verified (record 0038), as
+	// spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa> (CanonicalWorkloadName). Empty, the actor is the emitting
+	// component. Set, the actor of the record is the caller: actor.user.uid is this name, in clear and never a pseudonym, and
+	// actor.user.type_id is UserTypeWorkload (4). The emitter cannot verify anything: the component that sets it has verified
+	// the caller. A name that is not canonical is refused (a pseudonym, an e-mail address and a component name are not).
+	// Never the subject of a record: a workload or a client that a record concerns is a Subject and a pseudonym.
+	// The verifying issuer goes in the product object, as an optional member the table declares.
+	VerifiedCaller string
 	// Caller is the source of an API Activity action (class 6003; OCSF src_endpoint.name): the peer the transport named
 	// (from the platform identity of the caller), the node whose request a fact answers, or the component's own name for what
 	// it started itself. unknown says the transport could not name the peer.
@@ -810,6 +818,10 @@ func validateEvent(ev Event, product string) error {
 			return err
 		}
 	}
+	if ev.VerifiedCaller != "" && !CanonicalWorkloadName(ev.VerifiedCaller) {
+		// The path names the member and never the value.
+		return refusal.New(connect.CodeInvalidArgument, "schema", "actor.user.uid")
+	}
 	if ev.Caller != "" && !SourceName(ev.Caller) {
 		// The source is a name the transport gave, never an address (record 0004): an IP address of a caller is
 		// personal data of the person behind it, and the library would not know it for a name. The form is the schema's.
@@ -948,6 +960,15 @@ func resourceType(s *Subject) string {
 	return "other"
 }
 
+// actorUser is actor.user: the emitting component (type 3, <component>@<scope>), or, when a gate or a seal host verified the
+// caller, the caller's canonical workload name in clear (type 4, record 0038).
+func actorUser(in recordInput) map[string]any {
+	if in.ev.VerifiedCaller != "" {
+		return map[string]any{"type_id": int64(UserTypeWorkload), "uid": in.ev.VerifiedCaller}
+	}
+	return map[string]any{"type_id": int64(userTypeSystem), "uid": in.component + "@" + in.scope}
+}
+
 // buildRecord lays out the record of record 0004 and returns its RFC 8785 bytes. The members are OCSF 1.9.0 base event
 // attributes: activity_id, category_uid, class_uid, severity_id, status_id, status_code, time and type_uid; the
 // metadata object (correlation_uid, event_code, log_name, product, tenant_uid, uid, version); actor.user; user;
@@ -984,7 +1005,7 @@ func buildRecord(in recordInput) ([]byte, error) {
 		"category_uid": int64(a.ClassUID / 1000),
 		"class_uid":    int64(a.ClassUID),
 		"metadata":     md,
-		"actor":        map[string]any{"user": map[string]any{"type_id": int64(userTypeSystem), "uid": in.component + "@" + in.scope}},
+		"actor":        map[string]any{"user": actorUser(in)},
 		"severity_id":  int64(severityInformational),
 		"status_id":    int64(in.ev.Status),
 		"time":         in.timeMS,

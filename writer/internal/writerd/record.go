@@ -198,7 +198,16 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 	}
 	// 0030: the actor of a record of sluis is <actor>@<boundary>, and the transport knows the emitter from the peer
 	// uid, so one actor cannot write as another (T-13).
-	if info.actorUID != emitter {
+	// 0038: the actor of a caller that a gate or a seal host verified is type 4 and its canonical workload name, in clear:
+	// the emitter that writes the record is not the actor, so the name is held to its form, and a pseudonym or a component
+	// name in its place is refused.
+	typeID, _ := user["type_id"].(int64)
+	switch {
+	case typeID == audit.UserTypeWorkload:
+		if !audit.CanonicalWorkloadName(info.actorUID) {
+			return zero, &rejection{reasonSchema, "actor.user.uid"}
+		}
+	case info.actorUID != emitter:
 		return zero, &rejection{reasonEmitter, "actor.user.uid"}
 	}
 	for _, f := range []struct {

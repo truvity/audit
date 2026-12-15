@@ -3,6 +3,7 @@ package emitter
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -118,5 +119,132 @@ func TestTheRecordThatCarriesTheNoteOfLostFactsValidates(t *testing.T) {
 	}
 	if len(tr.reqs) != 1 || !bytes.Contains(tr.reqs[0].GetMessage().GetPayload(), []byte(`"lost":{"process":`)) {
 		t.Fatalf("the record does not carry the note: %v", tr.reqs)
+	}
+}
+
+// verifies: REQ-AUDIT-090, REQ-AUDIT-099
+//
+// A verified workload caller (record 0038) is the actor of the record: its canonical name in clear, type 4, and the issuer that
+// verified it is an optional member of the product object. The member is present, absent or malformed; a malformed one is
+// refused with the path of the member and never its value. The transport's name of the peer stays src_endpoint.name.
+func TestAVerifiedWorkloadCallerIsTheActorAndTheIssuerIsAnOptionalMember(t *testing.T) {
+	const name = "spiffe://example.org/k8s/prod/ns/billing/sa/api"
+	sign := Action{Name: "key.sign", ClassUID: 6003, ActivityID: 99, ActivityName: "Sign"}
+	object := func(issuer any) map[string]any {
+		m := map[string]any{"purpose": "token-signing", "key_id": "k1", "caller": "signer"}
+		if issuer != nil {
+			m["issuer"] = issuer
+		}
+		return m
+	}
+	emit := func(t *testing.T, verified string, issuer any) (*fakeTransport, error) {
+		t.Helper()
+		tr := &fakeTransport{}
+		e, err := New(Config{Product: "example", Component: "key", Scope: "dev", Release: "0.0.0-test", Transport: tr, Table: closedTable(t), Now: func() time.Time { return fixedNow }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = e.Emit(context.Background(), Event{Action: sign, Status: StatusSuccess, ProductObject: object(issuer), Caller: "signer", Operation: "Sign", VerifiedCaller: verified})
+		return tr, err
+	}
+	type record struct {
+		Actor struct {
+			User struct {
+				UID    string `json:"uid"`
+				TypeID int    `json:"type_id"`
+			} `json:"user"`
+		} `json:"actor"`
+		Src struct {
+			Name string `json:"name"`
+		} `json:"src_endpoint"`
+		Unmapped struct {
+			Example map[string]any `json:"example"`
+		} `json:"unmapped"`
+	}
+	for name2, issuer := range map[string]any{"the issuer present": "https://issuer.example/oidc", "the issuer absent": nil} {
+		t.Run(name2, func(t *testing.T) {
+			tr, err := emit(t, name, issuer)
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			if len(tr.reqs) != 1 {
+				t.Fatalf("%d messages reached the transport", len(tr.reqs))
+			}
+			var r record
+			if err := json.Unmarshal(tr.reqs[0].GetMessage().GetPayload(), &r); err != nil {
+				t.Fatal(err)
+			}
+			if r.Actor.User.UID != name || r.Actor.User.TypeID != UserTypeWorkload {
+				t.Errorf("actor = %+v, want the canonical name and type 4", r.Actor.User)
+			}
+			if r.Src.Name != "signer" {
+				t.Errorf("src_endpoint.name = %q, want the transport's name", r.Src.Name)
+			}
+			if got, ok := r.Unmapped.Example["issuer"]; ok != (issuer != nil) || (ok && got != issuer) {
+				t.Errorf("issuer = %v (present %v), want %v", got, ok, issuer)
+			}
+		})
+	}
+	t.Run("without a verified caller the actor is the component", func(t *testing.T) {
+		tr, err := emit(t, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r record
+		if err := json.Unmarshal(tr.reqs[0].GetMessage().GetPayload(), &r); err != nil {
+			t.Fatal(err)
+		}
+		if r.Actor.User.UID != "key@dev" || r.Actor.User.TypeID != 3 {
+			t.Errorf("actor = %+v", r.Actor.User)
+		}
+	})
+	for name2, issuer := range map[string]any{
+		"an issuer with a space":     "an issuer",
+		"an empty issuer":            "",
+		"an issuer of 257 bytes":     strings.Repeat("a", 257),
+		"an issuer that is a number": int64(7),
+		"an issuer that is e-mail":   "alice@example.com",
+	} {
+		t.Run(name2, func(t *testing.T) {
+			tr, err := emit(t, name, issuer)
+			var ce *connect.Error
+			if r, _ := refusal.Reason(err); err == nil || r != "schema" || !errors.As(err, &ce) || ce.Code() != connect.CodeInvalidArgument {
+				t.Fatalf("err = %v", err)
+			}
+			if p, _ := refusal.FieldPath(err); !strings.HasPrefix(p, "record/unmapped/example/issuer") && p != "unmapped.example.issuer" {
+				t.Errorf("path = %q", p)
+			}
+			if strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "an issuer") {
+				t.Errorf("the error holds a value: %v", err)
+			}
+			if len(tr.reqs) != 0 {
+				t.Errorf("%d messages reached the transport", len(tr.reqs))
+			}
+		})
+	}
+	for name2, verified := range map[string]string{
+		"a pseudonym":        "p1.202611.AAAAAAAAAAAAAAAAAAAAAA",
+		"a component name":   "key@dev",
+		"an e-mail address":  "alice@example.com",
+		"a malformed name":   "spiffe://example.org/k8s/prod/ns/billing",
+		"a wildcard":         "spiffe://example.org/k8s/prod/ns/*/sa/api",
+		"a name of the cap+": "spiffe://" + strings.Repeat("a.", 130) + "org/k8s/prod/ns/billing/sa/api",
+	} {
+		t.Run("a verified caller that is "+name2, func(t *testing.T) {
+			tr, err := emit(t, verified, "https://issuer.example/oidc")
+			var ce *connect.Error
+			if r, _ := refusal.Reason(err); err == nil || r != "schema" || !errors.As(err, &ce) || ce.Code() != connect.CodeInvalidArgument {
+				t.Fatalf("err = %v", err)
+			}
+			if p, _ := refusal.FieldPath(err); p != "actor.user.uid" {
+				t.Errorf("path = %q, want actor.user.uid", p)
+			}
+			if strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "AAAA") || strings.Contains(err.Error(), "spiffe") {
+				t.Errorf("the error holds a value: %v", err)
+			}
+			if len(tr.reqs) != 0 {
+				t.Errorf("%d messages reached the transport", len(tr.reqs))
+			}
+		})
 	}
 }

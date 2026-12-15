@@ -5,7 +5,9 @@
 use serde_json::{Map, Value};
 
 use crate::canonical::{canonical, invalid};
-use crate::record::{RecordInput, build_record, email_shaped, validate_event};
+use crate::record::{
+    RecordInput, build_record, email_shaped, is_canonical_workload_name, validate_event,
+};
 use crate::uuid::{State, new_uuid_v7, next_uuid_v7, parse_uuid_v7, uuid_v7};
 use crate::{
     Action, Decision, Event, LostNote, PolicyRef, RECORD_MAX, STRING_MAX, Status, Subject,
@@ -282,6 +284,7 @@ fn event_of(v: &Value) -> Event {
         }),
         subject_best_effort: false,
         caller: text(v, "caller").into(),
+        verified_caller: text(v, "verified_caller").into(),
         operation: text(v, "operation").into(),
         usage: None,
         message_id: None,
@@ -487,6 +490,42 @@ fn refusals_match_the_vectors() {
         ev.product_object = object_of(a.get("product_object"));
         validate_event(&ev, "example").unwrap_or_else(|e| panic!("{}: {e}", text(a, "name")));
     }
+}
+
+/// verifies: REQ-AUDIT-090
+#[test]
+fn canonical_workload_names_agree_with_the_vectors() {
+    let f = parse(RECORDS);
+    let names = &f["workload_names"];
+    assert!(!arr(names, "valid").is_empty() && !arr(names, "invalid").is_empty());
+    assert_eq!(
+        names["max_bytes"].as_u64().unwrap(),
+        crate::WORKLOAD_NAME_MAX as u64
+    );
+    for s in arr(names, "valid") {
+        assert!(
+            is_canonical_workload_name(s.as_str().unwrap()),
+            "{s} should be a canonical name"
+        );
+    }
+    for s in arr(names, "invalid") {
+        assert!(
+            !is_canonical_workload_name(s.as_str().unwrap()),
+            "{s} should not be a canonical name"
+        );
+    }
+    // The byte cap: a name of exactly the cap is accepted, one byte more is refused.
+    let (head, tail) = ("spiffe://", "/k8s/prod/ns/billing/sa/api");
+    let pad = crate::WORKLOAD_NAME_MAX - head.len() - tail.len() - "org".len();
+    let lead = if pad % 2 == 1 { "b" } else { "" };
+    let name = format!("{head}{lead}{}org{tail}", "a.".repeat(pad / 2));
+    assert_eq!(name.len(), crate::WORKLOAD_NAME_MAX);
+    assert!(is_canonical_workload_name(&name));
+    assert!(!is_canonical_workload_name(&name.replacen(
+        "spiffe://",
+        "spiffe://a.",
+        1
+    )));
 }
 
 #[test]

@@ -613,6 +613,55 @@
    },
    "expected": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"tenant_uid\":\"acme\",\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399,\"unmapped\":{\"example\":{\"lost\":{\"process\":\"0123456789abcdef\",\"since\":1793750399000,\"total\":1}}}}",
    "sha384": "95674ee397192a8c2b90e2446c864cb78c6c29eaf95a179adfec73c6e0980a62fe317a01d4ec596c0bab495ad85bd1a5"
+  },
+  {
+   "name": "a verified workload caller is the actor: its canonical name in clear, type 4, and the issuer is a member of the product object",
+   "product": "example",
+   "component": "key",
+   "scope": "dev",
+   "release": "0.0.0-test",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400000,
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api",
+    "product_object": {
+     "issuer": "https://issuer.example/oidc"
+    }
+   },
+   "expected": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":4,\"uid\":\"spiffe://example.org/k8s/prod/ns/billing/sa/api\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399,\"unmapped\":{\"example\":{\"issuer\":\"https://issuer.example/oidc\"}}}",
+   "sha384": "1796a58aac44f19f84e0d0f1ba6ac732549fc5936a75c1fae1fe58c4b7d262a08fb72008fdca346c1aae8b0476e326be"
+  },
+  {
+   "name": "a verified workload caller with no issuer member",
+   "product": "example",
+   "component": "key",
+   "scope": "dev",
+   "release": "0.0.0-test",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400000,
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api"
+   },
+   "expected": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":4,\"uid\":\"spiffe://example.org/k8s/prod/ns/billing/sa/api\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}",
+   "sha384": "dc65239b3b9fe229722590ea7607140ffd1b50a6768bd059ce6aa58ace716017933e8b407e87576bd5f3520773ac5f33"
   }
  ],
  "pseudonyms": [
@@ -1306,6 +1355,431 @@
    },
    "reason": "schema",
    "path": "src_endpoint.name"
+  },
+  {
+   "name": "a verified caller that is a pseudonym",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "p1.202611.AAAAAAAAAAAAAAAAAAAAAA"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller that is a component name",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "key@dev"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller that is an e-mail address",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "alice@example.com"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with the scheme of a URL",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "https://example.org/k8s/prod/ns/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with no scheme",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "example.org/k8s/prod/ns/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with three path pairs",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with five path pairs",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api/x/y"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with another word for a pair",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/namespace/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with the pairs out of order",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/ns/billing/k8s/prod/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a wildcard",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/*/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with an upper-case segment",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/Billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a port",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org:8443/k8s/prod/ns/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a user",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://user@example.org/k8s/prod/ns/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a query",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api?x=1"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a fragment",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api#x"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a trailing slash",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api/"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with an empty segment",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s//ns/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a segment that begins with a hyphen",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/-billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a segment that ends with a hyphen",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing-/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a dot in the namespace",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/bill.ing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with an empty label in the trust domain",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example..org/k8s/prod/ns/billing/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a label of 64 bytes",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/sa/api"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with an underscore",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api_v2"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller with a non-ASCII letter",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/apï"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "a verified caller of 257 bytes",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.org/k8s/prod/ns/billing/sa/aaaaaaaaaaaaaaaaaaaaa"
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
   }
  ],
  "event_accepted": [
@@ -1369,6 +1843,21 @@
     },
     "status": 1
    }
+  },
+  {
+   "name": "a verified workload caller whose service account has a dot in its name",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "verified_caller": "spiffe://example.org/k8s/prod-eu1/ns/billing/sa/api.v2"
+   }
   }
  ],
  "mac_inputs": [
@@ -1431,5 +1920,31 @@
    ""
   ]
  },
- "record_max_bytes": 16384
+ "record_max_bytes": 16384,
+ "workload_names": {
+  "valid": [
+   "spiffe://example.org/k8s/prod/ns/billing/sa/api",
+   "spiffe://example.org/k8s/prod-eu1/ns/billing/sa/api.v2",
+   "spiffe://a.b.c.example.org/k8s/c1/ns/n/sa/s",
+   "spiffe://example.org/k8s/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/ns/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/sa/ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "spiffe://x/k8s/0/ns/0/sa/0"
+  ],
+  "invalid": [
+   "",
+   "spiffe://",
+   "spiffe:///k8s/prod/ns/billing/sa/api",
+   "spiffe://example.org",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/default/",
+   "SPIFFE://example.org/k8s/prod/ns/billing/sa/api",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/api ",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/api\n",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/a..b",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/.a",
+   "spiffe://example.org/k8s/prod/ns/billing/sa/a.",
+   "p1.202611.AAAAAAAAAAAAAAAAAAAAAA",
+   "key@dev"
+  ],
+  "max_bytes": 256
+ }
 }

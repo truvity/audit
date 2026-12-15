@@ -67,6 +67,7 @@ use serde_json::{Map, Value};
 
 pub use canonical::canonical;
 pub use policy::{POLICY_VERSION, check_policy, max_cost, valid_release};
+pub use record::{USER_TYPE_WORKLOAD, WORKLOAD_NAME_MAX, is_canonical_workload_name};
 pub use table::{Activity, DEFS_NAME, Row, Table, check_documents};
 pub use usage::{
     ENVELOPE_VERSION, MAX_USAGE_EVENTS, Meter, MeterKind, Parts, Usage, UsageInput, Use,
@@ -248,6 +249,14 @@ pub struct Event {
     pub correlation_id: Option<String>,
     /// The thing an Entity Management action (class 3004) changed; required there and refused elsewhere.
     pub entity: Option<Entity>,
+    /// The canonical workload name of a caller that a gate or a seal host verified (record 0038), as
+    /// `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>` ([`is_canonical_workload_name`]). Empty, the actor is the
+    /// emitting component. Set, the actor of the record is the caller: `actor.user.uid` is this name, in clear and never a
+    /// pseudonym, and `actor.user.type_id` is [`USER_TYPE_WORKLOAD`] (4). The emitter verifies nothing: the component that sets
+    /// it has verified the caller. A name that is not canonical is refused (a pseudonym, an e-mail address and a component name are
+    /// not). Never the subject of a record: a workload or a client that a record concerns is a [`Subject`] and a pseudonym. The
+    /// verifying issuer goes in the product object, as an optional member the table declares.
+    pub verified_caller: String,
     /// The source of an API Activity action (class 6003; OCSF `src_endpoint.name`): the peer the transport named (from the
     /// platform identity of the caller), the node whose request a fact answers, or the component's own name for what it
     /// started itself. `unknown` says the transport could not name the peer. Never an address, and never text a request

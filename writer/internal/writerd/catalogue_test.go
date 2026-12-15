@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,12 +30,13 @@ var exampleProductObjects = map[string]string{
 		`"n":{"type":"integer"},"ok":{"type":"boolean"},"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}`,
 	"key.sign": `{"type":"object","additionalProperties":false,"properties":{"purpose":{"$ref":"defs.schema.json#/$defs/word"},` +
 		`"key_id":{"$ref":"defs.schema.json#/$defs/word"},"caller":{"$ref":"defs.schema.json#/$defs/word"},` +
-		`"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}`,
+		`"issuer":{"$ref":"defs.schema.json#/$defs/ident"},"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}`,
 	"x.y": `{"type":"object","maxProperties":8}`,
 }
 
 const exampleDefs = `{"$schema":"https://json-schema.org/draft/2020-12/schema","$defs":{` +
 	`"word":{"type":"string","pattern":"^[a-z0-9][a-z0-9_.-]{0,63}$"},` +
+	`"ident":{"type":"string","pattern":"^[A-Za-z0-9._:/+=@~*-]{1,256}$"},` +
 	`"actor":{"type":"string","pattern":"^[a-z0-9][a-z0-9_.-]{0,63}@[a-z0-9][a-z0-9_.-]{0,63}$"},` +
 	`"lost":{"type":"object","additionalProperties":false,"required":["process","since","total"],"properties":{` +
 	`"process":{"type":"string","pattern":"^[0-9a-f]{16}$"},"since":{"type":"integer","minimum":0,"maximum":9007199254740991},` +
@@ -202,6 +204,84 @@ func TestTheWriterRefusesAProductObjectThatDoesNotValidate(t *testing.T) {
 	})
 	if _, rej := c.check(base.UID, base.Actor, ok); rej != nil {
 		t.Fatalf("a record with the note of lost facts: %v", rej)
+	}
+}
+
+// The cases of the vectors that name a verified workload caller (record 0038): the issuer member present, and absent.
+const (
+	exampleVerifiedWithIssuer = "a verified workload caller is the actor: its canonical name in clear, type 4, and the issuer is a member of the product object"
+	exampleVerifiedNoIssuer   = "a verified workload caller with no issuer member"
+)
+
+// verifies: REQ-AUDIT-090, REQ-AUDIT-113
+//
+// A record whose actor is a workload that a gate or a seal host verified (record 0038) is accepted when the emitter that the
+// transport saw is another component: the actor is type 4 and a canonical workload name, and the issuer is an optional member
+// of the product object. The projection of the entry carries the type.
+func TestTheWriterAcceptsAVerifiedWorkloadCallerAsTheActor(t *testing.T) {
+	c := exampleChecker(t)
+	for _, name := range []string{exampleVerifiedWithIssuer, exampleVerifiedNoIssuer} {
+		ex := exampleOf(t, name)
+		info, rej := c.check(ex.UID, "gate@dev", []byte(ex.Expected))
+		if rej != nil {
+			t.Fatalf("%s: refused: %v", name, rej)
+		}
+		if info.actorTypeID != audit.UserTypeWorkload || info.actorUID != ex.Actor || !audit.CanonicalWorkloadName(ex.Actor) {
+			t.Errorf("%s: actor = %d %q", name, info.actorTypeID, info.actorUID)
+		}
+	}
+}
+
+// verifies: REQ-AUDIT-090, REQ-AUDIT-113
+//
+// What the writer refuses of a verified caller: a type 4 actor whose uid is not a canonical name (a pseudonym, a component name,
+// an e-mail address, a name of another shape, one above the cap), and a name that is canonical under another type, which the
+// rule of the emitter still holds to the emitter that the transport saw. A malformed issuer is refused by the schema of the
+// action, and the refusal names the member and never a value.
+func TestTheWriterRefusesAVerifiedCallerThatIsNotWellFormed(t *testing.T) {
+	c := exampleChecker(t)
+	base := exampleOf(t, exampleVerifiedWithIssuer)
+	mutate := func(f func(r map[string]any)) []byte {
+		v, err := parseStrict([]byte(base.Expected))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f(v.(map[string]any))
+		return canonical(t, v)
+	}
+	user := func(r map[string]any) map[string]any { return r["actor"].(map[string]any)["user"].(map[string]any) }
+	for name, tc := range map[string]struct {
+		f            func(map[string]any)
+		reason, path string
+	}{
+		"a pseudonym":       {func(r map[string]any) { user(r)["uid"] = "p1.202611.AAAAAAAAAAAAAAAAAAAAAA" }, reasonSchema, "actor.user.uid"},
+		"a component name":  {func(r map[string]any) { user(r)["uid"] = "gate@dev" }, reasonSchema, "actor.user.uid"},
+		"an e-mail address": {func(r map[string]any) { user(r)["uid"] = "alice@example.com" }, reasonSchema, "actor.user.uid"},
+		"three path pairs":  {func(r map[string]any) { user(r)["uid"] = "spiffe://example.org/k8s/prod/ns/billing" }, reasonSchema, "actor.user.uid"},
+		"a wildcard":        {func(r map[string]any) { user(r)["uid"] = "spiffe://example.org/k8s/prod/ns/*/sa/api" }, reasonSchema, "actor.user.uid"},
+		"a name above the cap": {func(r map[string]any) {
+			user(r)["uid"] = "spiffe://" + strings.Repeat("a.", 130) + "org/k8s/prod/ns/billing/sa/api"
+		}, reasonSchema, "actor.user.uid"},
+		"a canonical name of type 3":  {func(r map[string]any) { user(r)["type_id"] = int64(3) }, reasonEmitter, "actor.user.uid"},
+		"a type that is not a number": {func(r map[string]any) { user(r)["type_id"] = "4" }, reasonEmitter, "actor.user.uid"},
+		"an issuer with a space": {func(r map[string]any) {
+			r["unmapped"].(map[string]any)["example"].(map[string]any)["issuer"] = "an issuer"
+		}, reasonSchema, "unmapped.example.issuer"},
+		"an issuer of 257 bytes": {func(r map[string]any) {
+			r["unmapped"].(map[string]any)["example"].(map[string]any)["issuer"] = strings.Repeat("a", 257)
+		}, reasonSchema, "unmapped.example.issuer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, rej := c.check(base.UID, "gate@dev", mutate(tc.f))
+			if rej == nil || rej.Reason != tc.reason || rej.Path != tc.path {
+				t.Fatalf("rejection = %v, want %s at %s", rej, tc.reason, tc.path)
+			}
+			for _, leak := range []string{"AAAA", "alice", "an issuer", "spiffe"} {
+				if strings.Contains(rej.Error(), leak) {
+					t.Fatalf("a refusal repeats a value: %v", rej)
+				}
+			}
+		})
 	}
 }
 

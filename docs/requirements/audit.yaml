@@ -241,7 +241,8 @@ requirements:
   statement: The audit emitter MUST be a library inside each application.
   rationale: The application must not depend on writer availability.
   level: MUST
-  status: partial
+  status: withdrawn
+  superseded_by: REQ-AUDIT-277
   owner: audit
   verification:
   - kind: manual
@@ -2729,3 +2730,15 @@ requirements:
   verification:
   - kind: integration-test
     ref: a crash after the put and before the publication gives each event on the stream after the message is delivered again, and a repeat that owed nothing publishes nothing (TestACrashAfterThePutLosesNothingOnTheStream, TestAStreamThatRefusesAnEventStopsTheAcknowledgementAndTheRepeatIsPublished); an id that a restart left listed is published again (TestAnIDLeftInTheListByARestartIsPublishedAgainIfItsMessageComes)
+- id: REQ-AUDIT-277
+  area: AUDIT
+  statement: The audit emitter MUST be the library inside each application, or the same library behind the emitter block in a sidecar of that application's pod.
+  rationale: The application must not depend on writer availability, and a product that is not in Go cannot link the library (record 0040).
+  level: MUST
+  status: partial
+  owner: audit
+  verification:
+  - kind: manual
+    ref: architecture review
+  - kind: integration-test
+    ref: the kit holds the emitter block to the library, in-process and over a UNIX socket (emitter/emitterblock TestKitInProcess, TestKitOverUnixSocket); the sidecar that serves it is not built here

@@ -1,6 +1,6 @@
 # 0040. The emitter is a block
 
-Status: proposed, 2026-12-15. Built in the pull request that proposes it: the contract, the Go handler, the loader of the action table's file form and the kit. Not built: the process that serves it, which is quota's, and everything under [Open](#open). It partly supersedes [0002](0002-pieces-and-holders.md) once accepted, and the Status lines of the records listed under [Records this changes when it is accepted](#records-this-changes-when-it-is-accepted) change then and not before.
+Status: accepted, 2026-12-15 (the maintainer's decisions on the pull request). The maintainer answered the record's questions on the pull request on 2026-12-15, each as recommended, in [The maintainer's choices](#the-maintainers-choices). Built in the pull request that adds it: the contract, the Go handler, the loader of the action table's file form and the kit. Not built: the process that serves it, which is quota's, and what is still under [Open](#open). It partly supersedes [0002](0002-pieces-and-holders.md) (the emitter's form for a process that is not in Go), whose Status line now says so, and it replaces REQ-AUDIT-012 with REQ-AUDIT-277.
 
 ## Context
 
@@ -11,7 +11,7 @@ Status: proposed, 2026-12-15. Built in the pull request that proposes it: the co
 
 ## Decision
 
-This is a proposal. The maintainer decides; the choices below are the recommendation, and what is open is under [Open](#open).
+The maintainer decided the questions this record asked on 2026-12-15 ([The maintainer's choices](#the-maintainers-choices)); what is still open is under [Open](#open).
 
 - **The emitter is a block in atoom's sense, in the module it is already in.** The contract is [`emitter/proto/audit/emitter/v1alpha1/emitter.proto`](../../emitter/proto/audit/emitter/v1alpha1/emitter.proto), the generated code is committed in `emitter/gen`, the handler is the package `emitter/emitterblock`, and the kit is the package `emitter/conformance`. One implementation, in Go. The page is [emitter block](../reference/emitter-block.md).
 - **The service is `audit.emitter.v1alpha1.EmitterService`, one RPC for each call of the library, adding no meaning:**
@@ -25,7 +25,7 @@ This is a proposal. The maintainer decides; the choices below are the recommenda
   | `BuildMessage` | `Message` | Builds the payload and the id without sending, for an outbox. |
   | `SendMessage` | `SendMessage(id, payload)` | Sends the stored bytes unchanged and waits for durability. Counts nothing. |
 
-  `BuildMessage` is there because quota's design has the product store the prebuilt bytes in its outbox and its relay call `SendMessage` ([quota 0005](https://github.com/truvity/quota/blob/master/docs/decisions/0005-polyglot-sidecar.md)); a product that is not in Go cannot build canonical JSON, a schema check and a pseudonym itself. It is one of the questions under [Open](#open).
+  `BuildMessage` is there because quota's design has the product store the prebuilt bytes in its outbox and its relay call `SendMessage` ([quota 0005](https://github.com/truvity/quota/blob/master/docs/decisions/0005-polyglot-sidecar.md)); a product that is not in Go cannot build canonical JSON, a schema check and a pseudonym itself. The maintainer kept it in the first contract ([choice 3](#the-maintainers-choices)).
 - **The event mirrors `emitter.Event` field for field, with no new semantics.** `Action`, `Status`, `StatusCode`, `Tenant`, `Subject`, `Policy`, `ProductObject`, `Facts`, `Entity`, `Caller`, `Operation`, `SubjectBestEffort`, `Usage` and `MessageID` are the fields of `Event`, with `Subject`, `PolicyRef`, `Entity`, `Usage` and `Use` as the same structures. The handler defaults nothing: a field that is unset is the Go zero value, and the emitter refuses what it refuses. Three places need a choice, and each keeps the library's meaning:
   - **The product object is typed.** `Event.ProductObject` is a `map[string]any` of exactly five kinds of value: a string, a bool, an `int64` within 2^53-1, a list of strings and a nested object. The message has a `ProductValue` with those five, and a value with none set is refused by the emitter with the path of the member, as a Go `nil` is. `google.protobuf.Struct` was not used ([Roads not taken](#roads-not-taken)).
   - **The organisation of a usage part is `optional`.** Unset leaves it out of the usage events, and set and empty is refused ([0017](0017-the-organisation-of-a-usage-record-is-optional.md)), as a nil pointer and a pointer to `""` are in Go.
@@ -49,30 +49,30 @@ This is a proposal. The maintainer decides; the choices below are the recommenda
   - the table file made by the generator when it moves here ([action table and catalogue](../reference/action-table-and-catalogue.md));
   - the way the sidecar reaches the key host for a subject;
   - a generated client for the first language that is not Go, made by that product from the proto at a release tag;
-  - the requirement rows, written when this record is accepted.
+  - the requirement rows of the block's behaviour, written with the sidecar; REQ-AUDIT-277 is the one row this record changes.
 
 ## Consequences
 
 - **The library stays the one place that decides.** The handler maps and calls. A change to what the emitter checks is a change to the library, and the kit's comparison with the library catches a handler that drifts.
-- **The module the sidecar imports is `github.com/truvity/audit/emitter`, at the tag `emitter/vX.Y.Z` of the release that carries the block** ([releasing](../release.md): one version for the repository, and the maintainer chooses it). Its packages are `emitter/emitterblock` and `emitter/conformance`, and the generated Go client is `emitter/gen/audit/emitter/v1alpha1/emitterv1alpha1connect`.
-- **The emitter module's `go.mod` gains atoom's `socket` and `golang.org/x/sys`,** for the in-memory transport of `InProcess`, and a Go tool line for `protoc-gen-connect-go`. A process that links only package `emitter` compiles none of it. [Open](#open) asks whether that is a reason for a module of its own.
+- **The module the sidecar imports is `github.com/truvity/audit/emitter`, at the tag `emitter/vX.Y.Z` of the release that carries the block, `emitter/v0.26.0`** ([releasing](../release.md): one version for the repository; the maintainer chose the number). Its packages are `emitter/emitterblock` and `emitter/conformance`, and the generated Go client is `emitter/gen/audit/emitter/v1alpha1/emitterv1alpha1connect`.
+- **The emitter module's `go.mod` gains atoom's `socket` and `golang.org/x/sys`,** for the in-memory transport of `InProcess`, and a Go tool line for `protoc-gen-connect-go`. A process that links only package `emitter` compiles none of it. The maintainer decided that is no reason for a module of its own ([choice 2](#the-maintainers-choices)).
 - **The count of lost facts lives in the process that serves the contract.** [0005](0005-the-security-class.md) counts a best-effort fact the emitter failed to deliver, while its process lives. For a product that is not in Go that process is the sidecar: a sidecar restart loses a total that no record has reported, as a product restart does today, and the product sees its failed `Emit` as an error and logs it.
 - **A repeat of a call is a new message unless the caller gives the id.** A client may repeat a unary call whose reply it lost. Without `message_id` the emitter makes a fresh id for each call, and the writer, which stores an id once, stores two messages ([0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)). A caller that retries passes the id of the first attempt, made when the message is built ([0035](0035-the-message-id-is-made-when-the-message-is-built.md)).
 - **The guard decides who may emit, not what.** A peer the guard admits may state any caller, operation and fact, as the code of a product linking the library may. The sidecar's component is on every record it writes, so records of a product that is not in Go name the sidecar's configured component and not a container of the pod.
-- **No requirement row, no record text and no reference page other than the new one changes in this pull request.** Rows and the changed Status lines follow acceptance.
+- **What this pull request changes outside the new files:** the Status line of 0002, the row REQ-AUDIT-012 and its replacement REQ-AUDIT-277, and the tables of the READMEs. No other record text changes.
 
-### Records this changes when it is accepted
+### Records this changes
 
-Listed here and not edited, as [the rule](README.md#the-rule-a-clean-rewrite-once-then-append-only) asks:
+The changes follow [the rule](README.md#the-rule-a-clean-rewrite-once-then-append-only): a Status line, and a withdrawn row that stays.
 
-- **[0002](0002-pieces-and-holders.md):** the table says the emitter is "a library inside the emitting process, configured by that process", the text says it "is not a process", and the consequences say it "has no process to run". For a product that is not in Go the emitter runs in a Go process beside the product, served by this contract. The Status line becomes `Partly superseded by [0040](0040-the-emitter-is-a-block.md): the emitter's form for a process that is not in Go`.
-- **REQ-AUDIT-012** (the emitter MUST be a library inside each application) is the requirement row of the same statement. A row is withdrawn and not deleted, so it is withdrawn and replaced when this record is accepted.
+- **[0002](0002-pieces-and-holders.md):** the table says the emitter is "a library inside the emitting process, configured by that process", the text says it "is not a process", and the consequences say it "has no process to run". For a product that is not in Go the emitter runs in a Go process beside the product, served by this contract. Its Status line now says `Partly superseded by [0040](0040-the-emitter-is-a-block.md): the emitter's form for a process that is not in Go.` The text of 0002 is not edited.
+- **REQ-AUDIT-012** (the emitter MUST be a library inside each application) is withdrawn, with `superseded_by: REQ-AUDIT-277`, and not deleted. REQ-AUDIT-277 says the emitter MUST be the library inside each application, or the same library behind the emitter block in a sidecar of that application's pod.
 - **[0005](0005-the-security-class.md), [0011](0011-evidence-encryption-and-pseudonyms.md) and [0016](0016-distribution-and-the-lambda-shape.md)** stand. The count of lost facts, the `Mac` and the emitter as a Go module and a Rust crate are as they were; the block is a package of the Go module.
 
 ## Roads not taken
 
 - **A Rust implementation of the service.** The Rust crate would serve the same contract, with the kit holding it to the Go one. Two implementations of rules as subtle as canonical JSON, the pseudonym input and the usage envelope, for a consumer that does not need Rust: quota's maintainer decided for a Go sidecar for the same reason.
-- **A module of its own for the block, as atoom has one for each block.** The module `emitterblock` would carry its own tag and keep `socket` out of the emitter's `go.mod`. It costs a second tag and a second version to pin for a package that moves with the library, and quota's [0007](https://github.com/truvity/quota/blob/master/docs/decisions/0007-quota-is-a-block.md) took one module for the same reason. [Open](#open).
+- **A module of its own for the block, as atoom has one for each block.** The module `emitterblock` would carry its own tag and keep `socket` out of the emitter's `go.mod`. It costs a second tag and a second version to pin for a package that moves with the library, and quota's [0007](https://github.com/truvity/quota/blob/master/docs/decisions/0007-quota-is-a-block.md) took one module for the same reason. The maintainer decided for one module ([choice 2](#the-maintainers-choices)).
 - **`google.protobuf.Struct` for the product object.** Numbers are doubles, so an integer and a float cannot be told apart, and the product object takes integers only; a list can hold anything, and the object takes a list of strings only. The message would express values that the emitter has to refuse, with the refusal far from the cause. A typed value says what the library takes.
 - **A product that builds the record itself and calls atoom's transport port.** The port carries built messages, so the product would write canonical JSON, the schema check, the pseudonym and the usage envelope in its own language: the twin that [quota's 0005](https://github.com/truvity/quota/blob/master/docs/decisions/0005-polyglot-sidecar.md) rejected. `SendMessage` and `BuildMessage` keep the building in the one place.
 - **An identity, a token or a product name in the request.** The guard has already decided who is calling, and a field would be a second answer to the same question that can disagree with the first. The names of a record are the configuration of the process, as they are in the library.
@@ -80,12 +80,21 @@ Listed here and not edited, as [the rule](README.md#the-rule-a-clean-rewrite-onc
 - **The product's source table, in YAML, as the file the sidecar reads.** The sidecar would run the generator to make the schemas, and the generator moves here with its own options still to write ([action table and catalogue](../reference/action-table-and-catalogue.md)). The file holds what the generator made.
 - **A directory of schema files beside a file of rows.** It matches how the catalogue's schemas are published, but it is several files to mount, and a table that is read from several files can be read half-changed. One document is read once, whole.
 
+## The maintainer's choices
+
+The record asked seven questions. The maintainer decided five of them on the pull request on 2026-12-15, each as recommended, and the other two stay open.
+
+| No. | Question | Decided |
+|---|---|---|
+| 1 | Is the record accepted, with 0002 partly superseded and REQ-AUDIT-012 replaced? | **Accepted.** 0002's Status line says `Partly superseded by 0040`, and REQ-AUDIT-012 is withdrawn and replaced by REQ-AUDIT-277. |
+| 2 | Does the block stay in the `emitter` module, and which release carries it? | **It stays in the `emitter` module.** The release that carries it is `v0.26.0`, so the sidecar pins `emitter/v0.26.0`. The recommendation to move it only if a consumer of package `emitter` alone objects stands. |
+| 3 | Does `BuildMessage` belong in the first contract? | **Yes.** The cost is one mapping, and the outbox is what 0034 built `SendMessage` for. |
+| 4 | Who makes the clients for languages other than Go? | **Each product,** generated from the proto at a release tag. audit publishes none. |
+| 5 | Does a sidecar need rules beyond the guard? | **No.** A sidecar behind the guard uses `AllowAll`, and the rules hook stays in the handler for later. |
+
+The options that were weighed are in Roads not taken above, and each choice is the one recommended.
+
 ## Open
 
-- **Open: the number of the release that carries the block.** The sidecar pins the tag `emitter/vX.Y.Z` of that release, and the maintainer chooses X.Y.Z when the release is prepared.
-- **Open: whether the block stays in the `emitter` module or moves to a module of its own with its own tag.** It makes the emitter module require atoom's `socket`. The recommendation is to stay, and to move only if a consumer of package `emitter` alone objects.
-- **Open: whether `BuildMessage` belongs in the first contract.** A product with an outbox needs it; a count-only product that calls `EmitRequired` does not. The recommendation is to keep it, because the cost is one mapping and the outbox is what [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) built `SendMessage` for.
 - **Open: how a sidecar reaches the host of the pseudonym key, and whether a product that is not in Go names a subject at all.** Nothing of it is built, and a count-only product needs none. When it is built, a credential is read from a file path.
 - **Open: whether the table file is what the generator emits when it moves here, or is cut from the signed `AuditCatalogue`,** whose `table` member is planned ([action table and catalogue](../reference/action-table-and-catalogue.md)). Until then the product's CI writes the file from the rows and schemas it generates.
-- **Open: who makes the clients for languages other than Go.** Either each product, from the proto at a release tag, or audit by publishing them. The proto is the source either way.
-- **Open: whether a sidecar needs rules beyond the guard,** such as which actions a peer may emit. The handler has the hook, and a sidecar behind the guard uses `AllowAll`.

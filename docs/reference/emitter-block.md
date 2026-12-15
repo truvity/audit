@@ -1,6 +1,6 @@
 # Emitter block
 
-The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md), proposed. The emitter ([emitters](emitters.md)) is a Go library. The block is the same emitter behind a Connect service, so that a process that is not in Go emits through a Go process that serves it on a UNIX socket. The service adds no meaning to the library's calls.
+The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md). The emitter ([emitters](emitters.md)) is a Go library. The block is the same emitter behind a Connect service, so that a process that is not in Go emits through a Go process that serves it on a UNIX socket. The service adds no meaning to the library's calls.
 
 | Part | Where |
 |---|---|

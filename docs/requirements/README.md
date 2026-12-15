@@ -63,7 +63,7 @@ REQ-AUDIT-237 to 239 are new in audit ([0020](../decisions/0020-the-writer-moves
 
 REQ-AUDIT-251 to 256 are new in audit, with the failover of the lease ([writer state](../reference/writer-state.md#the-lease-and-its-epoch)): the holder's stop point as the deadline of its writes, the epoch written at the takeover, a lost reply that keeps the lease, a stale partial bundle skipped, a stale full bundle that stops the log and says so, and the takeover on the standby's own clock. REQ-AUDIT-256 replaces REQ-AUDIT-234, which counted the expiry of the holder's clock, and is withdrawn.
 
-REQ-AUDIT-272 is new in audit ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): the message id a caller may supply. REQ-AUDIT-273 to 276 are new in audit ([0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)): the consumption stream.
+REQ-AUDIT-272 is new in audit ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): the message id a caller may supply. REQ-AUDIT-273 to 276 are new in audit ([0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)): the consumption stream. REQ-AUDIT-277 is new in audit ([0040](../decisions/0040-the-emitter-is-a-block.md)): the emitter is the library inside each application, or the same library behind the emitter block in a sidecar of the application's pod. It replaces REQ-AUDIT-012, which is withdrawn.
 
 ## Rows that stay in sluis
 

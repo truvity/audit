@@ -1,6 +1,6 @@
 # 0038. A seal host accepts workload tokens from a configured list of issuers
 
-Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design record with no build yet; four questions are open, in "Open"). It amends [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3), [0002](0002-pieces-and-holders.md) and [0013](0013-access.md), and each of them carries a one-line note that says so. Nothing is marked superseded.
+Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design record with no build yet; four questions are open, in "Open"). Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): C1 takes a list of issuers and C3's callers are canonical workload names; [0002](0002-pieces-and-holders.md): the transport's identity line also takes a verified workload token; [0013](0013-access.md): the token-source declaration takes a list of issuers. Each of those records says `Partly superseded by 0038` in its Status line.
 
 ## Context
 
@@ -8,7 +8,7 @@ Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design
 - **The platform has chosen its workload identity.**
   - A call between services carries a `Workload-Token` header. A gate beside the receiving service verifies it.
   - The token is issued by the cloud that runs the caller: a Kubernetes projected ServiceAccount token (EKS), an Entra managed-identity token (Container Apps included), or an AWS STS web-identity token (`sts:GetWebIdentityToken`) for a Lambda function.
-  - No token service of ours runs. A token carries one audience, the receiver's own, and lives at most 300 s.
+  - No token service of ours runs. A token carries one audience, the receiver's own, and is short-lived: 300 s by default (see C1).
   - A workload has one **canonical name**: `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>`. It is a name only. No certificate comes with it.
   - A receiver allows its callers by lists generated from the platform's catalogue of service calls.
 - **What does not fit.**
@@ -24,8 +24,9 @@ Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design
 - **A seal host takes a configured list of issuers.** An entry names:
   - the issuer, as an exact string, and where its key set is read;
   - the algorithms it may sign with (see Open);
-  - the longest lifetime it accepts (see Open);
+  - the longest lifetime it accepts, its cap;
   - the callers it allows, as a list of subjects, each with the canonical name it maps to.
+- **The lifetime cap is per issuer.** The default is 300 s. The cluster's own issuer is set to 600 s, because Kubernetes issues a projected token for no less than 10 minutes as read (not tested here). Each other issuer (Entra, AWS) gets its own value once it is measured, and keeps the default until then. The check is on `exp - iat`. The cloud's own lifetime is accepted up to the configured cap and no longer: a token that lives longer is refused.
 - **The audience is still the seal host's own, and only that.** Every issuer's token must carry exactly one audience, `audit-seal.<project>`. The lock of C1 holds before the callers are read, and for every issuer alike. A token minted for another project's seal host is refused, as today.
 - **Identity is the issuer plus the subject**, mapped to the canonical name by the entry's list. The same subject string from two issuers is two identities, and a subject the entry does not list is refused with the reason `caller`.
 - **The lists are generated from the catalogue of service calls,** by the platform, and handed to the seal host as flags, as [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) holds the callers today. The seal host reads no catalogue. The flag form is Open to the code that builds it.
@@ -38,7 +39,7 @@ What this does to the words of 0031:
 | C1, "Its audience is not a cloud audience (`pods.eks.amazonaws.com`, `sts.amazonaws.com`), so no cloud token is accepted and this token is accepted nowhere else." | "Its audience is the seal host's own, `audit-seal.<project>`, and never a cloud audience (`pods.eks.amazonaws.com`, `sts.amazonaws.com`). A token minted for a cloud's own purposes is refused. A token that a cloud issued for `audit-seal.<project>` is accepted when its issuer is on the list, and it is accepted nowhere else." |
 | C1, "It checks the issuer, its own project's audience and the expiry." | "It checks that the issuer is on its list, its own project's audience and the expiry, and that the lifetime is within the entry's cap." |
 | C1, "The identity is the token's subject, `system:serviceaccount:<namespace>:<name>`." | "The identity is the issuer and the subject, mapped to the canonical name." |
-| C1, "The token lives 10 minutes." | "The token lives as long as its entry allows, at most 300 s for a token asked for on demand (see Open)." |
+| C1, "The token lives 10 minutes." | "The token lives as long as its entry's cap allows: 300 s by default, 600 s for the cluster's own issuer." |
 
 The rest of C1 stands: one audience per project, local verification against a published key set, TLS (C2) and no token in the clear.
 
@@ -58,10 +59,11 @@ The rest of C1 stands: one audience per project, local verification against a pu
 This is decided. Record 0039, a separate proposal, says who writes the record and when.
 
 - **The actor.** `actor.user.uid` is the verified canonical name, in clear, with `actor.user.type_id` 4 (workload or client, [0004](0004-the-record-format.md#an-audit-record-is-an-ocsf-event)).
+  - **Type 4 is an extension beyond OCSF 1.9.0's user-type list** (0, 1, 2, 3 and 99). It is defined by 0004, not by OCSF. The generated schema must allow it, and a tool that checks the type strictly against OCSF 1.9.0 will not know it.
   - A workload name names a ServiceAccount of the platform's catalogue. It is not personal data, so it needs no pseudonym and no key.
   - **Is type 4 pseudonymised today? No code writes it.** The emitter writes the actor as `<component>@<scope>`, in clear, with type 3. A workload or a client that is the subject of a record is a keyed pseudonym, in the `user` object of an Authentication record or in `resources[].uid` of an API Activity record, also with type 3 ([0011](0011-evidence-encryption-and-pseudonyms.md#pseudonyms), `emitter/emitter.go`). The words "a person or an external actor is a keyed pseudonym" ([0004](0004-the-record-format.md#an-audit-record-is-an-ocsf-event), 0011) can be read to cover a workload.
   - **The change, stated plainly:** a canonical workload name that a gate verified is not pseudonymised. The pseudonym rule of 0004 and 0011 stays for a person and for any workload or client that is the subject of a record. It does not apply to the verified actor of type 4.
-  - **Open, found while checking this:** the emitter's own comment lists OCSF 1.9.0's user types as 0, 1, 2, 3 and 99, with no 4. See Open. The record keeps 4 as the maintainer decided.
+  - **Open:** whether to keep 4 is question 4. The record keeps 4, as the maintainer decided.
 - **The issuer.** The issuer goes in a new **optional**, closed member of the product object, `unmapped.<product>`. It is a minor release of the product's catalogue, as [0004](0004-the-record-format.md#one-product-object) allows: a field is only added, and a new field is optional. The member's name is the product's to choose; the shape is `ident`.
 - **The transport's name stays where it is.** `src_endpoint.name` is the name the transport gave, a node name or a constant. Its type, `source`, refuses `:`, `/` and `@` ([action table and catalogue](../reference/action-table-and-catalogue.md)), so a canonical name cannot go there.
 - **The shape fits.** A canonical name is within `ident`'s 256 characters and its alphabet.
@@ -100,25 +102,25 @@ Each question has options and a recommendation. The maintainer decides.
 
 **Recommendation: B**, as 0031 and the seal README already behave for the one issuer: while no key set is recent enough the host answers `unavailable` with the reason `keys`. Proposed bounds, to be measured: a refresh each hour, an unknown `kid` read at most once a minute, a key set older than 24 h makes the host answer `keys`, a response size cap and a timeout of 5 s for each read. Each issuer has its own cache, so one issuer's outage does not stop another's.
 
-### 3. The lifetime cap and the clock skew
+### 3. The clock skew
 
-The decision is a lifetime of at most 300 s. One fact does not fit it. As read, Kubernetes issues a projected token for no less than 10 minutes, and 0031's chart row asks for 600 s (not tested here). A cap of 300 s would therefore refuse the cluster's own projected tokens.
+The lifetime cap is decided (C1): per issuer, 300 s by default, 600 s for the cluster's own issuer. What is open is the skew allowed on `exp` and `iat`, and the value for each cloud issuer once measured.
 
 | Option | Pros | Cons |
 |---|---|---|
-| A. One cap of 300 s for every issuer | The decided number, one rule | Refuses the projected ServiceAccount token, so EKS callers could not call |
-| B. A cap in each entry, 300 s by default and 600 s for the cluster's issuer | Keeps 300 s for the tokens a caller asks for on demand, and admits the projected token | The cluster's tokens live twice as long |
-| C. One cap of 600 s for every issuer | Admits every token | Doubles the replay window for the on-demand tokens |
+| A. A default of 60 s that an entry may lower and never raise above 5 minutes | Follows atoom's verifier (read in atom record 0027). Tight, and an issuer with a good clock can go lower | A cloud issuer with a drifting clock needs a measured exception |
+| B. A fixed 60 s for every issuer | One rule | No room for an issuer that needs less |
+| C. 5 minutes for every issuer | Never refuses on skew | As long as the cap itself, so it doubles the replay window of a 300 s token |
 
-**Recommendation: B.** The check is on `exp - iat`, so a token with a longer life than its entry allows is refused at once. For the clock skew, take atoom's verifier's default of 60 s (read in atom record 0027) and let an entry lower it, never raise it above 5 minutes.
+**Recommendation: A.** The cap of each cloud issuer is measured on a real token before its entry is written (read, not tested).
 
 ### 4. The user type of a verified workload
 
-OCSF 1.9.0's user types as the emitter's comment lists them have no 4, while [0004](0004-the-record-format.md#an-audit-record-is-an-ocsf-event) names 4 as "workload or client".
+Type 4 is an extension beyond OCSF 1.9.0's user-type list (0, 1, 2, 3 and 99, as the emitter's comment gives it). [0004](0004-the-record-format.md#an-audit-record-is-an-ocsf-event) defines it as "workload or client".
 
 | Option | Pros | Cons |
 |---|---|---|
-| A. Keep 4 as 0004 names it, and let the generated schema allow it | As decided. A workload actor is told apart from a component (3) | A value outside OCSF 1.9.0's list for a tool that checks the type strictly |
+| A. Keep 4 as 0004 names it, and let the generated schema allow it | As decided. A workload actor is told apart from a component (3) | An extension: a tool that checks the type strictly against OCSF 1.9.0 will not know 4 |
 | B. Use 3 (System), as the emitter does for a workload subject, and tell the two apart by the issuer member | Inside OCSF 1.9.0 | A verified caller and the emitting component look alike without the member. Contradicts the decision |
 | C. Use 99 (Other) | Inside OCSF 1.9.0 | Says nothing about the kind |
 

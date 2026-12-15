@@ -217,9 +217,10 @@ type eventJSON struct {
 		PolicyIDs  []string `json:"policy_ids"`
 		Decision   int      `json:"decision"`
 	} `json:"policy"`
-	Caller    string `json:"caller"`
-	Operation string `json:"operation"`
-	Entity    *struct {
+	Caller         string     `json:"caller"`
+	VerifiedCaller repeatable `json:"verified_caller"`
+	Operation      string     `json:"operation"`
+	Entity         *struct {
 		Type    string `json:"type"`
 		Name    string `json:"name"`
 		UID     string `json:"uid"`
@@ -236,7 +237,7 @@ func (e eventJSON) event(t *testing.T) Event {
 	if e.Policy != nil {
 		ev.Policy = &PolicyRef{DecisionID: e.Policy.DecisionID, Digest: e.Policy.Digest, PolicyIDs: e.Policy.PolicyIDs, Decision: Decision(e.Policy.Decision)}
 	}
-	ev.Caller, ev.Operation = e.Caller, e.Operation
+	ev.Caller, ev.Operation, ev.VerifiedCaller = e.Caller, e.Operation, string(e.VerifiedCaller)
 	if e.Entity != nil {
 		ev.Entity = &Entity{Type: e.Entity.Type, Name: e.Entity.Name, UID: e.Entity.UID, Version: e.Entity.Version}
 	}
@@ -322,6 +323,11 @@ type recordFile struct {
 		Match   []string `json:"match"`
 		NoMatch []string `json:"no_match"`
 	} `json:"email"`
+	WorkloadNames struct {
+		Valid    []repeatable `json:"valid"`
+		Invalid  []repeatable `json:"invalid"`
+		MaxBytes int          `json:"max_bytes"`
+	} `json:"workload_names"`
 	RecordMax int `json:"record_max_bytes"`
 }
 
@@ -590,6 +596,41 @@ func TestEmailShape(t *testing.T) {
 		if emailShaped(s) {
 			t.Errorf("%q should not match", s)
 		}
+	}
+}
+
+// verifies: REQ-AUDIT-090
+func TestCanonicalWorkloadNames(t *testing.T) {
+	var f recordFile
+	readVectors(t, "record-vectors.json", &f)
+	if len(f.WorkloadNames.Valid) == 0 || len(f.WorkloadNames.Invalid) == 0 {
+		t.Fatal("no workload name vectors")
+	}
+	if f.WorkloadNames.MaxBytes != WorkloadNameMax {
+		t.Errorf("max_bytes = %d, want %d", f.WorkloadNames.MaxBytes, WorkloadNameMax)
+	}
+	for _, s := range f.WorkloadNames.Valid {
+		if !CanonicalWorkloadName(string(s)) {
+			t.Errorf("%q should be a canonical name", s)
+		}
+	}
+	for _, s := range f.WorkloadNames.Invalid {
+		if CanonicalWorkloadName(string(s)) {
+			t.Errorf("%q should not be a canonical name", s)
+		}
+	}
+	// The byte cap: a name of exactly the cap is accepted, one byte more is refused.
+	const head, tail = "spiffe://", "/k8s/prod/ns/billing/sa/api"
+	pad := WorkloadNameMax - len(head) - len(tail) - len("org")
+	name := head + strings.Repeat("a.", pad/2) + "org" + tail
+	if pad%2 == 1 {
+		name = head + "b" + strings.Repeat("a.", pad/2) + "org" + tail
+	}
+	if len(name) != WorkloadNameMax || !CanonicalWorkloadName(name) {
+		t.Errorf("a name of %d bytes: %v", len(name), CanonicalWorkloadName(name))
+	}
+	if CanonicalWorkloadName(strings.Replace(name, "spiffe://", "spiffe://a.", 1)) {
+		t.Error("a name above the cap is accepted")
 	}
 }
 

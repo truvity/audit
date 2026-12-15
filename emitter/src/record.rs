@@ -12,6 +12,12 @@ pub(crate) const LOST_KEY: &str = "lost";
 /// `actor.user.type_id` 3: "System" in the OCSF 1.9.0 user type enum (0 Unknown, 1 User, 2 Admin,
 /// 3 System, 99 Other) and "component of a product" in record 0004. The two agree.
 const USER_TYPE_SYSTEM: i64 = 3;
+/// `actor.user.type_id` 4: a workload that a gate or a seal host verified (record 0038, "How a record names a verified
+/// caller"). An extension beyond the user types of OCSF 1.9.0 (0, 1, 2, 3 and 99), which record 0004 defines as "workload or
+/// client".
+pub const USER_TYPE_WORKLOAD: i64 = 4;
+/// The longest canonical workload name, in bytes: the bound of the type `ident` of the table.
+pub const WORKLOAD_NAME_MAX: usize = 256;
 /// OCSF `severity_id` 1, Informational.
 const SEVERITY_INFORMATIONAL: i64 = 1;
 /// OCSF class 6002, Application Lifecycle, and class 3002, Authentication: the classes whose required
@@ -28,6 +34,59 @@ const USER_TYPE_UNKNOWN: i64 = 0;
 const USER_TYPE_USER: i64 = 1;
 const USER_TYPE_SYSTEM_SUBJECT: i64 = 3;
 const USER_TYPE_OTHER: i64 = 99;
+
+/// Whether `s` is the canonical name of a workload (record 0038):
+/// `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>`.
+///
+/// It is a name only: no port, user, query or fragment, and no wildcard. The trust domain is dot-separated DNS labels, the
+/// cluster and the namespace are one DNS label each, and the service account is one or more dot-separated DNS labels (a
+/// DNS-1123 subdomain, as Kubernetes names it). A label is 1 to 63 lower-case letters, digits and hyphens that begins and ends
+/// with a letter or a digit. The whole name is at most [`WORKLOAD_NAME_MAX`] bytes. A pseudonym (it begins `p1.`), an e-mail
+/// address and a component name (`key@dev`) are not canonical names.
+#[must_use]
+pub fn is_canonical_workload_name(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("spiffe://") else {
+        return false;
+    };
+    if s.len() > WORKLOAD_NAME_MAX {
+        return false;
+    }
+    let parts: Vec<&str> = rest.split('/').collect();
+    parts.len() == 7
+        && parts[1] == "k8s"
+        && parts[3] == "ns"
+        && parts[5] == "sa"
+        && dns_name(parts[0])
+        && dns_label(parts[2])
+        && dns_label(parts[4])
+        && dns_name(parts[6])
+}
+
+/// Whether `s` is one or more dot-separated DNS labels.
+fn dns_name(s: &str) -> bool {
+    s.split('.').all(dns_label)
+}
+
+/// Whether `s` is a DNS label of the canonical name: 1 to 63 of `a-z`, `0-9` and `-`, with a letter or a digit at both ends.
+fn dns_label(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b.len() <= 63
+        && b[0] != b'-'
+        && b[b.len() - 1] != b'-'
+        && b.iter()
+            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+}
+
+/// `actor.user`: the emitting component (type 3, `<component>@<scope>`), or, when a gate or a seal host verified the caller,
+/// the caller's canonical workload name in clear (type 4, record 0038).
+fn actor_user(inp: &RecordInput<'_>) -> Value {
+    if inp.ev.verified_caller.is_empty() {
+        json!({"type_id": USER_TYPE_SYSTEM, "uid": format!("{}@{}", inp.component, inp.scope)})
+    } else {
+        json!({"type_id": USER_TYPE_WORKLOAD, "uid": inp.ev.verified_caller})
+    }
+}
 
 /// `resources[].type` of the subject of an API Activity record, by its kind of identity (record 0011, "Pseudonyms").
 fn resource_type(s: Option<&crate::Subject>) -> &'static str {
@@ -176,6 +235,10 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
     }
     check_text(&ev.operation, "api.operation")?;
     check_text(&ev.caller, "src_endpoint.name")?;
+    if !ev.verified_caller.is_empty() && !is_canonical_workload_name(&ev.verified_caller) {
+        // The path names the member and never the value.
+        return Err(invalid("schema", "actor.user.uid"));
+    }
     if !ev.caller.is_empty() && !source_name(&ev.caller) {
         // The source is a name the transport gave, never an address (record 0004): an IP address of a caller is
         // personal data of the person behind it, and the library would not know it for a name. The form is the schema's.
@@ -291,7 +354,7 @@ pub(crate) fn build_record(inp: &RecordInput<'_>) -> Result<Vec<u8>> {
         "category_uid": class / 1000,
         "class_uid": class,
         "metadata": md,
-        "actor": {"user": {"type_id": USER_TYPE_SYSTEM, "uid": format!("{}@{}", inp.component, inp.scope)}},
+        "actor": {"user": actor_user(inp)},
         "severity_id": SEVERITY_INFORMATIONAL,
         "status_id": ev.status as i64,
         "time": inp.time_ms,

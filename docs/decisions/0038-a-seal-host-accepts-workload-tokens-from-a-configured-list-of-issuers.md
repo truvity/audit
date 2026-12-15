@@ -1,6 +1,6 @@
 # 0038. A seal host accepts workload tokens from a configured list of issuers
 
-Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design record with no build yet; four questions are open, in "Open"). Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): C1 takes a list of issuers and C3's callers are canonical workload names; [0002](0002-pieces-and-holders.md): the transport's identity line also takes a verified workload token; [0013](0013-access.md): the token-source declaration takes a list of issuers. Each of those records says `Partly superseded by 0038` in its Status line.
+Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design record with no build yet; four questions are open, in "Open"). When it is accepted it partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines change then, to `Partly superseded by 0038: ...`. They are not edited now.
 
 ## Context
 

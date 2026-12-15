@@ -1,6 +1,6 @@
 # 0039. The receiving gate records the verified caller
 
-Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design record with no build yet; the owners of the gate answered its five questions on the pull request on 2026-12-15, each as recommended, in [The gate owners' choices](#the-gate-owners-choices)). It follows [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md) and amends no record.
+Status: accepted, 2026-12-15 (the decisions on the pull request: the gate owners' answers, agreed by the owner). A design record with no build yet. The owners of the gate answered its five questions on the pull request on 2026-12-15, each as recommended, in [The gate owners' choices](#the-gate-owners-choices), and the owner agreed. It follows [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md) and amends no record.
 
 ## Context
 

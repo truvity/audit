@@ -1,0 +1,226 @@
+package emitterblock_test
+
+import (
+	"bytes"
+	"context"
+	"net"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"github.com/truvity/atoom/common/call"
+	"github.com/truvity/atoom/common/refusal"
+	"github.com/truvity/atoom/socket"
+
+	"github.com/truvity/audit/emitter"
+	"github.com/truvity/audit/emitter/conformance"
+	"github.com/truvity/audit/emitter/emitterblock"
+	pb "github.com/truvity/audit/emitter/gen/audit/emitter/v1alpha1"
+	"github.com/truvity/audit/emitter/gen/audit/emitter/v1alpha1/emitterv1alpha1connect"
+)
+
+// kitBlock is a block over an emitter of the kit's configuration, with the sink the kit reads.
+func kitBlock(t *testing.T, rules emitterblock.Rules) (*emitterblock.Block, *conformance.Sink) {
+	t.Helper()
+	sink := &conformance.Sink{}
+	cfg, err := conformance.Config(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := emitter.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := emitterblock.New(emitterblock.Options{Emitter: e, Rules: rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, sink
+}
+
+func runKit(t *testing.T, client conformance.Client, sink *conformance.Sink) {
+	t.Helper()
+	var out bytes.Buffer
+	res, err := conformance.Run(context.Background(), conformance.Target{Client: client, Sink: sink}, &out)
+	t.Log("\n" + out.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Cases == 0 || res.OK != res.Cases {
+		t.Fatalf("the kit ran %d cases, %d ok", res.Cases, res.OK)
+	}
+}
+
+// TestKitInProcess runs the kit through the block's Connect handler over atoom's in-memory transport.
+func TestKitInProcess(t *testing.T) {
+	b, sink := kitBlock(t, conformance.Rules())
+	client, stop := b.InProcess()
+	defer stop()
+	runKit(t, client, sink)
+}
+
+// TestKitRunsAgain: a second run against the same block passes: the cases hold no state between runs but the emitter's own total of lost
+// facts, which only grows.
+func TestKitRunsAgain(t *testing.T) {
+	b, sink := kitBlock(t, conformance.Rules())
+	client, stop := b.InProcess()
+	defer stop()
+	runKit(t, client, sink)
+	runKit(t, client, sink)
+}
+
+// TestKitOverUnixSocket runs the kit through a UNIX socket, the way a process that is not in Go reaches the block: HTTP/2 without TLS
+// on a socket file, and atoom's client for it.
+func TestKitOverUnixSocket(t *testing.T) {
+	b, sink := kitBlock(t, conformance.Rules())
+	path := filepath.Join(t.TempDir(), "emit.sock")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Skipf("no UNIX socket here: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle(b.Handler())
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	srv := &http.Server{Handler: call.Inherit(mux), Protocols: &protocols, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(l) }()
+	defer func() { _ = srv.Close() }()
+	client := emitterv1alpha1connect.NewEmitterServiceClient(socket.Client(path), "http://audit-emitter", call.ClientOptions()...)
+	runKit(t, client, sink)
+}
+
+func TestNewRefusesIncompleteOptions(t *testing.T) {
+	if _, err := emitterblock.New(emitterblock.Options{}); err == nil {
+		t.Fatal("options with nothing in them were accepted")
+	}
+	b, _ := kitBlock(t, emitterblock.AllowAll())
+	_ = b
+	cfg, err := conformance.Config(&conformance.Sink{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := emitter.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := emitterblock.New(emitterblock.Options{Emitter: e}); err == nil {
+		t.Fatal("options with no rules were accepted: there is no default")
+	}
+	if _, err := emitterblock.New(emitterblock.Options{Rules: emitterblock.AllowAll()}); err == nil {
+		t.Fatal("options with no emitter were accepted")
+	}
+}
+
+func TestDenyAllRefusesEveryCall(t *testing.T) {
+	b, sink := kitBlock(t, emitterblock.DenyAll())
+	client, stop := b.InProcess()
+	defer stop()
+	_, err := client.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: &pb.Event{}}))
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("code = %v (%v), want permission_denied", connect.CodeOf(err), err)
+	}
+	if r, _ := refusal.Reason(err); r != emitterblock.ReasonRule {
+		t.Fatalf("reason = %q, want %q", r, emitterblock.ReasonRule)
+	}
+	if n := len(sink.Take()); n != 0 {
+		t.Fatalf("%d messages were sent", n)
+	}
+}
+
+// TestRulesSeeTheCall: the rules get the operation, the action and the tenant of the request as it was sent, before the emitter checks
+// anything; a refusal of the rules that is a Connect error reaches the caller as it is.
+func TestRulesSeeTheCall(t *testing.T) {
+	var seen []emitterblock.Request
+	rules := emitterblock.RulesFunc(func(_ context.Context, r emitterblock.Request) error {
+		seen = append(seen, r)
+		return connect.NewError(connect.CodeResourceExhausted, nil)
+	})
+	b, _ := kitBlock(t, rules)
+	client, stop := b.InProcess()
+	defer stop()
+	ctx := context.Background()
+	ev := &pb.Event{Action: &pb.Action{Name: "no.such.action"}, Tenant: "acme"}
+	_, err := client.Emit(ctx, connect.NewRequest(&pb.EmitRequest{Event: ev}))
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("a Connect error of the rules did not reach the caller as it is: %v", err)
+	}
+	_, _ = client.BuildMessage(ctx, connect.NewRequest(&pb.BuildMessageRequest{Event: ev}))
+	_, _ = client.SendMessage(ctx, connect.NewRequest(&pb.SendMessageRequest{Id: "x", Payload: []byte("{}")}))
+	want := []emitterblock.Request{
+		{Op: emitterblock.OpEmit, Action: "no.such.action", Tenant: "acme"},
+		{Op: emitterblock.OpBuildMessage, Action: "no.such.action", Tenant: "acme"},
+		{Op: emitterblock.OpSendMessage},
+	}
+	if len(seen) != len(want) {
+		t.Fatalf("the rules were asked %d times, want %d", len(seen), len(want))
+	}
+	for i := range want {
+		if seen[i] != want[i] {
+			t.Fatalf("request %d = %+v, want %+v", i, seen[i], want[i])
+		}
+	}
+}
+
+// TestAHostLoadedTableServesTheBlock is the sidecar's path: the table from a file, an emitter over it, the block, a call.
+func TestAHostLoadedTableServesTheBlock(t *testing.T) {
+	table, err := emitterblock.LoadTable(filepath.Join("testdata", "table.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &conformance.Sink{}
+	e, err := emitter.New(emitter.Config{
+		Product: "kit", Release: "1.0.0", Scope: "s", Component: "kit", Table: table, Transport: sink,
+		Now: func() time.Time { return conformance.Time },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := emitterblock.New(emitterblock.Options{Emitter: e, Rules: emitterblock.AllowAll()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, stop := b.InProcess()
+	defer stop()
+	org := "org-1"
+	ev := &pb.Event{
+		Action: &pb.Action{Name: "kit.metered", ClassUid: 6003, ActivityId: 99, ActivityName: "Meter"}, Status: pb.Status_STATUS_SUCCESS,
+		Tenant: "acme", Caller: "peer-a", Operation: "meter",
+		Usage: &pb.Usage{CustomerId: "cust-1", ProductId: "kit", OrganizationId: &org, Uses: []*pb.Use{{Meter: "kit.requests", Amount: 1}}},
+	}
+	if _, err := client.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: ev})); err != nil {
+		t.Fatal(err)
+	}
+	got := sink.Take()
+	if len(got) != 1 || !got[0].Blocking {
+		t.Fatalf("sent = %+v, want one blocking message", got)
+	}
+	if _, events, err := emitter.SplitPayload(got[0].Payload); err != nil || len(events) != 1 {
+		t.Fatalf("the payload holds %d usage events (%v), want 1", len(events), err)
+	}
+	// The retired meter of the file is in the table and no release emits it.
+	ev.Usage.Uses[0].Meter = "kit.old"
+	_, err = client.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: ev}))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("a retired meter: %v, want invalid_argument", err)
+	}
+}
+
+// TestARequestPastTheLimitIsNotRead: the handler reads at most MaxRequestBytes, and the refusal is Connect's own.
+func TestARequestPastTheLimitIsNotRead(t *testing.T) {
+	b, sink := kitBlock(t, emitterblock.AllowAll())
+	client, stop := b.InProcess()
+	defer stop()
+	ev := &pb.Event{StatusCode: strings.Repeat("x", emitterblock.MaxRequestBytes+1)}
+	_, err := client.Emit(context.Background(), connect.NewRequest(&pb.EmitRequest{Event: ev}))
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("code = %v (%v), want resource_exhausted", connect.CodeOf(err), err)
+	}
+	if n := len(sink.Take()); n != 0 {
+		t.Fatalf("%d messages were sent", n)
+	}
+}

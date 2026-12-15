@@ -3,6 +3,7 @@ version: v2
 # The generated code of a library is committed next to it (<library>/gen), made by <library>/buf.gen.yaml (`just gen`).
 modules:
   - path: config/proto
+  - path: emitter/proto
 lint:
   use:
     - STANDARD

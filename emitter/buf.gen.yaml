@@ -1,0 +1,16 @@
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/truvity/audit/emitter/gen
+plugins:
+  # protoc-gen-go comes from devbox.
+  - local: protoc-gen-go
+    out: emitter/gen
+    opt: paths=source_relative
+  # protoc-gen-connect-go runs as a Go tool of emitter/go.mod, so its version is the one that file pins (connect v1.21.1, as the module's).
+  - local: [go, tool, protoc-gen-connect-go]
+    out: emitter/gen
+    opt: paths=source_relative

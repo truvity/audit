@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "name": "kit.call",
+      "component": "kit",
+      "class": 6003,
+      "activities": [{"id": 99, "name": "Call"}],
+      "outcomes": ["success", "failure"]
+    },
+    {
+      "name": "kit.metered",
+      "component": "kit",
+      "class": 6003,
+      "activities": [{"id": 99, "name": "Meter"}],
+      "outcomes": ["success", "failure"],
+      "meters": [
+        {"name": "kit.requests", "unit": "requests", "kind": "count"},
+        {"name": "kit.depth", "unit": "items", "kind": "gauge", "combine": "last", "outcomes": ["success", "failure"]},
+        {"name": "kit.old", "unit": "requests", "kind": "count", "retired": true}
+      ]
+    }
+  ],
+  "schemas": {
+    "defs.schema.json": {},
+    "kit.call.schema.json": {"type": "object"},
+    "kit.metered.schema.json": {"type": "object"}
+  }
+}

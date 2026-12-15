@@ -1,6 +1,6 @@
 # 0037. One shared audit installation for each vendor and customer
 
-Status: proposed, 2026-12-12 (the maintainer's direction; a design note and a draft, with no build yet; four questions are decided and nine are open, in section 9). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
+Status: proposed, 2026-12-12 (the maintainer's direction; a design note and a draft, with no build yet; all thirteen questions are decided, in section 9: four on 2026-12-12 and nine on 2026-12-15; the record itself is not yet accepted). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
 
 ## 1. Context and decision
 
@@ -101,7 +101,7 @@ The audit installation's front and reader are the only way to search. The reader
 | Who | Signs in through | Gated by | Status |
 |---|---|---|---|
 | The vendor's staff | a staff realm for customer data, with the platform's session service in front | a realm group or role, mapped to the scope auditor binding of this pair | The path is settled: the search shows customer data. **Open:** the mapping of a group or role to the binding. |
-| The customer's own auditors | the customer's staff realm, in the customer's own identity installation | a realm role, mapped to the auditor binding and to the customer's own tenant | Only a regulated customer has such a realm. **Open:** the mapping, and a path for any other customer (question 11). A session site may have more than one issuer client and its own policy bundle, so a second token source fits. |
+| The customer's own auditors | the customer's staff realm, in the customer's own identity installation | a realm role, mapped to the auditor binding and to the customer's own tenant | Only a regulated customer has such a realm. **Open:** the mapping. A customer with no staff realm gets an export under the vendor's staff, audited (decided, question 11). A session site may have more than one issuer client and its own policy bundle, so a second token source fits. |
 | A product's services | nothing | no binding | By design no product service reads the index. The principal types of the Cedar schema are not written ([0013](0013-access.md), open). |
 
 - **Audience.** A token whose audience is not the front's registered client is refused, and a token for one scope's audit cannot be used for another's ([0013](0013-access.md)). **Open:** the audience and client names and who registers them. It is one audience for the audit search, apart from any product's, because a token carries one audience.
@@ -110,7 +110,7 @@ The audit installation's front and reader are the only way to search. The reader
 
 ### How a search runs
 
-The reader decides the grant, filters the index on the columns of section 4, and returns rows that name their log entry. It opens a record only to show it (the `full` view, `Get`, an export), through the project's seal host, and `Get` returns the canonical bytes with their inclusion proof ([0012](0012-search-and-the-reader-api.md)). **Word search over record content is not offered.** Every read is audited with the rule that granted it ([0013](0013-access.md)); where that record goes is question 7.
+The reader decides the grant, filters the index on the columns of section 4, and returns rows that name their log entry. It opens a record only to show it (the `full` view, `Get`, an export), through the project's seal host, and `Get` returns the canonical bytes with their inclusion proof ([0012](0012-search-and-the-reader-api.md)). **Word search over record content is not offered.** Every read is audited with the rule that granted it ([0013](0013-access.md)); where that record goes is decided in question 7: a project of the pair.
 
 ### The reader's Open at query time
 
@@ -124,17 +124,17 @@ The seal host does not check the user's grant. Under [0031](0031-on-kubernetes-t
 
 The join is a **named-subject reversal under [0011](0011-evidence-encryption-and-pseudonyms.md)** ("Pseudonyms"):
 
-- Only the tenant's own audit role, whose grant carries the tenant's declared reversal permission, may ask. The reader answers for a subject that the asker names, and the operator of the installation cannot. Who holds the permission when vendor staff investigate is question 14.
+- Only the tenant's own audit role, whose grant carries the tenant's declared reversal permission, may ask. The reader answers for a subject that the asker names, and the operator of the installation cannot. When vendor staff investigate, the customer's audit role makes the join when they ask it to (decided, question 14); the rule of 0011 is unchanged.
 - It is bounded for each epoch (a UTC month): the reader answers for a range of epochs, and a pseudonym of one product and one month.
 - It is logged under the asker's name.
-- **Which key applies.** A pseudonym is made under the tenant's `pseudonym` key, so a pair with several tenants has several keys, and a join is made for one tenant at a time. A pair with one tenant needs one key. This depends on question 12.
-- The log of a join is a read record, so it lands where question 7 puts the installation's read records. This note keeps the recommendation there and does not decide it.
+- **Which key applies.** A pseudonym is made under the tenant's `pseudonym` key, so a pair with several tenants has several keys, and a join is made for one tenant at a time. A pair with one tenant needs one key. A pair has one tenant (decided, question 12), so a join needs one key.
+- The log of a join is a read record, so it lands where question 7 puts the installation's read records: in a project of the pair, with its own writer and archive (decided, question 7).
 
 ## 4. Where it runs and stores
 
 ### Where the pods run, and who administers them
 
-- **The indexer, reader, front and index database run on the platform's shared cluster**, in its single region, in a namespace of their own for each pair. The decision on question 10 is about the index, which holds no record content. For a regulated customer the account of the archives is the customer's and the pods are not (see the read path). Question 13 asks whether that is enough.
+- **The indexer, reader, front and index database run on the platform's shared cluster**, in its single region, in a namespace of their own for each pair. The decision on question 10 is about the index, which holds no record content. For a regulated customer the account of the archives is the customer's and the pods are not (see the read path). A target role in the customer's account is enough, with the pods on the shared cluster (decided, question 13).
 - **Who administers the shared cluster** is not shown in the records. **To verify:** whether those people overlap with the operators of the products. If they do, the independence of section 1 rests on the database roles, the network policy and the proof of `Get`, not on separate people.
 - **The seal host is on the product's side** (record 0031: a Deployment for each project). Product operators can stop it or refuse `Open`, which stops search from showing records. The index rows stay, so a hit that cannot be opened is visible, and a rise of refusals is an alarm (section 7).
 
@@ -175,9 +175,9 @@ An archive is a project's bucket. It belongs to one project and is written by th
 
 The indexer needs a read credential on each project's bucket, limited to the `audit/` prefix and the checkpoints of its logs. Pod code never calls the token service, so it cannot chain roles. A workload reaches another account only through the target role of its pod identity association, so a bucket policy that names the indexer's role would bypass that rule.
 
-- **A regulated customer.** The pods run on the shared cluster. One pod identity association targets a role in the customer's environment account, scoped to the `audit/` prefix and the checkpoints of each project bucket.
+- **A regulated customer.** The pods run on the shared cluster. One pod identity association for each project targets a role in the customer's environment account, scoped to the `audit/` prefix and the checkpoints of that project's bucket.
 - **Any other customer.** The archives sit in the shared environment account, so there is no cross-account read.
-- **Open (question 2):** whether one role that lists each project bucket meets [0013](0013-access.md)'s "scoped to it".
+- **One target role for each project** (decided, question 2). Each credential is scoped to one bucket, which is what [0013](0013-access.md)'s "scoped to it" asks, and a revoked role stops one project.
 - **Key-policy prerequisite.** Each read needs `Decrypt` on the bucket's encryption key, granted in that key's policy. Opening a record is a separate step, under the seal's `evidence` key.
 
 ### The indexer and the reader open through each project's seal host
@@ -195,7 +195,7 @@ The writer's lease lives in the product's additional database, with the product'
 | | Archive | Index |
 |---|---|---|
 | What it is | the evidence | derived structured fields, no record content |
-| Retention set by | `AuditLog` for each log, in days, with no default ([0010](0010-lock-modes-retention-and-compliance-floors.md)) | open (question 5; the recommendation is the archive's) |
+| Retention set by | `AuditLog` for each log, in days, with no default ([0010](0010-lock-modes-retention-and-compliance-floors.md)) | equal to the archive's (decided, question 5) |
 | Can be shortened | never, once locked in compliance mode | yes: a rebuild restores what the archive still holds |
 | Differs for each customer | yes | yes, because the index is the pair's own |
 
@@ -210,7 +210,7 @@ What deletion means for an index you can rebuild:
 
 `audit reindex` is **planned and not built** ([audit verify](../reference/audit-verify.md)). Until it exists, an indexer start with cleared cursors is the way ([runbook](../runbooks/rebuild-the-index.md)). The design: `audit reindex --partition PROJECT/KIND [--from-size N]` builds a new generation beside the serving one, then the reader switches to it atomically, and a failed rebuild leaves the old one serving ([0012](0012-search-and-the-reader-api.md)). It is safe at any time, because indexing is keyed by the record's hash, and it needs about twice the index's storage while two generations exist. Run it after a restore, a schema change, a catalogue change that declares a new indexable field, a tenant's exit, and on demand.
 
-**Drills.** Rebuild the whole installation into a scratch database, and compare the counts with the logs' checkpoint sizes; rebuild one project's partition and switch. Run both when the installation is first built and when the read path or a role changes; the cadence is question 8. No rebuild time is measured today. The design volume is about 75,000 records a week for a project ([0008](0008-the-log.md)), so a first estimate is cheap, but it needs the real archives and a date.
+**Drills.** Rebuild the whole installation into a scratch database, and compare the counts with the logs' checkpoint sizes; rebuild one project's partition and switch. Run both when the installation is first built and when the read path or a role changes; the cadence is each quarter (decided, question 8), and the owner is a person of the audit installation, not of a product. No rebuild time is measured today. The design volume is about 75,000 records a week for a project ([0008](0008-the-log.md)), so a first estimate is cheap, but it needs the real archives and a date.
 
 ## 7. Failure modes
 
@@ -233,9 +233,9 @@ What deletion means for an index you can rebuild:
 
 This repository holds no indexer and no index, and today's index is one for each scope, beside the identity product ([0012](0012-search-and-the-reader-api.md), [plan](../plan.md) step 3). Nothing moves: the index is derived, so a new installation is built for one pair, reads the pair's archives from the first checkpoint, and is compared with the old index (counts for each project and log kind, a sample by id, each cursor against the log's newest checkpoint). The front and console then point at it, and the old index is dropped after a period the maintainer chooses. Start with a pair whose archives are in the shared environment account, so the read path is proved before a regulated customer's account joins. If today's scope holds several customers, the new installations split it by customer, which needs a map from tenant to customer (**to verify:** how many scopes exist today and whether any holds more than one customer; question 12).
 
-## 9. Decided and open questions
+## 9. Decided questions
 
-**Prerequisites before any build** (not questions; each is stated where it arises): the PostgreSQL lease store for the writer (section 4); the grant that reaches the seal host, and the place of the read records (question 7), which both `Open` and the join depend on (section 3); `Decrypt` in each bucket key's policy and one conditional put on a locked test bucket (section 4); closed issuance of client certificates in the audit namespace (section 3).
+**Prerequisites before any build** (not questions; each is stated where it arises): the PostgreSQL lease store for the writer (section 4); the grant that reaches the seal host, and the place of the read records (decided, question 7), which both `Open` and the join depend on (section 3); `Decrypt` in each bucket key's policy and one conditional put on a locked test bucket (section 4); closed issuance of client certificates in the audit namespace (section 3).
 
 ### Decided
 
@@ -248,32 +248,19 @@ This repository holds no indexer and no index, and today's index is one for each
 | 4. How are two products' pseudonyms of one person joined? | **On demand in the reader, per investigation, and the join is logged.** It is a named-subject reversal under [0011](0011-evidence-encryption-and-pseudonyms.md) (section 3). The labels stay each product's. |
 | 10. May a regulated customer's opened content sit in the shared index? | **No record content; the actor is a pseudonym; the other columns are structured fields the catalogue declares indexable.** A record is opened at query time through the seal. |
 
-### Open
+2026-12-15, maintainer decision. The numbers are kept as above.
 
-Each question has options. The maintainer decides ([AGENTS.md](../../AGENTS.md)); a recommendation is marked.
-
-**2. How is the read path scoped?** The path is settled (section 4): one pod identity association whose target role is in the account that holds the archives. What is open is the scope of that role.
-
-| Option | Pros | Cons |
-|---|---|---|
-| A. One target role that lists each project bucket's `audit/` prefix and checkpoints | One association and one role to review. | The credential reaches every project of the pair. It needs a decision that this meets [0013](0013-access.md)'s "scoped to it". |
-| B. One target role for each project | Each credential is scoped to one bucket. A revoked role stops one project. | Several associations of one workload, and a role to create for each project. |
-
-**5. May the index's retention be shorter than the archive's?** (A. Equal, recommended: simple, and the index holds what the archive holds. B. A shorter window, with older records through `audit search` or a partition rebuild on demand: fewer rows kept, slower old searches.)
-
-**7. Where are the audit installation's own read records, and the join log, written?** Every read is audited ([0013](0013-access.md)), and the reader is not a product. Options: a project of the pair with its own writer and archive (recommended: the same rules, no new path); or a project of the vendor.
-
-**8. How often do drills run, and who runs them?** Options: each release; each quarter; on a change of the read path. The owner is a person of the audit installation, not of a product.
-
-**9. How does a product that serves several customers choose the project?** [0003](0003-the-neutral-model.md) gives a product that emits in two scopes a project in each. An emitter is a library configured by its process ([0002](0002-pieces-and-holders.md)), so one process may hold two emitter instances. Two points stay open: (a) how the operation's tenant picks the instance; (b) whether one process may hold an identity on two projects' streams, as [0002](0002-pieces-and-holders.md) lets only a project's own emitters publish to it and authenticates each emitter by its platform identity. Options: one instance for each pair, chosen by the customer of the operation, with one identity for each stream (recommended); one deployment of the product for each pair.
-
-**11. What is the auditor path for a customer with no staff realm?** Options: none (the vendor's staff read for it); a realm that the vendor runs for such customers; an export under the vendor's staff, audited.
-
-**12. Which tenants does a pair have?** The usage record names the customer and the product ([0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md)), but the security record's tenant is the key's owner ([0003](0003-the-neutral-model.md)). Options: one tenant for each pair; several tenants, listed in the scope's configuration. The answer sets how many pseudonym keys a join touches (section 3).
-
-**13. For a regulated customer, is a target role in its account enough?** The index holds no content (question 10), but the reader and the indexer hold opened records in memory while they work. Options: a target role in the customer's account, with the pods on the shared cluster (simple); also the reader and indexer pods in the customer's environment account (opened content never leaves it; a cluster and a database to run there).
-
-**14. Who holds the reversal permission when vendor staff investigate?** [0011](0011-evidence-encryption-and-pseudonyms.md) gives the permission to the tenant's own audit role and not to the operator. Options: the customer's audit role makes the join when vendor staff ask it to; the permission is granted to a named vendor role, which needs a change to 0011's rule; vendor staff get no cross-product join.
+| Question | Decision |
+|---|---|
+| 2. How is the read path scoped? | **One target role for each project.** Each credential is scoped to one bucket, and a revoked role stops one project. The cost is several associations of one workload and a role to create for each project. |
+| 5. May the index's retention be shorter than the archive's? | **No: equal.** The index's retention is equal to the archive's. |
+| 7. Where are the audit installation's own read records, and the join log, written? | **A project of the pair, with its own writer and archive.** The same rules apply and there is no new path. |
+| 8. How often do drills run, and who runs them? | **Each quarter.** The owner is a person of the audit installation, not of a product. |
+| 9. How does a product that serves several customers choose the project? | **One emitter instance for each pair, chosen by the customer of the operation, with one identity for each stream.** |
+| 11. What is the auditor path for a customer with no staff realm? | **An export under the vendor's staff, audited.** |
+| 12. Which tenants does a pair have? | **One tenant for each pair.** A join touches one pseudonym key (section 3). |
+| 13. For a regulated customer, is a target role in its account enough? | **Yes: a target role in the customer's account, with the pods on the shared cluster.** The reader and indexer pods do not move to the customer's environment account. |
+| 14. Who holds the reversal permission when vendor staff investigate? | **The customer's audit role makes the join when vendor staff ask it to.** The rule of [0011](0011-evidence-encryption-and-pseudonyms.md) is unchanged. |
 
 ## 10. Not in scope
 

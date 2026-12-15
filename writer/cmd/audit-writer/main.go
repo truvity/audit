@@ -124,6 +124,10 @@ type flags struct {
 	// --transport-nats, or the emit socket of a transport driver beside the process.
 	usageNATSStream, usageNATSSubject, usageSocket string
 
+	// workloadEmitters are the emitters allowed to write a verified workload caller as the actor of a record (record 0038), as
+	// <component>@<scope>; none by default, which refuses every such record.
+	workloadEmitters []string
+
 	blobS3, blobS3Prefix string
 	blobS3PathStyle      bool
 	blobSocket           string
@@ -164,6 +168,12 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.usageNATSStream, "usage-nats-stream", "", "the JetStream stream of the consumption stream, which the deployment made (with --transport-nats and --usage-nats-subject); off when no consumption stream is named")
 	fs.StringVar(&f.usageNATSSubject, "usage-nats-subject", "", "the subject the usage events are published to, <ns>.usage.<product> (with --usage-nats-stream)")
 	fs.StringVar(&f.usageSocket, "usage-socket", "", "the emit socket of a transport driver beside the process, such as the spool, for the consumption stream (this or --usage-nats-stream)")
+	fs.Func("workload-emitters", "the emitters allowed to write a verified workload caller (actor type 4) as the actor of a record, comma separated, each <component>@<scope> with this writer's scope: the gate of the scope (record 0039); none by default, which refuses every such record", func(v string) error {
+		for e := range strings.SplitSeq(v, ",") {
+			f.workloadEmitters = append(f.workloadEmitters, strings.TrimSpace(e))
+		}
+		return nil
+	})
 	fs.StringVar(&f.blobS3, "blob-s3", "", "the project's bucket, written through atoom's blob/s3 in the process")
 	fs.StringVar(&f.blobS3Prefix, "blob-s3-prefix", "", "the key prefix in the bucket: empty, or path segments ending in /")
 	fs.BoolVar(&f.blobS3PathStyle, "blob-s3-path-style", false, "address the bucket in the path (a server of S3's protocol on one host)")

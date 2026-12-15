@@ -128,7 +128,7 @@ func build(ctx context.Context, f flags) (*host, error) {
 	}
 	s, err := writerd.New(writerd.Config{
 		Scope: f.scope, Project: f.project, Instance: f.instance,
-		Documents: docs, Keys: keys, Blob: blob, Transport: tr, Lease: lease, UsagePublisher: pub,
+		Documents: docs, Keys: keys, Blob: blob, Transport: tr, Lease: lease, UsagePublisher: pub, WorkloadEmitters: f.workloadEmitters,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUsage, err)

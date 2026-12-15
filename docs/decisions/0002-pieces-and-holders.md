@@ -1,6 +1,6 @@
 # 0002. The pieces, the transport that joins them, and who holds what
 
-Status: accepted, 2026-11-21. Partly superseded by [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the transport's identity line also takes a verified workload token. Partly superseded by [0040](0040-the-emitter-is-a-block.md): the emitter's form for a process that is not in Go, served by a Go process through the emitter block.
+Status: accepted, 2026-11-21. Partly superseded by [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the transport's identity line also takes a verified workload token. Partly superseded by [0040](0040-the-emitter-is-a-block.md): the emitter's form for a process that is not in Go, served by a Go process through the emitter block. Partly superseded by [0037](0037-one-shared-audit-installation-for-each-vendor-and-customer.md): the indexer, the index and the reader run as one shared installation for each vendor and customer, apart from the products.
 
 ## Context
 

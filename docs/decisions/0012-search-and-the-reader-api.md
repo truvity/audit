@@ -1,6 +1,6 @@
 # 0012. Search is an index fed from the log, and the reader is the audit API
 
-Status: accepted, 2026-11-21
+Status: accepted, 2026-11-21. Partly superseded by [0037](0037-one-shared-audit-installation-for-each-vendor-and-customer.md): the index is one PostgreSQL database for each vendor and customer, rebuilt by `audit reindex`, with no copy of the record and no full-text table over content.
 
 ## Context
 

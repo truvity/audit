@@ -63,6 +63,8 @@ type checker struct {
 	release        string // the release of the catalogue, a semantic version with a "v"
 	actions        catalogue
 	schemas        *audit.Schemas
+	// workloadEmitters are the emitters allowed to write a type 4 actor, a verified workload caller (record 0038); none by default.
+	workloadEmitters map[string]struct{}
 	// actionMeters are the meters each action may carry, by name (the catalogue's action_meters, record 0028), and meters the
 	// Meter documents by name. A usage event is checked against both (usage.go).
 	actionMeters map[string][]string
@@ -198,12 +200,16 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 	}
 	// 0030: the actor of a record of sluis is <actor>@<boundary>, and the transport knows the emitter from the peer
 	// uid, so one actor cannot write as another (T-13).
-	// 0038: the actor of a caller that a gate or a seal host verified is type 4 and its canonical workload name, in clear:
-	// the emitter that writes the record is not the actor, so the name is held to its form, and a pseudonym or a component
+	// 0038, 0039: the actor of a caller that a gate or a seal host verified is type 4 and its canonical workload name, in clear:
+	// the emitter that writes the record is not the actor. So that one actor still cannot write as another, only an emitter that the
+	// operator listed may write one (the default list is empty), and the name is held to its form: a pseudonym or a component
 	// name in its place is refused.
 	typeID, _ := user["type_id"].(int64)
 	switch {
 	case typeID == audit.UserTypeWorkload:
+		if _, allowed := c.workloadEmitters[emitter]; !allowed {
+			return zero, &rejection{reasonEmitter, "actor.user.uid"}
+		}
 		if !audit.CanonicalWorkloadName(info.actorUID) {
 			return zero, &rejection{reasonSchema, "actor.user.uid"}
 		}
@@ -240,6 +246,21 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		return zero, &rejection{reasonSchema, schemaPath(err)}
 	}
 	return info, nil
+}
+
+// workloadEmitters is the set of the emitters allowed to write a verified workload caller as the actor: each is <component>@<scope>,
+// as the transport names an emitter, with the writer's own scope. An entry of another form, or of another scope, is an error at
+// start, so that a mistake does not widen or silently empty the list. No entry is the default.
+func workloadEmitters(list []string, scope string) (map[string]struct{}, error) {
+	set := map[string]struct{}{}
+	for _, e := range list {
+		component, sc, ok := strings.Cut(e, "@")
+		if !ok || !validName(component) || sc != scope {
+			return nil, errors.New("writerd: a workload emitter is <component>@" + scope + ": the component, and the scope of this writer")
+		}
+		set[e] = struct{}{}
+	}
+	return set, nil
 }
 
 // releaseCovered reports whether a record of release version is covered by the catalogue of release newest: it is not

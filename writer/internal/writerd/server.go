@@ -103,6 +103,11 @@ type Config struct {
 	Keys      Keys
 	Blob      Blob
 	Transport Transport
+	// WorkloadEmitters are the emitters allowed to write a record whose actor is a verified workload caller, type 4 (record 0038,
+	// "How a record names a verified caller"; record 0039: one gate project for each scope, whose gates share one emitter name),
+	// each as the transport names an emitter, <component>@<scope>, with this writer's scope. Empty, which is the default, refuses
+	// every type 4 record with the reason emitter: no emitter may name a workload as its actor unless the operator says so.
+	WorkloadEmitters []string
 	// UsagePublisher, when set, is the consumption stream: the writer republishes each accepted usage event on it before it
 	// acknowledges the message (record 0033). Nil is off, and the writer is what it was. The AuditLog must declare a usage log.
 	UsagePublisher UsagePublisher
@@ -136,6 +141,8 @@ type Server struct {
 	keys Keys
 	blob blobIO
 	tr   Transport
+	// workloadEmitters is Config.WorkloadEmitters as a set; empty refuses every type 4 actor.
+	workloadEmitters map[string]struct{}
 	// pub is the consumption stream, or nil (Config.UsagePublisher).
 	pub UsagePublisher
 	// published are the ids of the messages whose usage events this process has put on the consumption stream since the last put of the
@@ -181,6 +188,10 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Documents == nil || cfg.Keys == nil || cfg.Blob == nil || cfg.Transport == nil {
 		return nil, errors.New("writerd: the documents, the keys, the blob and the transport are required")
 	}
+	workload, err := workloadEmitters(cfg.WorkloadEmitters, cfg.Scope)
+	if err != nil {
+		return nil, err
+	}
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
@@ -201,7 +212,7 @@ func New(cfg Config) (*Server, error) {
 		mono = func() time.Duration { return time.Since(began) }
 	}
 	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{c: cfg.Blob}, tr: cfg.Transport,
-		pub: cfg.UsagePublisher, published: map[string]bool{}}
+		pub: cfg.UsagePublisher, published: map[string]bool{}, workloadEmitters: workload}
 	if cfg.Lease != nil {
 		l, err := newLease(cfg.Lease, cfg.Scope, cfg.Project, cfg.Instance, now, mono, s.sleep)
 		if err != nil {
@@ -279,7 +290,7 @@ func (s *Server) Init(ctx context.Context) error {
 		return fmt.Errorf("meter: %w", err)
 	}
 	s.chk = checker{scope: s.cfg.Scope, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32),
-		actionMeters: cat.ActionMeters, meters: meters}
+		actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
 
 	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
 	if err != nil {

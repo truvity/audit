@@ -87,7 +87,9 @@ func exampleChecker(t *testing.T) checker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return checker{scope: "dev", project: testProject, release: "v9.0.0", actions: actions, schemas: s}
+	// gate@dev is the one emitter allowed to write a verified workload caller (record 0039): the gate project of the scope.
+	return checker{scope: "dev", project: testProject, release: "v9.0.0", actions: actions, schemas: s,
+		workloadEmitters: map[string]struct{}{exampleGate: {}}}
 }
 
 type exampleCase struct {
@@ -155,7 +157,11 @@ func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheCatalogue(t *testing.T
 	c := exampleChecker(t)
 	for _, ex := range exampleCases(t) {
 		t.Run(ex.Name, func(t *testing.T) {
-			if _, rej := c.check(ex.UID, ex.Actor, []byte(ex.Expected)); rej != nil {
+			emitter := ex.Actor
+			if audit.CanonicalWorkloadName(ex.Actor) { // a verified caller: the emitter is the gate, not the caller
+				emitter = exampleGate
+			}
+			if _, rej := c.check(ex.UID, emitter, []byte(ex.Expected)); rej != nil {
 				t.Fatalf("refused: %v", rej)
 			}
 		})
@@ -207,6 +213,9 @@ func TestTheWriterRefusesAProductObjectThatDoesNotValidate(t *testing.T) {
 	}
 }
 
+// exampleGate is the emitter that the example checker lists for type 4.
+const exampleGate = "gate@dev"
+
 // The cases of the vectors that name a verified workload caller (record 0038): the issuer member present, and absent.
 const (
 	exampleVerifiedWithIssuer = "a verified workload caller is the actor: its canonical name in clear, type 4, and the issuer is a member of the product object"
@@ -222,12 +231,56 @@ func TestTheWriterAcceptsAVerifiedWorkloadCallerAsTheActor(t *testing.T) {
 	c := exampleChecker(t)
 	for _, name := range []string{exampleVerifiedWithIssuer, exampleVerifiedNoIssuer} {
 		ex := exampleOf(t, name)
-		info, rej := c.check(ex.UID, "gate@dev", []byte(ex.Expected))
+		info, rej := c.check(ex.UID, exampleGate, []byte(ex.Expected))
 		if rej != nil {
 			t.Fatalf("%s: refused: %v", name, rej)
 		}
 		if info.actorTypeID != audit.UserTypeWorkload || info.actorUID != ex.Actor || !audit.CanonicalWorkloadName(ex.Actor) {
 			t.Errorf("%s: actor = %d %q", name, info.actorTypeID, info.actorUID)
+		}
+	}
+}
+
+// verifies: REQ-AUDIT-090, REQ-AUDIT-113
+//
+// Only a listed emitter may write a type 4 actor, so that one actor still cannot write as another. An emitter that is not listed is
+// refused with the reason emitter, whether it is another component, the workload itself or a component of another scope; and the
+// default configuration, which lists none, refuses every type 4 record, the gate's too.
+func TestOnlyAListedEmitterMayWriteAVerifiedWorkloadCaller(t *testing.T) {
+	c := exampleChecker(t)
+	ex := exampleOf(t, exampleVerifiedWithIssuer)
+	for _, emitter := range []string{"key@dev", "store@dev", ex.Actor, "gate@prod", "Gate@dev", ""} {
+		_, rej := c.check(ex.UID, emitter, []byte(ex.Expected))
+		if rej == nil || rej.Reason != reasonEmitter || rej.Path != "actor.user.uid" {
+			t.Errorf("emitter %q: rejection = %v, want emitter at actor.user.uid", emitter, rej)
+		}
+	}
+	if _, rej := c.check(ex.UID, exampleGate, []byte(ex.Expected)); rej != nil {
+		t.Fatalf("the listed emitter: %v", rej)
+	}
+	// The default: nothing is listed, and not even the gate may.
+	c.workloadEmitters = nil
+	if _, rej := c.check(ex.UID, exampleGate, []byte(ex.Expected)); rej == nil || rej.Reason != reasonEmitter {
+		t.Fatalf("the default configuration: rejection = %v, want emitter", rej)
+	}
+	// A type 3 actor is not affected by the list: it is still the emitter.
+	minimal := exampleOf(t, exampleMinimal)
+	if _, rej := c.check(minimal.UID, minimal.Actor, []byte(minimal.Expected)); rej != nil {
+		t.Fatalf("a component's own record: %v", rej)
+	}
+}
+
+func TestTheListOfWorkloadEmittersIsHeldToItsForm(t *testing.T) {
+	set, err := workloadEmitters([]string{"gate@dev", "gate-2@dev"}, "dev")
+	if err != nil || len(set) != 2 {
+		t.Fatalf("set = %v, err = %v", set, err)
+	}
+	if set, err = workloadEmitters(nil, "dev"); err != nil || len(set) != 0 {
+		t.Fatalf("the default is empty: %v, %v", set, err)
+	}
+	for _, bad := range []string{"", "gate", "gate@", "@dev", "gate@prod", "Gate@dev", "gate@dev@dev", "spiffe://example.org/k8s/prod/ns/billing/sa/api", "ga te@dev"} {
+		if _, err := workloadEmitters([]string{"gate@dev", bad}, "dev"); err == nil {
+			t.Errorf("%q was accepted", bad)
 		}
 	}
 }
@@ -272,7 +325,7 @@ func TestTheWriterRefusesAVerifiedCallerThatIsNotWellFormed(t *testing.T) {
 		}, reasonSchema, "unmapped.example.issuer"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, rej := c.check(base.UID, "gate@dev", mutate(tc.f))
+			_, rej := c.check(base.UID, exampleGate, mutate(tc.f))
 			if rej == nil || rej.Reason != tc.reason || rej.Path != tc.path {
 				t.Fatalf("rejection = %v, want %s at %s", rej, tc.reason, tc.path)
 			}

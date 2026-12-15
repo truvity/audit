@@ -1,6 +1,6 @@
 # 0038. A seal host accepts workload tokens from a configured list of issuers
 
-Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design record with no build yet; four questions are open, in "Open"). When it is accepted it partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines change then, to `Partly superseded by 0038: ...`. They are not edited now.
+Status: accepted, 2026-12-15 (the owner's decisions on the pull request). A design record with no build yet. The owner answered its four questions on the pull request on 2026-12-15, each as recommended, in [The owner's choices](#the-owners-choices). It partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines are to change to `Partly superseded by 0038: ...`. This pull request does not edit them.
 
 ## Context
 
@@ -23,13 +23,13 @@ Status: proposed, 2026-12-15 (the maintainer's direction of 2026-12-15; a design
 
 - **A seal host takes a configured list of issuers.** An entry names:
   - the issuer, as an exact string, and where its key set is read;
-  - the algorithms it may sign with (see Open);
+  - the algorithms it may sign with, a closed list ([question 1](#1-the-algorithms-accepted-for-each-issuer));
   - the longest lifetime it accepts, its cap;
   - the callers it allows, as a list of subjects, each with the canonical name it maps to.
 - **The lifetime cap is per issuer.** The default is 300 s. The cluster's own issuer is set to 600 s, because Kubernetes issues a projected token for no less than 10 minutes as read (not tested here). Each other issuer (Entra, AWS) gets its own value once it is measured, and keeps the default until then. The check is on `exp - iat`. The cloud's own lifetime is accepted up to the configured cap and no longer: a token that lives longer is refused.
 - **The audience is still the seal host's own, and only that.** Every issuer's token must carry exactly one audience, `audit-seal.<project>`. The lock of C1 holds before the callers are read, and for every issuer alike. A token minted for another project's seal host is refused, as today.
 - **Identity is the issuer plus the subject**, mapped to the canonical name by the entry's list. The same subject string from two issuers is two identities, and a subject the entry does not list is refused with the reason `caller`.
-- **The lists are generated from the catalogue of service calls,** by the platform, and handed to the seal host as flags, as [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) holds the callers today. The seal host reads no catalogue. The flag form is Open to the code that builds it.
+- **The lists are generated from the catalogue of service calls,** by the platform, and handed to the seal host as flags, as [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) holds the callers today. The seal host reads no catalogue. The flag form is left to the code that builds it.
 - **A cloud-issued token is accepted only when its audience is the seal host's own.** A token with a cloud's default audience, such as `sts.amazonaws.com` or `pods.eks.amazonaws.com`, is refused at the audience check, as today.
 
 What this does to the words of 0031:
@@ -63,7 +63,7 @@ This is decided. Record 0039, a separate proposal, says who writes the record an
   - A workload name names a ServiceAccount of the platform's catalogue. It is not personal data, so it needs no pseudonym and no key.
   - **Is type 4 pseudonymised today? No code writes it.** The emitter writes the actor as `<component>@<scope>`, in clear, with type 3. A workload or a client that is the subject of a record is a keyed pseudonym, in the `user` object of an Authentication record or in `resources[].uid` of an API Activity record, also with type 3 ([0011](0011-evidence-encryption-and-pseudonyms.md#pseudonyms), `emitter/emitter.go`). The words "a person or an external actor is a keyed pseudonym" ([0004](0004-the-record-format.md#an-audit-record-is-an-ocsf-event), 0011) can be read to cover a workload.
   - **The change, stated plainly:** a canonical workload name that a gate verified is not pseudonymised. The pseudonym rule of 0004 and 0011 stays for a person and for any workload or client that is the subject of a record. It does not apply to the verified actor of type 4.
-  - **Open:** whether to keep 4 is question 4. The record keeps 4, as the maintainer decided.
+  - **Question 4** asked whether to keep 4. The owner kept it ([question 4](#4-the-user-type-of-a-verified-workload)).
 - **The issuer.** The issuer goes in a new **optional**, closed member of the product object, `unmapped.<product>`. It is a minor release of the product's catalogue, as [0004](0004-the-record-format.md#one-product-object) allows: a field is only added, and a new field is optional. The member's name is the product's to choose; the shape is `ident`.
 - **The transport's name stays where it is.** `src_endpoint.name` is the name the transport gave, a node name or a constant. Its type, `source`, refuses `:`, `/` and `@` ([action table and catalogue](../reference/action-table-and-catalogue.md)), so a canonical name cannot go there.
 - **The shape fits.** A canonical name is within `ident`'s 256 characters and its alphabet.
@@ -78,41 +78,41 @@ This is decided. Record 0039, a separate proposal, says who writes the record an
 
 Built: the seal host's single issuer and single audience on the network listener. Planned: everything in this record, in this order, each step after atoom's shared verifier is released: the list of issuers and the canonical-name callers in `seal` and `audit-seal serve`; the optional member in the catalogue and the emitter's actor of type 4; the gate's record (record 0039). The requirement rows are written when the record is accepted.
 
-## Open
+## The owner's choices
 
-Each question has options and a recommendation. The maintainer decides.
+Each has options, their pros and cons, and the recommendation that was made. The owner decided all four on the pull request on 2026-12-15, each as recommended.
 
 ### 1. The algorithms accepted for each issuer
 
 | Option | Pros | Cons |
 |---|---|---|
 | A. One list for every issuer (RS256, ES256, ES384) | One rule to test | An issuer that signs with one algorithm still accepts the others, which widens what a leaked key could forge |
-| B. A closed list in each entry, from RS256, ES256 and ES384 only, with no default | Each issuer accepts what it signs with. A missing list is a refusal at the start | The operator writes one more value |
+| **B. A closed list in each entry, from RS256, ES256 and ES384 only, with no default** | Each issuer accepts what it signs with. A missing list is a refusal at the start | The operator writes one more value |
 | C. Whatever the key set's keys declare | Nothing to configure | The issuer's own document widens the host's trust |
 
-**Recommendation: B.** The token's algorithm must be on the entry's list and must match the key's type. `none` and every symmetric algorithm are refused whatever the entry says. Which algorithm each cloud signs with is to be confirmed from its published key set before the entries are written (read, not tested).
+Decided: **B** (the owner's choice, 2026-12-15), as recommended. The token's algorithm must be on the entry's list and must match the key's type. `none` and every symmetric algorithm are refused whatever the entry says. Which algorithm each cloud signs with is to be confirmed from its published key set before the entries are written (read, not tested).
 
 ### 2. The key set's cache and refresh bounds
 
 | Option | Pros | Cons |
 |---|---|---|
 | A. Read at start and again on an unknown `kid` | Simple, and a rotation is seen at once | Any caller can force a read of the issuer's endpoint by sending an unknown `kid` |
-| B. Refresh on a period, and on an unknown `kid` at most once in a window | A rotation is seen, and a flood of unknown `kid`s costs one read | Two numbers to choose |
+| **B. Refresh on a period, and on an unknown `kid` at most once in a window** | A rotation is seen, and a flood of unknown `kid`s costs one read | Two numbers to choose |
 | C. Read at start only | No traffic to the issuer | A rotation needs a restart |
 
-**Recommendation: B**, as 0031 and the seal README already behave for the one issuer: while no key set is recent enough the host answers `unavailable` with the reason `keys`. Proposed bounds, to be measured: a refresh each hour, an unknown `kid` read at most once a minute, a key set older than 24 h makes the host answer `keys`, a response size cap and a timeout of 5 s for each read. Each issuer has its own cache, so one issuer's outage does not stop another's.
+Decided: **B** (the owner's choice, 2026-12-15), as recommended. It is how 0031 and the seal README already behave for the one issuer: while no key set is recent enough the host answers `unavailable` with the reason `keys`. Proposed bounds, to be measured: a refresh each hour, an unknown `kid` read at most once a minute, a key set older than 24 h makes the host answer `keys`, a response size cap and a timeout of 5 s for each read. Each issuer has its own cache, so one issuer's outage does not stop another's.
 
 ### 3. The clock skew
 
-The lifetime cap is decided (C1): per issuer, 300 s by default, 600 s for the cluster's own issuer. What is open is the skew allowed on `exp` and `iat`, and the value for each cloud issuer once measured.
+The lifetime cap is decided (C1): per issuer, 300 s by default, 600 s for the cluster's own issuer. The question was the skew allowed on `exp` and `iat`, and the value for each cloud issuer once measured.
 
 | Option | Pros | Cons |
 |---|---|---|
-| A. A default of 60 s that an entry may lower and never raise above 5 minutes | Follows atoom's verifier (read in atom record 0027). Tight, and an issuer with a good clock can go lower | A cloud issuer with a drifting clock needs a measured exception |
+| **A. A default of 60 s that an entry may lower and never raise above 5 minutes** | Follows atoom's verifier (read in atom record 0027). Tight, and an issuer with a good clock can go lower | A cloud issuer with a drifting clock needs a measured exception |
 | B. A fixed 60 s for every issuer | One rule | No room for an issuer that needs less |
 | C. 5 minutes for every issuer | Never refuses on skew | As long as the cap itself, so it doubles the replay window of a 300 s token |
 
-**Recommendation: A.** The cap of each cloud issuer is measured on a real token before its entry is written (read, not tested).
+Decided: **A** (the owner's choice, 2026-12-15), as recommended. The cap of each cloud issuer is measured on a real token before its entry is written (read, not tested).
 
 ### 4. The user type of a verified workload
 
@@ -120,11 +120,11 @@ Type 4 is an extension beyond OCSF 1.9.0's user-type list (0, 1, 2, 3 and 99, as
 
 | Option | Pros | Cons |
 |---|---|---|
-| A. Keep 4 as 0004 names it, and let the generated schema allow it | As decided. A workload actor is told apart from a component (3) | An extension: a tool that checks the type strictly against OCSF 1.9.0 will not know 4 |
+| **A. Keep 4 as 0004 names it, and let the generated schema allow it** | As decided. A workload actor is told apart from a component (3) | An extension: a tool that checks the type strictly against OCSF 1.9.0 will not know 4 |
 | B. Use 3 (System), as the emitter does for a workload subject, and tell the two apart by the issuer member | Inside OCSF 1.9.0 | A verified caller and the emitting component look alike without the member. Contradicts the decision |
 | C. Use 99 (Other) | Inside OCSF 1.9.0 | Says nothing about the kind |
 
-**Recommendation: A**, with the schema generator and the emitter's table of types changed in the same release, and the OCSF toolkit's check in CI set to accept it. If the toolkit refuses 4, bring the question back.
+Decided: **A** (the owner's choice, 2026-12-15), as recommended, with the schema generator and the emitter's table of types changed in the same release, and the OCSF toolkit's check in CI set to accept it. If the toolkit refuses 4, bring the question back.
 
 ## Consequences
 

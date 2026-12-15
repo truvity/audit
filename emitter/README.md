@@ -64,7 +64,7 @@ err = e.Emit(ctx, emitter.Event{Action: action, Status: emitter.StatusSuccess})
 
 ## Use it from a process that is not in Go
 
-The same emitter is a Connect service, `audit.emitter.v1alpha1.EmitterService`, for a Go process that serves it on a UNIX socket beside a product in another language ([0040](../docs/decisions/0040-the-emitter-is-a-block.md), proposed). The contract is [`proto/audit/emitter/v1alpha1/emitter.proto`](proto/audit/emitter/v1alpha1/emitter.proto), the generated Go code is in `gen/`, the handler is the package `emitterblock`, which also loads an action table from a file (`LoadTable`), and the kit is the package `conformance`. The page is [emitter block](../docs/reference/emitter-block.md). The process that serves it is not in this repository. The Rust crate stays a library.
+The same emitter is a Connect service, `audit.emitter.v1alpha1.EmitterService`, for a Go process that serves it on a UNIX socket beside a product in another language ([0040](../docs/decisions/0040-the-emitter-is-a-block.md)). The contract is [`proto/audit/emitter/v1alpha1/emitter.proto`](proto/audit/emitter/v1alpha1/emitter.proto), the generated Go code is in `gen/`, the handler is the package `emitterblock`, which also loads an action table from a file (`LoadTable`), and the kit is the package `conformance`. The page is [emitter block](../docs/reference/emitter-block.md). The process that serves it is not in this repository. The Rust crate stays a library.
 
 ## Usage
 

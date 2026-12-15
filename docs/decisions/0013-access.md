@@ -1,6 +1,6 @@
 # 0013. Access: a Cedar library with audit's own schema, checked twice
 
-Status: accepted, 2026-11-21. Partly superseded by [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the token-source declaration takes a list of issuers; it stays planned.
+Status: accepted, 2026-11-21
 
 ## Context
 

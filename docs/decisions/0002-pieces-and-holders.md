@@ -1,6 +1,6 @@
 # 0002. The pieces, the transport that joins them, and who holds what
 
-Status: accepted, 2026-11-21. Partly superseded by [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the transport's identity line also takes a workload token that a gate verified, and its verified name is recorded.
+Status: accepted, 2026-11-21
 
 ## Context
 

@@ -1,0 +1,99 @@
+# Emitter block
+
+The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md), proposed. The emitter ([emitters](emitters.md)) is a Go library. The block is the same emitter behind a Connect service, so that a process that is not in Go emits through a Go process that serves it on a UNIX socket. The service adds no meaning to the library's calls.
+
+| Part | Where |
+|---|---|
+| The contract | [`emitter/proto/audit/emitter/v1alpha1/emitter.proto`](../../emitter/proto/audit/emitter/v1alpha1/emitter.proto): the service, the messages and the refusals, which are listed in its header |
+| The generated Go code | `emitter/gen`, made by `just gen` from `emitter/buf.gen.yaml` and held by `just gen-check` |
+| The handler | package `emitter/emitterblock` |
+| The kit | package `emitter/conformance` |
+| The module | `github.com/truvity/audit/emitter`, tagged `emitter/vX.Y.Z` with the one version of the repository ([releasing](../release.md)) |
+
+## The calls
+
+`audit.emitter.v1alpha1.EmitterService`. Each RPC is the call of the library with the same name, with the same checks, the same refusals and the same transport behind it.
+
+| RPC | Library call | Waits for | A failure is | Usage part |
+|---|---|---|---|---|
+| `Emit` | `Emit` | the transport to accept the message | a lost fact, counted ([0005](../decisions/0005-the-security-class.md)) | refused |
+| `EmitRequired` | `EmitRequired` | the transport to accept it, and to hold it durably when it has usage | the caller's to act on, not counted | allowed |
+| `EmitBlocking` | `EmitBlocking` | the transport to hold the message durably | not counted | allowed |
+| `EmitBlockingBestEffort` | `EmitBlockingBestEffort` | the transport to hold it durably | a lost fact, counted | refused |
+| `BuildMessage` | `Message` | nothing: builds the payload and the id, sends nothing | | allowed |
+| `SendMessage` | `SendMessage` | the transport to hold the bytes durably | not counted | in the payload |
+
+The wait of a blocking call is the transport's, bounded by the deadline of the caller. A call that is repeated is a new message unless the event carries `message_id` ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)).
+
+## The event
+
+The message `Event` is `emitter.Event`, field for field. A field that is unset is the Go zero value, and the emitter refuses what it refuses; the handler checks and defaults nothing.
+
+| Message field | Go | Note |
+|---|---|---|
+| `action` | `Action` | name, class, activity, activity name |
+| `status` | `Status` | `STATUS_SUCCESS` is 1 and `STATUS_FAILURE` is 2; unspecified is refused |
+| `status_code`, `tenant`, `facts`, `caller`, `operation`, `subject_best_effort`, `message_id` | the field of the same name | `caller` is `src_endpoint.name` of an API Activity action, the source of the fact and not the identity of the calling process |
+| `subject`, `policy`, `entity` | `Subject`, `Policy`, `Entity` | unset is nil; `decision` of a policy is `DECISION_UNSPECIFIED` (none), allowed or denied |
+| `product_object` | `ProductObject` | a `ProductValue` is a string, a bool, an `int64`, a list of strings or a nested object; one with nothing set is refused with the path of its member |
+| `usage` | `Usage` | `organization_id` is `optional`: unset leaves it out, set and empty is refused ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) |
+
+Nothing in a request names the caller, the product, the release, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid. The product, the release, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded.
+
+## The action table as a file
+
+`emitterblock.LoadTable(path)` and `emitterblock.ParseTable(reader)` read the file form of an action table and return `emitter.NewTable` of it. A sidecar loads it once at its start; a file that does not load stops the start. It is the table the generator made, with the schemas, and not the product's source table ([action table and catalogue](action-table-and-catalogue.md)).
+
+```json
+{
+  "version": 1,
+  "rows": [
+    {
+      "name": "example.read",
+      "component": "reader",
+      "class": 6003,
+      "activities": [{"id": 99, "name": "Read"}],
+      "outcomes": ["success", "failure"],
+      "meters": [
+        {"name": "example.requests", "unit": "requests", "kind": "count"},
+        {"name": "example.depth", "unit": "items", "kind": "gauge", "combine": "last", "outcomes": ["success", "failure"]}
+      ]
+    }
+  ],
+  "schemas": {
+    "defs.schema.json": {},
+    "example.read.schema.json": {"type": "object"}
+  }
+}
+```
+
+| Member | Holds |
+|---|---|
+| `version` | 1. Another version is refused. |
+| `rows` | The rows of `emitter.Row`: `name`, `component`, `class`, `activities` (`id`, and `name` for activity 99), `outcomes` (`success`, `failure`), and `meters` where the action is metered |
+| a meter | `name`, `unit`, `kind` (`count` or `gauge`), `combine` (`avg`, `max` or `last` for a gauge), `outcomes` (success alone when none), `retired` ([0007](../decisions/0007-meters.md)) |
+| `schemas` | The schema documents by file name: `defs.schema.json` and one `<action>.schema.json` for each row, under the policy of [0004](../decisions/0004-the-record-format.md) |
+
+The loader reads strictly: an unknown member, a key twice in one object at any depth, a word that is not a word of the table, data after the document and a file larger than 8 MiB are refused, and so is whatever `NewTable` refuses. An error names the member and never holds a value.
+
+A secret is never in this file or in a flag: where a sidecar needs one, such as the credential for the host of a pseudonym key, the flag names a file that holds it.
+
+## Serving it
+
+```go
+table, err := emitterblock.LoadTable("/etc/audit/table.json")
+e, err := emitter.New(emitter.Config{Product: "example", Release: "1.4.0", Scope: "prod", Component: "billing", Table: table, Transport: tr})
+b, err := emitterblock.New(emitterblock.Options{Emitter: e, Rules: emitterblock.AllowAll()})
+path, h := b.Handler() // mount on the socket's mux, behind atoom's socket guard
+client, stop := b.InProcess() // or the generated client over atoom's in-memory transport
+```
+
+`Rules` is required and has no default. It is asked before every call with the operation, the action and the tenant, and finds the peer in the context. A sidecar behind the guard uses `AllowAll`. The handler reads at most `MaxRequestBytes` (4 MiB) of a request.
+
+## The kit
+
+`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the count of lost facts, and the host's rules. The repository runs it through the handler in-process and through a UNIX socket.
+
+## Built and planned
+
+Built: the contract, the generated code, the handler, the loader and the kit. Planned: the process that serves it (quota's sidecar), the file made by the generator, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The Rust twin is out of scope: the crate stays a library.

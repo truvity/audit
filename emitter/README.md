@@ -62,6 +62,10 @@ err = e.Emit(ctx, emitter.Event{Action: action, Status: emitter.StatusSuccess})
 
 `emitter.BuildRecord` is the pure serialiser behind the emitter, for a product's generator of example records: it takes a `RecordInput` and depends on no clock and no `Mac`.
 
+## Use it from a process that is not in Go
+
+The same emitter is a Connect service, `audit.emitter.v1alpha1.EmitterService`, for a Go process that serves it on a UNIX socket beside a product in another language ([0040](../docs/decisions/0040-the-emitter-is-a-block.md), proposed). The contract is [`proto/audit/emitter/v1alpha1/emitter.proto`](proto/audit/emitter/v1alpha1/emitter.proto), the generated Go code is in `gen/`, the handler is the package `emitterblock`, which also loads an action table from a file (`LoadTable`), and the kit is the package `conformance`. The page is [emitter block](../docs/reference/emitter-block.md). The process that serves it is not in this repository. The Rust crate stays a library.
+
 ## Usage
 
 A metered action's row names its meters, and its event carries the usage part. Only the required call carries one (`EmitRequired` or `EmitBlocking`, Rust `emit_required` or `emit_blocking`): the operation fails when the transport does not hold the message durably, and a best-effort call with a usage part is refused.

@@ -1,0 +1,199 @@
+// The contract of audit's emitter as a block (record 0040; docs/reference/emitter-block.md): the calls of the Go emitter
+// (github.com/truvity/audit/emitter) as a Connect service, so that a process that is not in Go reaches the emitter through a Go
+// process that serves it on a UNIX socket. Each call is the Go call of the same name, with the same checks, the same refusals and the
+// same transport behind it. The messages mirror the Go values field for field and add no meaning.
+//
+// Who is calling. The caller is the one the socket's guard admitted (atoom's socket guard, by the peer's uid). No request carries an
+// identity, a token or the name of a product: the product, the release, the scope and the component of every record are the
+// configuration of the process that serves the contract, and the action table is the one that process loaded.
+//
+// How a call refuses. A refusal is a Connect error that carries the atoom.common.v1alpha1.Refusal detail: a reason from the closed list
+// below and the path of the request field at fault, never a value. The codes and reasons are the emitter's own and are not changed on
+// the way out.
+//
+//   invalid_argument      schema       a field of the event is missing, malformed or not allowed for the action, or the record does not validate
+//                                       against the schema of its action; the path names the member
+//   invalid_argument      bound        a string, an object, a list or a number is longer, deeper or larger than the bound
+//   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
+//   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
+//   failed_precondition   message_id   the message id is not a UUIDv7 in the canonical form, or is too far from the clock, or does not match the payload
+//   failed_precondition   call         a best-effort call carries a usage part
+//   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
+//   internal              schema       the host of the pseudonym key answered with a MAC that is too short
+//   permission_denied     rule         the host's rules refused the call
+//   canceled              canceled     the caller went away
+//   deadline_exceeded     deadline     the caller's deadline passed
+//   (the code of the cause) upstream     the transport or the pseudonym key host failed with a Connect error that gave no reason
+//   internal              internal     a fault of the emitter's host that is not a Connect error; the message holds nothing else
+//
+// A failure of the transport behind the emitter (the port the emitter hands the message to), or of the host of the pseudonym key, keeps
+// the code that it gave, unavailable among them, and keeps its detail when it has one; when it has none the reason is upstream, and
+// nothing of its text (a path, an address) reaches the caller. The caller decides what that means for its operation, as it does for the
+// Go calls: the emitter keeps no queue and does not retry.
+syntax = "proto3";
+
+package audit.emitter.v1alpha1;
+
+// EmitterService is served by a process that holds the emitter. It adds no meaning to the Go library's calls.
+service EmitterService {
+  // Emit hands the event to the transport and returns once the transport has accepted it. For a fact that is lost when this fails: the
+  // emitter counts the loss and carries it on the next record of the tenant.
+  rpc Emit(EmitRequest) returns (EmitResponse);
+  // EmitRequired is Emit for a caller that fails its operation when the call fails: the fact is not lost, so a failure is not counted.
+  // It is the call that may carry a usage part.
+  rpc EmitRequired(EmitRequiredRequest) returns (EmitRequiredResponse);
+  // EmitBlocking returns only when the transport holds the message durably. A failure is not counted. It may carry a usage part.
+  rpc EmitBlocking(EmitBlockingRequest) returns (EmitBlockingResponse);
+  // EmitBlockingBestEffort waits for durability like EmitBlocking, for a caller that carries on when it fails; a failure is counted
+  // as for Emit. It refuses a usage part.
+  rpc EmitBlockingBestEffort(EmitBlockingBestEffortRequest) returns (EmitBlockingBestEffortResponse);
+  // BuildMessage builds the message of an event without sending it, as EmitRequired would send it: the payload and its message id. A
+  // product with an outbox stores both in the transaction of its action and sends them later with SendMessage.
+  rpc BuildMessage(BuildMessageRequest) returns (BuildMessageResponse);
+  // SendMessage sends a message that was built earlier, with its id, and waits until the transport holds it durably. It counts nothing
+  // as lost, and the bytes go out unchanged.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+}
+
+// Status is OCSF's status_id of the outcome of an action. Any value but the two named is refused (reason schema, field status).
+enum Status {
+  STATUS_UNSPECIFIED = 0; // not set; refused
+  STATUS_SUCCESS = 1;     // the action succeeded
+  STATUS_FAILURE = 2;     // the action failed, a refusal included
+}
+
+// Decision is the outcome of a policy decision: OCSF's security_control action_id.
+enum Decision {
+  DECISION_UNSPECIFIED = 0; // none is recorded
+  DECISION_ALLOWED = 1;     // action_id 1
+  DECISION_DENIED = 2;      // action_id 2
+}
+
+// Action is the action of an event, as a row of the product's action table names it. It is emitter.Action.
+message Action {
+  string name = 1;          // metadata.event_code, e.g. "key.sign"
+  int32 class_uid = 2;      // the OCSF class, e.g. 6003
+  int32 activity_id = 3;    // the OCSF activity within the class, e.g. 99
+  string activity_name = 4; // activity_name; required when activity_id is 99
+}
+
+// Subject is the person or external actor an event concerns. It is emitter.Subject. The emitter turns it into a pseudonym with the
+// pseudonym key host of the process that serves the contract and never sends it.
+message Subject {
+  string tenant = 1; // the tenant whose pseudonym key is used
+  string kind = 2;   // the kind of identity, e.g. "person"; required
+  string value = 3;  // the stable identifier of that kind; required
+}
+
+// PolicyRef is the decision that gated an action. It is emitter.PolicyRef.
+message PolicyRef {
+  string decision_id = 1;              // policy.uid; required
+  string digest = 2;                   // policy.version
+  repeated string policy_ids = 3;      // authorizations[].policy.uid, one per policy that took part
+  Decision decision = 4;               // action_id and authorizations[].decision; unspecified records none
+}
+
+// Entity is the thing an Entity Management action changed. It is emitter.Entity.
+message Entity {
+  string type = 1;    // a closed word that names the kind of thing; required
+  string name = 2;    // at least one of name and uid is required
+  string uid = 3;
+  string version = 4; // a decimal number
+}
+
+// StringList is a list of strings, a value of the product object.
+message StringList {
+  repeated string values = 1;
+}
+
+// ProductValue is one value of the product object: the types of emitter.Event.ProductObject and no others (string, bool, int64 with
+// |v| <= 2^53-1, a list of strings, a nested object). A value with none of them set is refused (reason schema, with the path of the member).
+message ProductValue {
+  oneof kind {
+    string string_value = 1;
+    bool bool_value = 2;
+    int64 int_value = 3;
+    StringList string_list = 4;
+    ProductObject object = 5;
+  }
+}
+
+// ProductObject is the product object, unmapped.<product>, or an object nested in it. The member "lost" at the top is the emitter's own
+// and is refused when a caller sends it.
+message ProductObject {
+  map<string, ProductValue> members = 1;
+}
+
+// Use is one measurement of a usage part. It is emitter.Use.
+message Use {
+  string meter = 1; // a meter of the action's row
+  int64 amount = 2; // signed, within +-(2^53-1)
+}
+
+// Usage is the usage part of an event. It is emitter.Usage. Only EmitRequired, EmitBlocking and BuildMessage accept it.
+message Usage {
+  string customer_id = 1;               // data.customer_id; required
+  string product_id = 2;                // data.product_id; required
+  optional string organization_id = 3;  // data.organization_id; unset leaves it out, set and empty is refused
+  string request_id = 4;                // data.request_id; empty for none
+  string key = 5;                       // the aggregation key; empty is the event's tenant
+  repeated Use uses = 6;                // one usage event each; at least one and at most 64
+}
+
+// Event is one audit event. It is emitter.Event, field for field.
+message Event {
+  Action action = 1;
+  Status status = 2;
+  string status_code = 3;                // a closed reason, e.g. "grant"; empty on success
+  string tenant = 4;                     // metadata.tenant_uid; empty is the operator's own tenant
+  Subject subject = 5;                   // optional
+  PolicyRef policy = 6;                  // optional
+  ProductObject product_object = 7;      // optional
+  int64 facts = 8;                       // the number of facts the event stands for, when it is more than one; zero and one are one
+  Entity entity = 9;                     // required for Entity Management, refused elsewhere
+  string caller = 10;                    // src_endpoint.name of an API Activity action: the peer the transport named; the source of the fact, not the caller of this call
+  string operation = 11;                 // api.operation of an API Activity action
+  bool subject_best_effort = 12;         // the record is written without its subject when the pseudonym cannot be made; for a refusal only
+  Usage usage = 13;                      // optional; see the calls that accept it
+  string message_id = 14;                // the id the caller chooses: a UUIDv7 in the canonical lower-case form; empty, the emitter makes one
+}
+
+message EmitRequest {
+  Event event = 1;
+}
+
+message EmitResponse {}
+
+message EmitRequiredRequest {
+  Event event = 1;
+}
+
+message EmitRequiredResponse {}
+
+message EmitBlockingRequest {
+  Event event = 1;
+}
+
+message EmitBlockingResponse {}
+
+message EmitBlockingBestEffortRequest {
+  Event event = 1;
+}
+
+message EmitBlockingBestEffortResponse {}
+
+message BuildMessageRequest {
+  Event event = 1;
+}
+
+message BuildMessageResponse {
+  string message_id = 1; // the message id: metadata.uid of the record
+  bytes payload = 2;     // the bare record, or the versioned envelope of the record and its usage events
+}
+
+message SendMessageRequest {
+  string id = 1;       // the message id, a UUIDv7 in the canonical form; it must be the record's metadata.uid
+  bytes payload = 2;   // as BuildMessage returned it
+}
+
+message SendMessageResponse {}

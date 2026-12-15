@@ -1,6 +1,6 @@
 # 0038. A seal host accepts workload tokens from a configured list of issuers
 
-Status: accepted, 2026-12-15 (the owner's decisions on the pull request). A design record with no build yet. The owner answered its four questions on the pull request on 2026-12-15, each as recommended, in [The owner's choices](#the-owners-choices). It partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines are to change to `Partly superseded by 0038: ...`. This pull request does not edit them.
+Status: accepted, 2026-12-15 (the owner's decisions on the pull request). A design record with no build yet. The owner answered its four questions on the pull request on 2026-12-15, each as recommended, in [The owner's choices](#the-owners-choices). It partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines say `Partly superseded by 0038: ...`.
 
 ## Context
 

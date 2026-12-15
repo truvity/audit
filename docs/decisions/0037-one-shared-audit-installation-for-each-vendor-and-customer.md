@@ -1,6 +1,6 @@
 # 0037. One shared audit installation for each vendor and customer
 
-Status: proposed, 2026-12-12 (the maintainer's direction; a design note and a draft, with no build yet; all thirteen questions are decided, in section 9: four on 2026-12-12 and nine on 2026-12-15; the record itself is not yet accepted). When it is accepted it partly supersedes [0002](0002-pieces-and-holders.md) and [0012](0012-search-and-the-reader-api.md), and their Status lines change then. They are not edited now.
+Status: accepted, 2026-12-15 (maintainer decision). A design record with no build yet. It was proposed on 2026-12-12 as the maintainer's direction, and its thirteen questions were decided in [section 9](#9-decided-questions), four on 2026-12-12 and nine on 2026-12-15. It partly supersedes [0002](0002-pieces-and-holders.md) (where the indexer and the reader run and who holds them: one shared installation for each vendor and customer, apart from the products) and [0012](0012-search-and-the-reader-api.md) (the index and the reader API: a PostgreSQL index rebuilt by `audit reindex`, with no copy of the record and no full-text table over content), and their Status lines now say so.
 
 ## 1. Context and decision
 
@@ -16,7 +16,7 @@ Three needs push against that:
 - A person acts in several products. An investigation needs one timeline of that person, not one search per product.
 - A customer has its own rules for where its records live and how long they stay. One customer's rules must not apply to another.
 
-### Decision (proposed)
+### Decision
 
 - **Each emitting project keeps its own writer.** It seals and writes to its own write-once archive. The bucket, the log keys, the stream and the fence are as in [0002](0002-pieces-and-holders.md) and [0008](0008-the-log.md).
 - **One shared audit installation for each vendor and customer.** It holds an indexer that reads the archives of that pair's projects, a PostgreSQL index, and a search API.

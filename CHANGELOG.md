@@ -4,6 +4,33 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.26.0 - 2026-12-15
+
+One version for the whole repository: every library is tagged 0.26.0, changed or not.
+
+Libraries that changed since v0.25.2:
+- `emitter`
+
+### Added
+
+- **The emitter is a block** ([0040](docs/decisions/0040-the-emitter-is-a-block.md)). A process that is not in Go can now emit through a Go process that serves the emitter on a UNIX socket, beside the product. New in the `emitter` module:
+  - **The contract** `audit.emitter.v1alpha1.EmitterService` (`emitter/proto`, generated Go code committed in `emitter/gen`, made by `just gen`; `emitter/proto` joins the buf module list): one RPC for each call of the library, `Emit`, `EmitRequired`, `EmitBlocking`, `EmitBlockingBestEffort`, `BuildMessage` and `SendMessage`. The event mirrors `emitter.Event` field for field and adds no meaning. No request carries an identity: the caller is the socket guard's.
+  - **The handler** `emitter/emitterblock`: a thin mapping onto the Go emitter that asks the host's rules before every call (`AllowAll` for a sidecar behind the guard), passes the emitter's refusals through unchanged with their code, reason and field path, and adds a short closed list of its own (`rule`, `upstream`, `canceled`, `deadline`, `internal`). No text of a cause reaches the caller.
+  - **The kit** `emitter/conformance`: the cases that the handler, and any other implementation of the service, must pass. It holds the service to the library: a call through the service must send the same bytes as the library and refuse with the same code, reason and path. The repository runs it in-process and over a UNIX socket.
+  - **The table file and its loader.** An action table has a file form, one JSON document of rows and schemas, and `emitterblock.LoadTable` and `ParseTable` read it strictly (an unknown member, a repeated key, another version, a word that is not the table's own, data after the document and a file over 8 MiB are refused). A sidecar loads it once, at its start.
+  - The page is [emitter block](docs/reference/emitter-block.md), and the emitter README says how to use the emitter from a process that is not in Go. The Rust crate stays a library, and the process that serves the contract is not in this repository. REQ-AUDIT-012 is withdrawn and replaced by REQ-AUDIT-277: the emitter is the library inside each application, or the same library behind the emitter block in a sidecar of that application's pod.
+
+### Changed
+
+- **The `emitter` module requires `github.com/truvity/atoom/socket v0.13.0`** (and `golang.org/x/sys` indirectly), for the peer of a socket in the host's rules, and carries `protoc-gen-connect-go` as a Go tool for `just gen`. No change to the library's own API.
+
+### Documentation
+
+- **[Record 0038](docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md).** A seal host accepts workload tokens from a configured list of issuers, each with its own list of canonical workload names and only the seal host's own audience. A verified caller is recorded by name, with the issuer in an optional member. It is accepted, a design with no build yet, and partly supersedes 0031, 0002 and 0013, whose Status lines now say so.
+- **[Record 0039](docs/decisions/0039-the-receiving-gate-records-the-verified-caller.md).** The gate that accepts a workload token records the verified caller (issuer, canonical name, audience and token id), and every refusal, since no issuer of ours exists to record a mint. It is accepted, a design with no build yet.
+- **Status lines.** The Status line of 0038 points at the Status lines it changed, and the decisions README gains the rows of 0038, 0039 and 0040 and of the records they change.
+
+
 ## v0.25.2 - 2026-12-12
 
 One version for the whole repository: every library is tagged 0.25.2, changed or not.

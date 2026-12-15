@@ -20,13 +20,30 @@ A security record is an OCSF event of a core class of the pinned version, writte
 | `metadata.profiles` | Every OCSF profile whose attributes the record uses | The action table |
 | `time` | The time of the event, in integer milliseconds | The emitter |
 | `status_id`, `status_code` | The outcome and its closed reason | The component |
-| `actor.user.uid`, `actor.user.type_id` | The emitting component and its kind (1 user, 2 operator, 3 component, 4 workload or client) | The emitter |
+| `actor.user.uid`, `actor.user.type_id` | The emitting component and its kind (1 user, 2 operator, 3 component, 4 workload or client). For a caller that a gate or a seal host verified: its [canonical workload name](#a-verified-workload-caller), in clear, and type 4 | The emitter |
 | `unmapped.<product>` | The product's own facts, in one closed object | The action table |
 
 - **Pseudonyms.** A person is `p1.<YYYYMM>.<value>`, never a name. See [pseudonyms](#pseudonyms).
 - **The project and the log are not fields.** They belong to the log.
 - **Lean.** Enum ids carry no captions, except `activity_name` for activity 99 or where the table names one. There are no `observables`, enrichments or `raw_data`. The only `unmapped` key is the product's name.
 - **Class attributes.** The attributes that a class requires, and the constants used where nothing is known, are in [0004](../decisions/0004-the-record-format.md#the-attributes-a-class-requires).
+
+## A verified workload caller
+
+A caller that a gate or a seal host verified is the actor of the record ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md); the owner kept type 4, its question 4).
+
+| Member | Holds |
+|---|---|
+| `actor.user.uid` | The canonical workload name, `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>`, in clear. It is not a pseudonym and needs no key: it names a ServiceAccount of the platform's catalogue. |
+| `actor.user.type_id` | 4, "workload or client". **An extension beyond OCSF 1.9.0's user types** (0, 1, 2, 3 and 99); a tool that checks the type strictly against 1.9.0 will not know it. |
+| `unmapped.<product>.issuer` | Optional. The issuer that verified the caller, as the type `ident`. The member's name is the product's to choose (`issuer` is the name of the examples). A new optional member of the table is a minor release of the catalogue ([0004](../decisions/0004-the-record-format.md#one-product-object)). |
+| `src_endpoint.name` | Unchanged: the name the transport gave. The type `source` refuses `:`, `/` and `@`, so a canonical name cannot go there. |
+
+**The canonical name is held to its form, strictly,** by the emitters before they send and by the writer before it stores: the scheme `spiffe://`; a trust domain of dot-separated DNS labels; then exactly the four pairs `k8s/<cluster>/ns/<namespace>/sa/<sa>`, in that order; the cluster and the namespace one DNS label each, the ServiceAccount one or more dot-separated DNS labels; a DNS label is 1 to 63 of `a-z`, `0-9` and `-`, beginning and ending with a letter or a digit; at most 256 bytes in all. A port, a user, a query, a fragment, a wildcard, an upper-case letter, an empty segment and a trailing slash are refused. A pseudonym (`p1.`...), an e-mail address and a component name are not canonical names, so a pseudonymised type 4 uid is refused. The emitters refuse with the reason `schema` and the path `actor.user.uid`; the writer refuses the record with the same reason and path. The shared vectors (`emitter/vectors/record-vectors.json`: `workload_names`, the verified-caller cases and refusals) run through both emitters and the writer.
+
+**The pseudonym rule stays** for a person and for a workload or a client that is the *subject* of a record: the `user` object of an Authentication record or `resources[].uid` of an API Activity record, with type 3 ([0011](../decisions/0011-evidence-encryption-and-pseudonyms.md#pseudonyms)).
+
+**The writer's rule about the actor.** For type 3 the actor is still the emitter that the transport saw, so one component cannot write as another. For type 4 the actor is the verified caller and not the emitter, so the writer holds the uid to the canonical form and does not compare it with the emitter. **Open: which emitters may write a type 4 actor** is for the record that says who writes the gate's record (a separate proposal, named 0039 in [0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md#how-a-record-names-a-verified-caller)); until it is decided, any emitter of the product that the transport lets write may name a workload.
 
 ## The emitter's field
 

@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::record::{RecordInput, build_record, validate_event};
 use crate::table::{Activity, DEFS_NAME, Row, Table};
 use crate::tests::{arr, parse, refusal_of, text};
-use crate::{Action, Event, Status};
+use crate::{Action, Event, LostNote, Status};
 
 /// The rows of the example table: one action of API Activity.
 static ROWS: &[Row] = &[Row {
@@ -25,15 +26,16 @@ static ROWS: &[Row] = &[Row {
 }];
 
 /// The schemas of the example table, in the shape a generator makes: the record's product object is closed, and the note
-/// of lost facts is allowed in it.
+/// of lost facts is allowed in it. The member `issuer`, of the type `ident`, is optional: it is the member of record 0038 that
+/// names the issuer that verified a workload caller.
 static SCHEMAS: &[(&str, &str)] = &[
     (
         DEFS_NAME,
-        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","$defs":{"word":{"type":"string","pattern":"^[a-z][a-z0-9_.-]{0,63}$"},"lost":{"type":"object","additionalProperties":false,"required":["process","since","total"],"properties":{"process":{"type":"string","pattern":"^[0-9a-f]{16}$"},"since":{"type":"integer","minimum":0,"maximum":9007199254740991},"total":{"type":"integer","minimum":1,"maximum":9007199254740991}}}}}"#,
+        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","$defs":{"ident":{"type":"string","pattern":"^[A-Za-z0-9._:/+=@~*-]{1,256}$"},"word":{"type":"string","pattern":"^[a-z][a-z0-9_.-]{0,63}$"},"lost":{"type":"object","additionalProperties":false,"required":["process","since","total"],"properties":{"process":{"type":"string","pattern":"^[0-9a-f]{16}$"},"since":{"type":"integer","minimum":0,"maximum":9007199254740991},"total":{"type":"integer","minimum":1,"maximum":9007199254740991}}}}}"#,
     ),
     (
         "key.sign.schema.json",
-        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["metadata"],"properties":{"metadata":{"type":"object","required":["event_code"],"properties":{"event_code":{"const":"key.sign"}}},"unmapped":{"type":"object","additionalProperties":false,"properties":{"example":{"type":"object","additionalProperties":false,"properties":{"key_id":{"$ref":"defs.schema.json#/$defs/word"},"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}}}}}"#,
+        r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["metadata"],"properties":{"metadata":{"type":"object","required":["event_code"],"properties":{"event_code":{"const":"key.sign"}}},"unmapped":{"type":"object","additionalProperties":false,"properties":{"example":{"type":"object","additionalProperties":false,"properties":{"key_id":{"$ref":"defs.schema.json#/$defs/word"},"issuer":{"$ref":"defs.schema.json#/$defs/ident"},"lost":{"$ref":"defs.schema.json#/$defs/lost"}}}}}}}"#,
     ),
 ];
 
@@ -273,4 +275,95 @@ fn the_policy_is_fast_on_every_case_of_the_corpus() {
         "{:?}",
         start.elapsed()
     );
+}
+
+/// The record of an event of the example table, as the emitter builds it.
+fn record_of(ev: &Event) -> Vec<u8> {
+    build_record(&RecordInput {
+        product: "example",
+        component: "key",
+        scope: "dev",
+        release: "0.0.0-test",
+        uid: "01950000-0000-7000-8000-000000000001",
+        time_ms: 1_793_750_400_000,
+        correlation: None,
+        pseudonym: None,
+        ev,
+        lost: LostNote::default(),
+    })
+    .unwrap()
+}
+
+/// verifies: REQ-AUDIT-090, REQ-AUDIT-099
+///
+/// A verified workload caller (record 0038) is the actor of the record: its canonical name in clear, type 4, and the issuer that
+/// verified it is an optional member of the product object. The member is present, absent or malformed; a malformed one is
+/// refused with the path of the member and never its value. The transport's name of the peer stays `src_endpoint.name`.
+#[test]
+fn a_verified_workload_caller_is_the_actor_and_the_issuer_is_an_optional_member() {
+    const NAME: &str = "spiffe://example.org/k8s/prod/ns/billing/sa/api";
+    let t = example_table();
+    let object = |issuer: Option<Value>| {
+        let mut m = serde_json::Map::new();
+        m.insert("key_id".into(), "k1".into());
+        if let Some(i) = issuer {
+            m.insert("issuer".into(), i);
+        }
+        m
+    };
+    for issuer in [Some(Value::from("https://issuer.example/oidc")), None] {
+        let mut ev = sign();
+        ev.verified_caller = NAME.into();
+        ev.product_object = object(issuer.clone());
+        validate_event(&ev, "example").unwrap();
+        let rec = record_of(&ev);
+        t.validate(&rec).unwrap();
+        let v: Value = serde_json::from_slice(&rec).unwrap();
+        assert_eq!(v["actor"]["user"]["uid"], NAME);
+        assert_eq!(v["actor"]["user"]["type_id"], 4);
+        assert_eq!(v["src_endpoint"]["name"], "signer");
+        assert_eq!(v["unmapped"]["example"].get("issuer").cloned(), issuer);
+    }
+    // Without a verified caller the actor is the component.
+    let v: Value = serde_json::from_slice(&record_of(&sign())).unwrap();
+    assert_eq!(v["actor"]["user"]["uid"], "key@dev");
+    assert_eq!(v["actor"]["user"]["type_id"], 3);
+    // A malformed issuer is refused by the schema, with the path of the member and no value.
+    for bad in [
+        Value::from("an issuer"),
+        Value::from(""),
+        Value::from("a".repeat(257)),
+        Value::from(7),
+    ] {
+        let mut ev = sign();
+        ev.verified_caller = NAME.into();
+        let mut rec: Value = serde_json::from_slice(&record_of(&ev)).unwrap();
+        rec["unmapped"] = serde_json::json!({"example": {"issuer": bad}});
+        let e = t.validate(rec.to_string().as_bytes()).unwrap_err();
+        let (reason, path) = refusal_of(&e);
+        assert_eq!(reason, "schema");
+        assert!(path.starts_with("record/unmapped/example/issuer"), "{path}");
+        assert!(!e.to_string().contains("an issuer"), "{e}");
+    }
+    // A verified caller that is not a canonical name is refused by the emitter, with the path of the actor and no value.
+    for bad in [
+        "p1.202611.AAAAAAAAAAAAAAAAAAAAAA",
+        "key@dev",
+        "alice@example.com",
+        "spiffe://example.org/k8s/prod/ns/billing",
+        "spiffe://example.org/k8s/prod/ns/*/sa/api",
+    ] {
+        let mut ev = sign();
+        ev.verified_caller = bad.into();
+        let e = validate_event(&ev, "example").unwrap_err();
+        let (reason, path) = refusal_of(&e);
+        assert_eq!(
+            (reason.as_str(), path.as_str()),
+            ("schema", "actor.user.uid")
+        );
+        assert!(
+            !e.to_string().contains("AAAA") && !e.to_string().contains("alice"),
+            "{e}"
+        );
+    }
 }

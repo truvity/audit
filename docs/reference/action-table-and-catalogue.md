@@ -45,6 +45,8 @@ A field that is not in a row is refused: the object is closed. `lost` is in no r
 
 **Rules for a change.** Within a major version of a product, a member is only added, never removed or retyped, and a new member is optional. A meter is never renamed, retyped or dropped without being retired. CI compares the new table with the previous release's and fails on a breaking change, and on any use of an item that the pinned OCSF version deprecates.
 
+**The issuer of a verified caller.** An action whose record may name a caller that a gate or a seal host verified declares one optional member of its `fields`, of the type `ident`, for the issuer that verified it ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md); the record format says the rest, in [a verified workload caller](record-format.md#a-verified-workload-caller)). The member's name is the product's. It is a new optional member, so it is a minor release of the catalogue, and a writer that reads the older catalogue refuses a record that carries it until the catalogue is published. The generator is not here yet (above), so the member is declared in the product's table; the emitters' examples declare it as `issuer`. The actor of such a record is not in the schemas, which hold the product object only, so the generated schemas accept `actor.user.type_id` 4 as they accept 3; the emitters and the writer hold the actor to its form.
+
 **The check.** CI fails while a generated file differs from what the table makes. It also fails when a component emits an action that the table lacks, when a row has no emitter, and when the catalogue in an installation differs from the table.
 
 ## The class mapping

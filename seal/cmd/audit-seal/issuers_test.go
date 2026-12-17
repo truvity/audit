@@ -102,6 +102,8 @@ func (e *listEnv) mintFile(t *testing.T, iss *sockettest.Issuer, kid, sub string
 // caller; a token of another audience or of a cloud's default audience, of an issuer not on the list, longer than its issuer's cap,
 // expired, with a bad signature, or signed with an algorithm the issuer's entry does not list is refused with the reason token. The audience
 // is the seal host's own for every issuer.
+//
+// verifies: REQ-AUDIT-263
 func TestServeWithAListOfIssuers(t *testing.T) {
 	e := newListEnv(t)
 	s := e.startList(t)
@@ -168,6 +170,8 @@ func TestServeWithAListOfIssuers(t *testing.T) {
 // TestAListStaysReadyWhileOneIssuerIsDown: each issuer has its own key set (record 0038, choice 2). While the cloud's key set cannot be
 // fetched, its callers are answered unavailable with the reason keys and the cluster's callers are served, and the seal host stays ready,
 // so that one issuer's outage does not take it out of its Service.
+//
+// verifies: REQ-AUDIT-263
 func TestAListStaysReadyWhileOneIssuerIsDown(t *testing.T) {
 	e := newListEnv(t)
 	e.cloud.SetFailing(true)
@@ -188,6 +192,18 @@ func TestAListStaysReadyWhileOneIssuerIsDown(t *testing.T) {
 	}
 }
 
+// TestAListIsNotReadyWithoutTheWritersIssuer: the readiness asks for the key set of an issuer that vouches for the writer (here the
+// cluster's), not for any issuer's; with the cloud's up and the cluster's down, GET /readyz answers 503.
+func TestAListIsNotReadyWithoutTheWritersIssuer(t *testing.T) {
+	e := newListEnv(t)
+	e.iss.SetFailing(true)
+	e.startList(t)
+	time.Sleep(500 * time.Millisecond)
+	if code, _ := e.probe(t, "/readyz"); code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz with the writer's issuer down and the cloud's up: %d", code)
+	}
+}
+
 // usageCase is one command line of a usage test and a part of the error it wants.
 type usageCase struct {
 	name string
@@ -199,6 +215,8 @@ type usageCase struct {
 // beside the list; callers and --self that are not canonical names; no writer, two writers, or a role for the seal host's own name; a
 // subject of an issuer the list does not name, an issuer that vouches for nobody, a subject whose name has no role and a caller no subject
 // maps to; an entry without its algorithms, or with one outside RS256, ES256 and ES384; and the list on the socket.
+//
+// verifies: REQ-AUDIT-265, REQ-AUDIT-266
 func TestIssuerListUsage(t *testing.T) {
 	e := &listEnv{netEnv: &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock",
 		listen: "127.0.0.1:8443", health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://cluster.example.com", CAFile: "/tmp/issuer.pem"}},
@@ -246,6 +264,12 @@ func TestIssuerListUsage(t *testing.T) {
 		{"a caller of no subject", with("--caller", "spiffe://example.org/k8s/dev-3/ns/x/sa/y=emitter"), "no --issuer-subject maps a subject to it"},
 		{"an entry without alg", with("--issuer", "name=more,iss=https://more.example"), "alg= is required"},
 		{"an HMAC algorithm", with("--issuer", "name=more,iss=https://more.example,alg=HS256"), "RS256, ES256 or ES384"},
+		{"a cap above an hour", with("--issuer", "name=long,iss=https://long.example,alg=RS256,max-lifetime=2h"), "is above 1h0m0s"},
+		{"a jwks-url twice", with("--issuer", "name=dup,iss=https://dup.example,alg=ES256,jwks-url="+e.cloud.JWKSURL()), "jwks-url " + e.cloud.JWKSURL() + " is given twice"},
+		{"two clusters of one issuer", with("--issuer-subject", "cluster:system:serviceaccount:example-b:app=spiffe://example.org/k8s/dev-2/ns/example-b/sa/app"),
+			"the issuer cluster vouches for the cluster dev-1 of example.org; the subject system:serviceaccount:example-b:app maps to the cluster dev-2"},
+		{"the seal host's account in another cluster", with("--issuer-subject",
+			"cloud:system:serviceaccount:example-a:audit-seal=spiffe://example.org/k8s/dev-2/ns/example-a/sa/audit-seal"), "the seal host's own (--self"},
 		{"a default ServiceAccount subject", with("--issuer-subject", "cluster:system:serviceaccount:example-a:default="+writerName), "default ServiceAccount"},
 		{"a subject of another account", with("--issuer-subject", "cluster:system:serviceaccount:example-a:audit-seal="+writerName), "maps only to its own namespace"},
 		{"a subject twice", with("--issuer-subject", "cluster:"+writerSub+"="+writerName), "given twice"},
@@ -266,6 +290,13 @@ func TestIssuerListUsage(t *testing.T) {
 	if _, err := parseServe(append(append([]string(nil), one...), "--caller", emitterName+"=emitter"), io.Discard); err == nil ||
 		!strings.Contains(err.Error(), "beside a ServiceAccount") {
 		t.Errorf("a canonical caller with --token-issuer: %v", err)
+	}
+	// Canonical callers alone, with no ServiceAccount beside them, reach the refusal of the one issuer's own check.
+	canonicalOnly := (&netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", listen: "127.0.0.1:8443",
+		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}).args(writerName + "=writer")
+	if _, err := parseServe(canonicalOnly, io.Discard); err == nil ||
+		!strings.Contains(err.Error(), "a canonical name is a caller of a list of issuers (--issuer): with --token-issuer the callers are sa:") {
+		t.Errorf("canonical callers alone with --token-issuer: %v", err)
 	}
 
 	// The socket refuses the list.

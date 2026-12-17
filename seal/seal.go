@@ -1,6 +1,7 @@
 // Package seal is audit's host of atoom's seal block (record 0020, "The seal host"): the purposes audit declares to the block
 // (record 0011), the roles of its callers, and its rules, which decide every call by the role of the caller's identity: its uid on the
-// UNIX socket, or its ServiceAccount on the network listener, proved by a projected token (record 0031).
+// UNIX socket, or on the network listener its ServiceAccount, proved by a projected token of one issuer (record 0031), or its canonical
+// workload name, mapped from the issuer and the subject of a token that one of a list of issuers signed (record 0038).
 //
 // The command audit-seal (cmd/audit-seal) links the block with its key and store drivers and serves it on a UNIX socket or on the
 // network listener. This package holds what the command decides with, so that the rules are tested apart from the transport.
@@ -74,14 +75,22 @@ func (r Role) planned() bool { return r == RoleIndexer || r == RoleReader }
 // known says whether a role may be given to an identity.
 func (r Role) known() bool { return r == RoleWriter || r == RoleEmitter }
 
-// Callers maps the identity of each caller to its role (record 0031, "What audit changes"): a uid on the UNIX socket, or a
-// ServiceAccount, "sa:<namespace>/<name>", on the network listener. One seal host serves one of the two, so a map holds uids or
-// ServiceAccounts, never both. An identity that is not in it is refused before its message is read. The zero value is empty and
-// ready.
+// Callers maps the identity of each caller to its role (record 0031, "What audit changes"): a uid on the UNIX socket; on the network
+// listener a ServiceAccount, "sa:<namespace>/<name>", with one issuer, or a canonical workload name,
+// "spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>", with a list of issuers (record 0038, C3 amended). A map holds one of
+// the three kinds, never two. An identity that is not in it is refused before its message is read. The zero value is empty and ready.
 type Callers struct {
 	uids     map[uint32]Role
 	accounts map[string]Role
+	names    map[string]Role
+	// byWorkload is who an authenticated workload is, by its issuer and the parts of its canonical name: set by Bind from the list of
+	// issuers. Without it no workload has a canonical name, and every one is refused.
+	byWorkload map[workloadKey]string
 }
+
+// workloadKey is what the network listener hands on of a workload that a list of issuers verified: its issuer and the parts of its
+// canonical name. The trust domain is not handed on, so Bind refuses two names of one issuer that differ only in it.
+type workloadKey struct{ issuer, cluster, namespace, sa string }
 
 // The uids that no role may be given: root, and the overflow uid that the kernel reports for a uid it cannot map (nobody), which many
 // unrelated processes share.
@@ -97,13 +106,13 @@ const AccountPrefix = "sa:"
 // runs as it (record 0031, C3).
 const DefaultAccount = "default"
 
-// Add adds one caller in the form of the flag --caller: UID=ROLE, or sa:<namespace>/<name>=ROLE. An identity given twice, root, the
-// overflow uid, a namespace's default ServiceAccount, a wildcard or a name Kubernetes would not take, a role that is not a role, a role
-// that is planned, and a uid beside a ServiceAccount are refused.
+// Add adds one caller in the form of the flag --caller: UID=ROLE, sa:<namespace>/<name>=ROLE, or CANONICAL=ROLE. An identity given
+// twice, root, the overflow uid, a namespace's default ServiceAccount, a wildcard or a name Kubernetes would not take, a canonical name
+// the emitter's rule refuses, a role that is not a role, a role that is planned, and two kinds of identity in one map are refused.
 func (c *Callers) Add(s string) error {
 	id, r, ok := cutLast(s, "=")
 	if !ok || id == "" || r == "" {
-		return errors.New("want UID=ROLE or sa:<namespace>/<name>=ROLE")
+		return errors.New("want UID=ROLE, sa:<namespace>/<name>=ROLE or spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE")
 	}
 	role := Role(r)
 	switch {
@@ -112,6 +121,27 @@ func (c *Callers) Add(s string) error {
 	case !role.known():
 		return fmt.Errorf("unknown role %q (%s or %s)", r, RoleWriter, RoleEmitter)
 	}
+	if strings.HasPrefix(id, CanonicalPrefix) {
+		name, err := ParseCanonical(id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case len(c.uids) > 0:
+			return errors.New("a canonical name beside a uid: a seal host serves the socket (uids) or the network, not both")
+		case len(c.accounts) > 0:
+			return errors.New("a canonical name beside a ServiceAccount: with one issuer (--token-issuer) the callers are " +
+				"ServiceAccounts, with a list of issuers (--issuer) canonical names")
+		}
+		if _, dup := c.names[name]; dup {
+			return fmt.Errorf("the canonical name %s is named twice", name)
+		}
+		if c.names == nil {
+			c.names = map[string]Role{}
+		}
+		c.names[name] = role
+		return nil
+	}
 	if strings.HasPrefix(id, AccountPrefix) {
 		account, err := ParseAccount(id)
 		if err != nil {
@@ -119,6 +149,10 @@ func (c *Callers) Add(s string) error {
 		}
 		if len(c.uids) > 0 {
 			return errors.New("a ServiceAccount beside a uid: a seal host serves the socket (uids) or the network (ServiceAccounts), not both")
+		}
+		if len(c.names) > 0 {
+			return errors.New("a ServiceAccount beside a canonical name: with one issuer (--token-issuer) the callers are " +
+				"ServiceAccounts, with a list of issuers (--issuer) canonical names")
 		}
 		if _, dup := c.accounts[account]; dup {
 			return fmt.Errorf("the ServiceAccount %s is named twice", account)
@@ -141,6 +175,9 @@ func (c *Callers) Add(s string) error {
 	}
 	if len(c.accounts) > 0 {
 		return errors.New("a uid beside a ServiceAccount: a seal host serves the socket (uids) or the network (ServiceAccounts), not both")
+	}
+	if len(c.names) > 0 {
+		return errors.New("a uid beside a canonical name: a seal host serves the socket (uids) or the network, not both")
 	}
 	if _, dup := c.uids[uint32(uid)]; dup {
 		return fmt.Errorf("the uid %d is named twice", uid)
@@ -213,10 +250,13 @@ func dnsSubdomain(s string) bool {
 }
 
 // Len is the number of callers.
-func (c Callers) Len() int { return len(c.uids) + len(c.accounts) }
+func (c Callers) Len() int { return len(c.uids) + len(c.accounts) + len(c.names) }
 
-// Network says whether the callers are ServiceAccounts, the callers of the network listener.
-func (c Callers) Network() bool { return len(c.accounts) > 0 }
+// Network says whether the callers are ServiceAccounts or canonical names, the callers of the network listener.
+func (c Callers) Network() bool { return len(c.accounts) > 0 || len(c.names) > 0 }
+
+// Canonical says whether the callers are canonical names, the callers of a seal host with a list of issuers (record 0038).
+func (c Callers) Canonical() bool { return len(c.names) > 0 }
 
 // RoleOfUID is the role of a uid, or "" when it has none.
 func (c Callers) RoleOfUID(uid uint32) Role { return c.uids[uid] }
@@ -224,17 +264,42 @@ func (c Callers) RoleOfUID(uid uint32) Role { return c.uids[uid] }
 // RoleOfAccount is the role of a ServiceAccount, sa:<namespace>/<name>, or "" when it has none.
 func (c Callers) RoleOfAccount(account string) Role { return c.accounts[account] }
 
-// CheckNetwork holds record 0031's rules of the callers of the network listener, which need the whole map (C3): the seal host's own
-// ServiceAccount, self, has no role, and exactly one ServiceAccount is a writer, so that another project's writer cannot sign this
-// project's checkpoints.
+// RoleOfName is the role of a canonical workload name, or "" when it has none.
+func (c Callers) RoleOfName(name string) Role { return c.names[name] }
+
+// NameOf is the canonical name of a workload that the authenticator of a list of issuers verified, by the list Bind took, or "" when
+// it has none: a subject the issuer's entry does not list, or a workload of another authenticator.
+func (c Callers) NameOf(w atoomsocket.Workload) string {
+	if w.Namespace == "" || w.ServiceAccount == "" {
+		return ""
+	}
+	return c.byWorkload[workloadKey{w.Issuer, w.Cluster, w.Namespace, w.ServiceAccount}]
+}
+
+// RoleOfWorkload is the role of a workload the network listener verified: by its canonical name with a list of issuers, by its
+// ServiceAccount with one issuer; "" when it has none.
+func (c Callers) RoleOfWorkload(w atoomsocket.Workload) Role {
+	if c.Canonical() {
+		return c.names[c.NameOf(w)]
+	}
+	return c.accounts[w.String()]
+}
+
+// CheckNetwork holds the rules of the callers of the network listener that need the whole map (record 0031, C3, and record 0038, C3
+// amended): the seal host's own identity, self (a ServiceAccount, or a canonical name with a list of issuers), has no role, and exactly
+// one identity is the writer, whichever issuer vouches for it, so that another project's writer cannot sign this project's checkpoints.
 func (c Callers) CheckNetwork(self string) error {
-	if r := c.accounts[self]; r != "" {
-		return fmt.Errorf("%s=%s: the seal host's own ServiceAccount may not be a caller: it holds the cloud role of the keys "+
-			"(records 0011 and 0031)", self, r)
+	m, kind := c.accounts, "ServiceAccount"
+	if c.Canonical() {
+		m, kind = c.names, "canonical name"
+	}
+	if r := m[self]; r != "" {
+		return fmt.Errorf("%s=%s: the seal host's own %s may not be a caller: it holds the cloud role of the keys "+
+			"(records 0011 and 0031)", self, r, kind)
 	}
 	var writers []string
-	for _, a := range slices.Sorted(maps.Keys(c.accounts)) {
-		if c.accounts[a] == RoleWriter {
+	for _, a := range slices.Sorted(maps.Keys(m)) {
+		if m[a] == RoleWriter {
 			writers = append(writers, a)
 		}
 	}
@@ -242,14 +307,48 @@ func (c Callers) CheckNetwork(self string) error {
 	case 1:
 		return nil
 	case 0:
-		return errors.New("no ServiceAccount is the writer: a seal host on the network serves exactly one project's writer")
+		return fmt.Errorf("no %s is the writer: a seal host on the network serves exactly one project's writer", kind)
 	default:
 		return fmt.Errorf("%d writers (%s): a seal host on the network serves exactly one project's writer", len(writers),
 			strings.Join(writers, ", "))
 	}
 }
 
-// String is the map as the flag spells it, sorted: uids by number, ServiceAccounts by name.
+// Bind takes the list of issuers that verifies the callers, which are canonical names (record 0038): every caller is the name of at
+// least one subject of an issuer, and every subject maps to a caller with a role. Two names that one issuer would hand on alike (they
+// differ only in the trust domain) are refused. Until Bind, no workload has a name and every one is refused.
+func (c *Callers) Bind(is *Issuers) error {
+	if !c.Canonical() {
+		return errors.New("with a list of issuers (--issuer) the callers are canonical names, " + CanonicalPrefix +
+			"<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE")
+	}
+	if err := is.Check(); err != nil {
+		return err
+	}
+	by := map[workloadKey]string{}
+	for _, s := range is.subjects {
+		if c.names[s.name] == "" {
+			return fmt.Errorf("--issuer-subject %s:%s maps to %s, which has no role: give it one with --caller, or leave the subject out",
+				s.label, s.subject, s.name)
+		}
+		_, cluster, ns, sa := canonicalParts(s.name)
+		k := workloadKey{is.issuerOf(s.label), cluster, ns, sa}
+		if o, ok := by[k]; ok && o != s.name {
+			return fmt.Errorf("the issuer %s vouches for %s and %s, which differ only in the trust domain", s.label, o, s.name)
+		}
+		by[k] = s.name
+	}
+	mapped := is.Names()
+	for _, n := range slices.Sorted(maps.Keys(c.names)) {
+		if _, ok := slices.BinarySearch(mapped, n); !ok {
+			return fmt.Errorf("--caller %s=%s: no --issuer-subject maps a subject to it, so it could never call", n, c.names[n])
+		}
+	}
+	c.byWorkload = by
+	return nil
+}
+
+// String is the map as the flag spells it, sorted: uids by number, ServiceAccounts and canonical names by name.
 func (c Callers) String() string {
 	parts := make([]string, 0, c.Len())
 	for _, u := range slices.Sorted(maps.Keys(c.uids)) {
@@ -258,17 +357,21 @@ func (c Callers) String() string {
 	for _, a := range slices.Sorted(maps.Keys(c.accounts)) {
 		parts = append(parts, a+"="+string(c.accounts[a]))
 	}
+	for _, n := range slices.Sorted(maps.Keys(c.names)) {
+		parts = append(parts, n+"="+string(c.names[n]))
+	}
 	return strings.Join(parts, ",")
 }
 
-// Allow is the guard of the seal port: on the socket, a uid with a role may call; on the network listener, a ServiceAccount with a
-// role, as the token proved it. Any other caller is refused with the reason caller before its message is read.
+// Allow is the guard of the seal port: on the socket, a uid with a role may call; on the network listener, a ServiceAccount or a
+// canonical name with a role, as the token proved it. Any other caller is refused with the reason caller before its message is read: a
+// subject the issuer's entry does not list among them (record 0038).
 func (c Callers) Allow() atoomsocket.Allow {
 	if !c.Network() {
 		return atoomsocket.AllowUIDs(slices.Collect(maps.Keys(c.uids))...)
 	}
 	return atoomsocket.AllowCaller(func(caller atoomsocket.Caller, _ string) string {
-		if caller.Kind == atoomsocket.CallerWorkload && c.accounts[caller.Workload.String()] != "" {
+		if caller.Kind == atoomsocket.CallerWorkload && c.RoleOfWorkload(caller.Workload) != "" {
 			return ""
 		}
 		return atoomsocket.ReasonCaller
@@ -300,9 +403,19 @@ func (c Callers) roleOf(ctx context.Context) (Role, bool) {
 	case atoomsocket.CallerUnix:
 		return c.uids[caller.Peer.UID], true
 	case atoomsocket.CallerWorkload:
-		return c.accounts[caller.Workload.String()], true
+		return c.RoleOfWorkload(caller.Workload), true
 	}
 	return "", false
+}
+
+// Name names the caller of ctx for a log line: its canonical name when a list of issuers verified it, otherwise as CallerName does.
+func (c Callers) Name(ctx context.Context) string {
+	if caller, ok := atoomsocket.CallerFromContext(ctx); ok && caller.Kind == atoomsocket.CallerWorkload && c.Canonical() {
+		if n := c.NameOf(caller.Workload); n != "" {
+			return n
+		}
+	}
+	return CallerName(ctx)
 }
 
 // CallerName names the caller of ctx for a log line: "uid N" on the socket, "sa:<namespace>/<name>" on the network listener, or ""

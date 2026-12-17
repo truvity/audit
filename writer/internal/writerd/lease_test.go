@@ -557,10 +557,15 @@ func TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice(t *testi
 //
 // verifies: REQ-AUDIT-235
 func TestAStaleWriterFailsAtItsFirstWriteAndSaysWhy(t *testing.T) {
+	staleWriterFails(t, newLeaseStore(storev1alpha1.Durability_DURABILITY_STRICT))
+}
+
+// staleWriterFails is TestAStaleWriterFailsAtItsFirstWriteAndSaysWhy over the lease store st, which holds no lease yet.
+func staleWriterFails(t *testing.T, st Store) {
+	t.Helper()
 	ctx := context.Background()
 	e := newEnv(t)
 	em := emitterOf(t, e)
-	st := newLeaseStore(storev1alpha1.Durability_DURABILITY_STRICT)
 	long := Lease{Duration: time.Minute, Renew: 10 * time.Second, Skew: time.Second}
 	a := e.replica("replica-a", st, long).holder(t)
 	process(t, a, newMessage(t, em, "key.sign", "acme"))
@@ -601,10 +606,15 @@ func TestAStaleWriterFailsAtItsFirstWriteAndSaysWhy(t *testing.T) {
 //
 // verifies: REQ-AUDIT-235, REQ-AUDIT-254
 func TestALostPutOfTheStateNamesTheNewerEpoch(t *testing.T) {
+	lostPutNamesTheNewerEpoch(t, newLeaseStore(storev1alpha1.Durability_DURABILITY_STRICT))
+}
+
+// lostPutNamesTheNewerEpoch is TestALostPutOfTheStateNamesTheNewerEpoch over the lease store st, which holds no lease yet.
+func lostPutNamesTheNewerEpoch(t *testing.T, st Store) {
+	t.Helper()
 	ctx := context.Background()
 	e := newEnv(t)
 	em := emitterOf(t, e)
-	st := newLeaseStore(storev1alpha1.Durability_DURABILITY_STRICT)
 	long := Lease{Duration: time.Minute, Renew: 10 * time.Second, Skew: time.Second}
 	a := e.replica("replica-a", st, long).holder(t)
 	process(t, a, newMessage(t, em, "key.sign", "acme"))

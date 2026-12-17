@@ -24,6 +24,7 @@ require (
 	github.com/truvity/atoom/source/appconfig v0.21.0
 	github.com/truvity/atoom/store v0.21.0
 	github.com/truvity/atoom/store/dynamodb v0.21.0
+	github.com/truvity/atoom/store/postgres v0.21.0
 	github.com/truvity/atoom/transport v0.21.0
 	github.com/truvity/atoom/transport/nats v0.21.0
 	github.com/truvity/atoom/transport/sqs v0.21.0
@@ -55,6 +56,10 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/gowebpki/jcs v1.0.2 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/pgx/v5 v5.12.0 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/minio/highwayhash v1.0.4 // indirect
 	github.com/nats-io/jwt/v2 v2.8.2 // indirect

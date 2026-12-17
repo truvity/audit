@@ -25,7 +25,9 @@ import (
 	"github.com/truvity/atoom/socket"
 	"github.com/truvity/atoom/source/appconfig"
 	storedyn "github.com/truvity/atoom/store/dynamodb"
+	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
 	"github.com/truvity/atoom/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
+	storepg "github.com/truvity/atoom/store/postgres"
 	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 	"github.com/truvity/atoom/transport/nats"
 
@@ -291,15 +293,21 @@ func (h *host) blob(ctx context.Context, f flags) (writerd.Blob, error) {
 	return s3.New(opts)
 }
 
-// lease is the lease of the flags, or nil for a writer without one: the store/dynamodb driver linked in the process, or the socket of a
-// store driver beside it. The writer refuses a store that does not declare strict durability when it starts.
+// lease is the lease of the flags, or nil for a writer without one: the store/dynamodb or store/postgres driver linked in the process,
+// or the socket of a store driver beside it. The writer refuses a store that does not declare strict durability when it starts.
 func (h *host) lease(ctx context.Context, f flags) (*writerd.Lease, error) {
-	var items storev1alpha1connect.ItemServiceClient
+	var items writerd.Store
 	switch f.leaseStore {
 	case "":
 		return nil, nil
 	case leaseSocket:
 		items = storev1alpha1connect.NewItemServiceClient(h.dial(f.leaseSocket), "http://store", call.ClientOptions()...)
+	case leasePostgres:
+		pg, err := h.postgresLease(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		items = pg
 	default:
 		api, err := newDynamoDB(ctx)
 		if err != nil {
@@ -314,6 +322,54 @@ func (h *host) lease(ctx context.Context, f flags) (*writerd.Lease, error) {
 		items = storev1alpha1connect.NewItemServiceClient(hc, "http://store", call.ClientOptions()...)
 	}
 	return &writerd.Lease{Store: items, Duration: f.leaseDuration, Renew: f.leaseRenew, Skew: f.leaseSkew}, nil
+}
+
+// postgresLease links store/postgres in the process on the tables that the deployment made in the schema of the flags. The connection
+// string is read from its file here, once, and never printed; the password file, when named, is read again at each new connection. The
+// pool connects lazily, so building reaches nothing. The writer makes no table, as it makes no stream or consumer: the deployment makes
+// them (atoom's `postgres create-schema`, or the SQL of `postgres schema`). The lease item has no expiry and writes no change log, so
+// the driver's sweeper is not run.
+func (h *host) postgresLease(ctx context.Context, f flags) (writerd.Store, error) {
+	b, err := os.ReadFile(f.leasePostgresDSNFile)
+	if err != nil {
+		return nil, fmt.Errorf("the lease's connection string: %w", err)
+	}
+	dsn := strings.TrimSpace(string(b))
+	if dsn == "" {
+		return nil, fmt.Errorf("the lease's connection string: the file %s is empty", f.leasePostgresDSNFile)
+	}
+	pool, err := storepg.Open(ctx, storepg.Settings{DSN: dsn, PasswordFile: f.leasePostgresPasswordFile})
+	if err != nil {
+		return nil, fmt.Errorf("the lease's PostgreSQL: %w", err)
+	}
+	h.closers = append(h.closers, pool.Close)
+	schema := f.leasePostgresSchema
+	svc, err := storepg.New(storepg.Options{Pool: pool, Schema: schema})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errUsage, err)
+	}
+	hc, stop := socket.InProcess(svc.Handler())
+	h.closers = append(h.closers, stop)
+	return checkedStore{
+		ItemServiceClient: storev1alpha1connect.NewItemServiceClient(hc, "http://store", call.ClientOptions()...),
+		check:             func(ctx context.Context) error { return storepg.CheckSchema(ctx, pool, schema) },
+	}, nil
+}
+
+// checkedStore is a linked store whose Capabilities first asks the server whether it can keep what the driver declares. store/postgres
+// declares strict durability whatever the server it reaches; storepg.CheckSchema refuses a server with fsync off, a standby, and tables
+// that are absent or of another version. The writer reads the capabilities when it starts and when it checks (writerd's strict), so a
+// server that cannot hold the lease stops both, and the lease never runs on it.
+type checkedStore struct {
+	storev1alpha1connect.ItemServiceClient
+	check func(context.Context) error
+}
+
+func (c checkedStore) Capabilities(ctx context.Context, req *connect.Request[storev1alpha1.CapabilitiesRequest]) (*connect.Response[storev1alpha1.CapabilitiesResponse], error) {
+	if err := c.check(ctx); err != nil {
+		return nil, err
+	}
+	return c.ItemServiceClient.Capabilities(ctx, req)
 }
 
 // noS3 stands in for the S3 client while the flags are checked; it is never called.

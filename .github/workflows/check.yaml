@@ -6,7 +6,7 @@
 # - docs: every YAML file parses, every relative markdown link and its anchor resolves, and the requirement rows are well formed
 #   (.github/scripts/check.py).
 # - build and test: every Go module (go.work) and every Rust crate of the workspace, on a runner of each architecture;
-#   nothing is cross-compiled.
+#   nothing is cross-compiled. A PostgreSQL service container serves the writer's lease tests over atoom's store/postgres.
 # - lint: golangci-lint, rustfmt and clippy, the shell scripts and the workflows.
 # - supply chain: the licences of the Rust dependencies (deny.toml) and known advisories (govulncheck, cargo audit).
 # - release rehearsal: the release flow on a throw-away copy with fixture libraries, the table of the programs against the tree, and the
@@ -60,12 +60,30 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    # The PostgreSQL of the writer's lease tests (writer/internal/writerd/lease_postgres_test.go). The image is the multi-arch index of
+    # postgres 18.4-alpine pinned by digest, the one atoom's own store/postgres tests use; the password is a throw-away one of this job.
+    services:
+      postgres:
+        image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+        env:
+          POSTGRES_PASSWORD: local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      # ATOOM_REQUIRE_POSTGRES turns a skipped PostgreSQL test into a failure, so a service that is not there is never a silent pass.
       - run: devbox run -- just build test
+        env:
+          ATOOM_POSTGRES_DSN: postgres://postgres:local@127.0.0.1:5432/postgres?sslmode=disable
+          ATOOM_REQUIRE_POSTGRES: "1"
 
   lint:
     name: lint (Go, Rust, shell, workflows)

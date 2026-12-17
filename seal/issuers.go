@@ -215,12 +215,43 @@ func (is *Issuers) AddSubject(spec string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkSubjectBinding(sub, canonical); err != nil {
+		return err
+	}
 	for _, o := range is.subjects {
 		if o.label == lbl && o.subject == sub {
 			return fmt.Errorf("the subject %s of the issuer %s is given twice", sub, lbl)
 		}
 	}
 	is.subjects = append(is.subjects, subjectEntry{label: lbl, subject: sub, name: canonical})
+	return nil
+}
+
+// k8sSubjectPrefix opens the sub of a Kubernetes ServiceAccount token: system:serviceaccount:<namespace>:<name>.
+const k8sSubjectPrefix = "system:serviceaccount:"
+
+// checkSubjectBinding binds a Kubernetes subject to the workload it names (record 0031, C3, which record 0038 keeps): a subject of the form
+// system:serviceaccount:<namespace>:<name> may map only to a canonical name of that namespace and ServiceAccount, and never to the
+// namespace's default ServiceAccount. Without it the refusals of the default account and of the seal host's own account, which CheckNetwork
+// and ParseCanonical make on the canonical name, would bind to a label and not to the token's identity. Any other subject, such as a
+// cloud issuer's opaque one, is taken as it is.
+func checkSubjectBinding(subject, canonical string) error {
+	rest, ok := strings.CutPrefix(subject, k8sSubjectPrefix)
+	if !ok {
+		return nil
+	}
+	ns, sa, ok := strings.Cut(rest, ":")
+	if !ok || ns == "" || sa == "" || strings.Contains(sa, ":") {
+		return fmt.Errorf("the subject %q is no Kubernetes ServiceAccount: want %s<namespace>:<name>", subject, k8sSubjectPrefix)
+	}
+	if sa == DefaultAccount {
+		return fmt.Errorf("the subject %q is a namespace's default ServiceAccount, which every pod that names no account runs as: "+
+			"give the caller an account of its own", subject)
+	}
+	if _, _, cns, csa := canonicalParts(canonical); cns != ns || csa != sa {
+		return fmt.Errorf("the subject %q maps to %s, which is the ServiceAccount %s of the namespace %s: a Kubernetes subject maps only "+
+			"to its own namespace and ServiceAccount", subject, canonical, csa, cns)
+	}
 	return nil
 }
 

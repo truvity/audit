@@ -246,6 +246,8 @@ func TestIssuerListUsage(t *testing.T) {
 		{"a caller of no subject", with("--caller", "spiffe://example.org/k8s/dev-3/ns/x/sa/y=emitter"), "no --issuer-subject maps a subject to it"},
 		{"an entry without alg", with("--issuer", "name=more,iss=https://more.example"), "alg= is required"},
 		{"an HMAC algorithm", with("--issuer", "name=more,iss=https://more.example,alg=HS256"), "RS256, ES256 or ES384"},
+		{"a default ServiceAccount subject", with("--issuer-subject", "cluster:system:serviceaccount:example-a:default="+writerName), "default ServiceAccount"},
+		{"a subject of another account", with("--issuer-subject", "cluster:system:serviceaccount:example-a:audit-seal="+writerName), "maps only to its own namespace"},
 		{"a subject twice", with("--issuer-subject", "cluster:"+writerSub+"="+writerName), "given twice"},
 		{"an issuer twice", with("--issuer", "name=again,iss="+e.cloud.URL+",alg=ES256"), "given twice"},
 	} {

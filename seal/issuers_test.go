@@ -122,12 +122,81 @@ func TestIssuersAddSubject(t *testing.T) {
 		{"cluster:sub=spiffe://example.org/k8s/dev-1/ns/a/sa/*", "wildcard"},
 		{"cluster:sub=spiffe://example.org/k8s/*/ns/a/sa/w", "wildcard"},
 		{"cluster:sub=spiffe://example.org/k8s/dev-1/ns/a/sa/default", "default ServiceAccount"},
-		{"cluster:system:serviceaccount:example-a:audit-writer=" + emitterName, "given twice"},
+		{"cluster:system:serviceaccount:example-a:audit-writer=spiffe://example.org/k8s/dev-2/ns/example-a/sa/audit-writer", "given twice"},
 	} {
 		if err := is.AddSubject(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: %v, want %q", tc.in, err, tc.want)
 		}
 	}
+}
+
+// TestIssuersAddSubjectBinding: a subject of the form system:serviceaccount:<namespace>:<name> maps only to a canonical name of that
+// namespace and ServiceAccount, and is never the default ServiceAccount, so the refusals of the default and of the seal host's own account
+// bind to the token's identity and not to a label (record 0031, C3). A subject of another form is unchanged.
+//
+// verifies: REQ-AUDIT-265
+func TestIssuersAddSubjectBinding(t *testing.T) {
+	const sub = "cluster:system:serviceaccount:example-a:"
+	for _, tc := range []struct{ name, in, want string }{
+		{"default sa", sub + "default=" + writerName, "default ServiceAccount"},
+		{"default sa of the name", sub + "default=spiffe://example.org/k8s/dev-1/ns/example-a/sa/default", "default ServiceAccount"},
+		{"namespace mismatch", "cluster:system:serviceaccount:example-b:audit-writer=" + writerName, "maps only to its own namespace"},
+		{"sa mismatch", sub + "audit-seal=" + writerName, "maps only to its own namespace"},
+		{"the seal host's own account", sub + "audit-seal=" + emitterName, "maps only to its own namespace"},
+		{"too few parts", "cluster:system:serviceaccount:example-a=" + writerName, "no Kubernetes ServiceAccount"},
+		{"too many parts", sub + "audit-writer:x=" + writerName, "no Kubernetes ServiceAccount"},
+		{"empty namespace", "cluster:system:serviceaccount::audit-writer=" + writerName, "no Kubernetes ServiceAccount"},
+		{"empty sa", sub + "=" + writerName, "no Kubernetes ServiceAccount"},
+		{"nothing after the prefix", "cluster:system:serviceaccount:=" + writerName, "no Kubernetes ServiceAccount"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var is seal.Issuers
+			if err := is.AddSubject(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%q: %v, want %q", tc.in, err, tc.want)
+			}
+			if len(is.Names()) != 0 {
+				t.Fatalf("a refused subject was added: %v", is.Names())
+			}
+		})
+	}
+
+	t.Run("a matching subject", func(t *testing.T) {
+		var is seal.Issuers
+		if err := is.AddSubject(sub + "audit-writer=" + writerName); err != nil {
+			t.Fatal(err)
+		}
+		// Another cluster's name of the same namespace and account is the same workload by another issuer, and is taken.
+		if err := is.AddSubject("cloud:" + "system:serviceaccount:example-a:audit-writer=spiffe://example.org/k8s/dev-2/ns/example-a/sa/audit-writer"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("a subject that is no Kubernetes one", func(t *testing.T) {
+		var is seal.Issuers
+		for _, in := range []string{"cloud:0000-app=" + emitterName, "cloud:system:serviceaccountx:a:b=" + writerName, "cloud:arn:aws:iam::role/x=" + writerName} {
+			if err := is.AddSubject(in); err != nil {
+				t.Errorf("%q: %v", in, err)
+			}
+		}
+	})
+
+	// The seal host's own account: a subject of it can map only to the host's own name, which CheckNetwork refuses a role, and Bind a
+	// subject with no role.
+	t.Run("the seal host's own account bound", func(t *testing.T) {
+		is, c := listOf(t,
+			[]string{"name=cluster,iss=https://cluster.example,alg=RS256"},
+			[]string{sub + "audit-writer=" + writerName, sub + "audit-seal=" + selfName},
+			[]string{writerName + "=writer"})
+		if err := c.Bind(is); err == nil || !strings.Contains(err.Error(), "has no role") {
+			t.Fatalf("Bind: %v, want a subject with no role", err)
+		}
+		_, c = listOf(t,
+			[]string{"name=cluster,iss=https://cluster.example,alg=RS256"},
+			[]string{sub + "audit-writer=" + writerName, sub + "audit-seal=" + selfName},
+			[]string{writerName + "=writer", selfName + "=emitter"})
+		if err := c.CheckNetwork(selfName); err == nil || !strings.Contains(err.Error(), "own canonical name") {
+			t.Fatalf("CheckNetwork: %v, want the seal host's own canonical name refused", err)
+		}
+	})
 }
 
 // TestCallersAddCanonical: a caller of a list of issuers is a canonical name; a canonical name beside a uid or a ServiceAccount, and a

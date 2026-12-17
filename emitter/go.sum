@@ -10,10 +10,10 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/truvity/atoom/common v0.13.0 h1:CbRiLiTt/mo5XmzsK6JKKniZdDbK9geAM12JJsHsNRo=
-github.com/truvity/atoom/common v0.13.0/go.mod h1:j4/sfCnyowvfb+0FP6lFT5tOAU8d/xStWPJZxiy3Rcw=
-github.com/truvity/atoom/socket v0.13.0 h1:Frs95yZ93kTaR3+5U9YFT0jtheNyq7D/Ek4GZCZnA1k=
-github.com/truvity/atoom/socket v0.13.0/go.mod h1:61kBwgOT2QBRpDnN/spMeb6vAwDdOpTbGnBlSg1Z/qg=
+github.com/truvity/atoom/common v0.18.0 h1:e8UejpjmB0vvc/mRZ6BQJQ+mV3e83J7Z4KwvjXmh7Ko=
+github.com/truvity/atoom/common v0.18.0/go.mod h1:qj53YIQ3FtxfAJvxwqiIj+sIhpuAPRzXZbrNXSoQWF4=
+github.com/truvity/atoom/socket v0.18.0 h1:Lb/iciyd98JoHOOCFWug9rmSJ+/A9VywlNh38vsRdxc=
+github.com/truvity/atoom/socket v0.18.0/go.mod h1:+mxRQ8DIRu7B6pFWQz8XEshd7c5BlKSw8x3DMhfggnM=
 github.com/truvity/atoom/transport v0.13.0 h1:MTTGg+uAEsENZtbca8Gs/Go+5O1AHDmsCWDAPXHyO78=
 github.com/truvity/atoom/transport v0.13.0/go.mod h1:Wo9HOJEPVLw+Gq41DktrJ6EDy2EvgMpIKxuOed4if7I=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=

@@ -1,6 +1,6 @@
 # 0039. The receiving gate records the verified caller
 
-Status: accepted, 2026-12-15 (the decisions on the pull request: the gate owners' answers, agreed by the owner). A design record with no build yet. The owners of the gate answered its five questions on the pull request on 2026-12-15, each as recommended, in [The gate owners' choices](#the-gate-owners-choices), and the owner agreed. It follows [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md) and amends no record.
+Status: accepted, 2026-12-15 (the decisions on the pull request: the gate owners' answers, agreed by the owner). A design record with no build yet. The owners of the gate answered its five questions on the pull request on 2026-12-15, each as recommended, in [The gate owners' choices](#the-gate-owners-choices), and the owner agreed. It follows [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md) and amends no record. Partly superseded by [0042](0042-a-gate-refusal-has-nine-closed-reasons-and-names-a-caller-that-verified.md): a refusal after the caller verified names it (type 4), the closed reasons are nine (a caller not allowed at this door or for this tenant, the gate could not check, policy denied), and of the gate's refusals that are not about the token only a denial by policy is recorded.
 
 ## Context
 

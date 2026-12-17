@@ -18,7 +18,7 @@ import (
 	configv1alpha1 "github.com/truvity/audit/config/gen/audit/config/v1alpha1"
 )
 
-// Kind is a configuration kind: the name that the protected header of its documents carries.
+// Kind is a configuration kind: the name that the `kind` member of its documents carries.
 type Kind string
 
 // The four kinds of audit (record 0015).
@@ -33,7 +33,7 @@ const (
 var Kinds = []Kind{KindAuditLog, KindAuditCatalogue, KindAuditWitnesses, KindMeter}
 
 // Name is the name the document of the kind is read by through the source port: the kebab-case form of the kind. The file driver
-// serves it from `<name>.jws` (audit-log.jws, audit-catalogue.jws, audit-witnesses.jws, meter.jws).
+// serves it from `<name>.json` (audit-log.json, audit-catalogue.json, audit-witnesses.json, meter.json).
 func (k Kind) Name() string {
 	switch k {
 	case KindAuditLog:

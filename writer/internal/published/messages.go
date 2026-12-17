@@ -1,3 +1,5 @@
+// Package published is what the writer and audit-config read of the published documents: the writer's view of the kinds' messages.
+// audit-writer and audit-config share it, so that audit-config checks a document as the writer does.
 package published
 
 import (

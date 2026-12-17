@@ -12,14 +12,16 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/policy"
 	"github.com/truvity/atoom/socket"
 	sourcev1alpha1 "github.com/truvity/atoom/source/gen/atoom/source/v1alpha1"
 	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
 )
 
+// A plain document with the members kind, seq and payload, and no signature, is read and applied.
+//
+// verifies: REQ-AUDIT-278
 func TestAValidSetIsLoadedAndTyped(t *testing.T) {
-	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c := newConfigDir(t)
 	c.writerSet()
 	var told []Outcome
 	opts := c.options()
@@ -42,7 +44,7 @@ func TestAValidSetIsLoadedAndTyped(t *testing.T) {
 		t.Fatal("a kind the host did not ask for is in the set")
 	}
 	d, ok := s.Document(KindAuditLog)
-	if !ok || d.Seq != 1 || len(d.DigestHex()) != 96 || !slices.Equal(d.KIDs, []string{"publisher-a"}) {
+	if !ok || d.Seq != 1 || len(d.DigestHex()) != 96 {
 		t.Fatalf("the AuditLog document: %+v", d)
 	}
 	if len(told) != 1 || told[0].Result != Applied || !slices.Equal(told[0].Changed, []Kind{KindAuditLog, KindAuditCatalogue}) {
@@ -51,7 +53,7 @@ func TestAValidSetIsLoadedAndTyped(t *testing.T) {
 }
 
 func TestAllFourKinds(t *testing.T) {
-	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c := newConfigDir(t)
 	c.writerSet()
 	c.put(KindAuditWitnesses, 1, map[string]any{"audit/main": witnessesItem()})
 	gauge := meterItem("example.storage.bytes")
@@ -72,8 +74,11 @@ func TestAllFourKinds(t *testing.T) {
 	}
 }
 
+// A start does not go on without a valid set: a document that is missing, one that is not a plain document of its kind, and one whose
+// payload does not fit its kind each stop it.
+//
+// verifies: REQ-AUDIT-278
 func TestColdStartRefusesWithoutAValidSet(t *testing.T) {
-	pub, other := newSigner(t, "publisher-a"), newSigner(t, "publisher-b")
 	cases := []struct {
 		name  string
 		setup func(c *configDir)
@@ -82,14 +87,14 @@ func TestColdStartRefusesWithoutAValidSet(t *testing.T) {
 		{"no documents", func(*configDir) {}, func(err error) bool { return connect.CodeOf(err) == connect.CodeNotFound }},
 		{"no catalogue", func(c *configDir) { c.put(KindAuditLog, 1, one(auditLogItem())) },
 			func(err error) bool { return connect.CodeOf(err) == connect.CodeNotFound }},
-		{"a signature of a key that is not pinned", func(c *configDir) {
+		{"a document with a member besides kind, seq and payload", func(c *configDir) {
 			c.writerSet()
-			c.raw(KindAuditLog, other.sign(t, KindAuditLog, 1, mustJSON(t, one(auditLogItem()))))
-		}, refusedAt(3)},
+			c.raw(KindAuditLog, mustJSON(t, map[string]any{"kind": "AuditLog", "seq": 1, "payload": one(auditLogItem()), "signatures": []any{}}))
+		}, invalidField("document")},
 		{"a document of another kind", func(c *configDir) {
 			c.writerSet()
 			c.putAs(KindAuditLog, KindAuditCatalogue, 1, one(auditLogItem()))
-		}, refusedAt(2)},
+		}, invalidField("document")},
 		{"a payload that does not fit its kind", func(c *configDir) {
 			c.writerSet()
 			al := auditLogItem()
@@ -105,20 +110,13 @@ func TestColdStartRefusesWithoutAValidSet(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := newConfigDir(t, pub)
+			c := newConfigDir(t)
 			tc.setup(c)
 			l, err := New(context.Background(), c.options())
 			if l != nil || err == nil || !tc.want(err) {
 				t.Fatalf("New = %v, %v", l, err)
 			}
 		})
-	}
-}
-
-func refusedAt(step int) func(error) bool {
-	return func(err error) bool {
-		var r *policy.Refused
-		return errors.As(err, &r) && r.Step == step
 	}
 }
 
@@ -132,7 +130,7 @@ func invalidField(field string) func(error) bool {
 func TestTheDocumentMustNameTheHostsProjectAndScope(t *testing.T) {
 	for _, f := range []string{"project", "scope"} {
 		t.Run(f, func(t *testing.T) {
-			c := newConfigDir(t, newSigner(t, "publisher-a"))
+			c := newConfigDir(t)
 			c.writerSet()
 			opts := c.options()
 			if f == "project" {
@@ -156,7 +154,7 @@ type reloadCase struct {
 }
 
 func newReloadCase(t *testing.T) *reloadCase {
-	r := &reloadCase{c: newConfigDir(t, newSigner(t, "publisher-a"))}
+	r := &reloadCase{c: newConfigDir(t)}
 	r.c.writerSet()
 	opts := r.c.options()
 	opts.OnReload = func(o Outcome) { r.mu.Lock(); r.told = append(r.told, o); r.mu.Unlock() }
@@ -198,49 +196,83 @@ func TestAReloadAppliesANewerDocument(t *testing.T) {
 	}
 }
 
-func TestABadSignatureIsRefused(t *testing.T) {
+// A document with a member besides kind, seq and payload is refused, and so is one that carries a signature in the old form.
+//
+// verifies: REQ-AUDIT-278
+func TestADocumentWithAnUnknownMemberIsRefused(t *testing.T) {
 	r := newReloadCase(t)
-	doc := r.c.by.sign(t, KindAuditLog, 2, mustJSON(t, one(auditLogItem())))
-	doc[len(doc)-5] ^= 0x01 // a character of the signature
-	r.c.raw(KindAuditLog, doc)
-	out := r.reload(t, Rejected)
-	if !refusedAt(4)(out.Err) && !refusedAt(1)(out.Err) {
-		t.Fatalf("err %v, want a refused signature", out.Err)
+	for name, doc := range map[string]map[string]any{
+		"a signatures member": {"kind": "AuditLog", "seq": 2, "payload": one(auditLogItem()), "signatures": []any{}},
+		"a kid member":        {"kind": "AuditLog", "seq": 2, "payload": one(auditLogItem()), "kid": "example"},
+	} {
+		r.c.raw(KindAuditLog, mustJSON(t, doc))
+		if out := r.reload(t, Rejected); !invalidField("document")(out.Err) {
+			t.Fatalf("%s: err %v, want the document refused", name, out.Err)
+		}
 	}
-	other := newSigner(t, "publisher-a") // the same kid, another key
-	r.c.raw(KindAuditLog, other.sign(t, KindAuditLog, 3, mustJSON(t, one(auditLogItem()))))
-	if out := r.reload(t, Rejected); !refusedAt(4)(out.Err) {
-		t.Fatalf("err %v, want step 4", out.Err)
+	// A signed document of the old form is no plain document either.
+	r.c.raw(KindAuditLog, mustJSON(t, map[string]any{"payload": "eyJkZWZhdWx0Ijp7fX0", "signatures": []any{}}))
+	if out := r.reload(t, Rejected); !invalidField("document")(out.Err) {
+		t.Fatalf("a signed document: err %v, want the document refused", out.Err)
 	}
 }
 
+// A document that names another kind than the one asked for is refused, so that a document put at the wrong name is never read as
+// another kind.
+//
+// verifies: REQ-AUDIT-278
 func TestADocumentOfTheWrongKindIsRefused(t *testing.T) {
 	r := newReloadCase(t)
 	r.c.putAs(KindAuditCatalogue, KindAuditLog, 2, one(catalogueItem()))
-	if out := r.reload(t, Rejected); !refusedAt(2)(out.Err) {
-		t.Fatalf("err %v, want step 2", out.Err)
+	if out := r.reload(t, Rejected); !invalidField("document")(out.Err) {
+		t.Fatalf("err %v, want the document refused", out.Err)
 	}
 }
 
+// A payload that does not fit its kind is refused, and the set in force stays.
+//
+// verifies: REQ-AUDIT-278
+func TestAMalformedPayloadIsRefused(t *testing.T) {
+	r := newReloadCase(t)
+	good := r.l.Current()
+	al := auditLogItem()
+	delete(al, "bucket")
+	r.c.put(KindAuditLog, 2, one(al))
+	if out := r.reload(t, Rejected); !invalidField("bucket")(out.Err) {
+		t.Fatalf("err %v, want the bucket refused", out.Err)
+	}
+	r.c.raw(KindAuditLog, plain(t, KindAuditLog, 3, []byte(`["not an object of items"]`)))
+	if out := r.reload(t, Rejected); !errors.As(out.Err, new(*Invalid)) {
+		t.Fatalf("err %v, want the payload refused", out.Err)
+	}
+	if r.l.Current() != good {
+		t.Fatal("a refused document changed the set")
+	}
+}
+
+// verifies: REQ-AUDIT-210
 func TestTheSequenceMustNotGoBack(t *testing.T) {
 	r := newReloadCase(t)
 	r.c.put(KindAuditLog, 5, one(auditLogItem()))
 	r.reload(t, Applied)
 
 	r.c.put(KindAuditLog, 4, one(auditLogItem()))
-	if out := r.reload(t, Rejected); !errors.Is(out.Err, policy.ErrOlder) {
+	if out := r.reload(t, Rejected); !errors.Is(out.Err, ErrOlder) {
 		t.Fatalf("an older seq: %v", out.Err)
 	}
 	al := auditLogItem()
 	al["products"] = []string{"example-two"}
 	r.c.put(KindAuditLog, 5, one(al))
-	if out := r.reload(t, Rejected); !errors.Is(out.Err, policy.ErrConflict) {
+	if out := r.reload(t, Rejected); !errors.Is(out.Err, ErrConflict) {
 		t.Fatalf("the same seq with another payload: %v", out.Err)
 	}
-	r.c.put(KindAuditLog, 5, one(auditLogItem())) // the same seq and payload, signed again
+	r.c.put(KindAuditLog, 5, one(auditLogItem())) // the same seq and payload, written again
 	r.reload(t, Unchanged)
 }
 
+// A reload that is refused keeps the last good set, and the documents of a pass are applied together or not at all.
+//
+// verifies: REQ-AUDIT-211
 func TestAFailedReloadKeepsTheLastGoodSet(t *testing.T) {
 	r := newReloadCase(t)
 	good := r.l.Current()
@@ -300,7 +332,7 @@ func (d *downSource) Capabilities(context.Context, *connect.Request[sourcev1alph
 }
 
 func TestAnUnavailableSourceKeepsTheLastGoodSet(t *testing.T) {
-	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c := newConfigDir(t)
 	c.writerSet()
 	opts := c.options()
 	ds := &downSource{inner: opts.Source}
@@ -329,7 +361,7 @@ func TestAnUnavailableSourceKeepsTheLastGoodSet(t *testing.T) {
 }
 
 func TestWitnessesMustNameALogOfTheAuditLog(t *testing.T) {
-	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c := newConfigDir(t)
 	c.writerSet()
 	c.put(KindAuditWitnesses, 1, map[string]any{"audit/other": witnessesItem()})
 	opts := c.options()
@@ -341,13 +373,11 @@ func TestWitnessesMustNameALogOfTheAuditLog(t *testing.T) {
 }
 
 func TestOptionsAreChecked(t *testing.T) {
-	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c := newConfigDir(t)
 	c.writerSet()
 	good := c.options()
 	cases := map[string]func(o *Options){
 		"no source":                      func(o *Options) { o.Source = nil },
-		"no publisher":                   func(o *Options) { o.Publishers = nil },
-		"only a co-signer":               func(o *Options) { o.Publishers = []policy.Publisher{c.by.publisher("AuditLog")} },
 		"an unknown kind":                func(o *Options) { o.Kinds = []Kind{"Boundary"} },
 		"a kind twice":                   func(o *Options) { o.Kinds = []Kind{KindMeter, KindMeter} },
 		"an optional kind not asked for": func(o *Options) { o.Optional = []Kind{KindMeter} },
@@ -412,11 +442,11 @@ func TestRunFollowsTheDirectory(t *testing.T) {
 }
 
 // An optional kind that the source does not serve is absent from the set, and a start does not need it; once it is served it is
-// verified as any document, and once one is in force a pass that does not find it keeps the set in force.
+// checked as any document, and once one is in force a pass that does not find it keeps the set in force.
 //
 // verifies: REQ-AUDIT-249
 func TestAnOptionalKindMayBeAbsent(t *testing.T) {
-	c := newConfigDir(t, newSigner(t, "publisher-a"))
+	c := newConfigDir(t)
 	c.writerSet()
 	opts := c.options()
 	opts.Kinds = []Kind{KindAuditLog, KindAuditCatalogue, KindMeter}
@@ -437,7 +467,7 @@ func TestAnOptionalKindMayBeAbsent(t *testing.T) {
 		t.Fatal("the served optional document is not in the set")
 	}
 
-	if err := os.Remove(filepath.Join(c.dir, KindMeter.Name()+".jws")); err != nil {
+	if err := os.Remove(filepath.Join(c.dir, KindMeter.Name()+".json")); err != nil {
 		t.Fatal(err)
 	}
 	if out := l.Reload(context.Background()); out.Result != Unavailable {
@@ -449,7 +479,7 @@ func TestAnOptionalKindMayBeAbsent(t *testing.T) {
 
 	// Without the option the kind is required.
 	opts.Optional = nil
-	c2 := newConfigDir(t, newSigner(t, "publisher-a"))
+	c2 := newConfigDir(t)
 	c2.writerSet()
 	o2 := c2.options()
 	o2.Kinds = opts.Kinds

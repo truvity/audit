@@ -8,7 +8,6 @@
 //	                   (--blob-s3 BUCKET [--blob-s3-prefix PREFIX] [--blob-s3-path-style] | --blob-socket PATH)
 //	                   (--config-dir DIR | --source-appconfig APP/ENV)
 //	                   (--seal-socket PATH | --seal-url https://HOST:PORT --seal-ca FILE --seal-token-file FILE [--seal-tls-server-name NAME])
-//	                   --publisher-pins FILE
 //	                   [--lease-store dynamodb --lease-dynamodb-table NAME | --lease-store socket --lease-store-socket PATH
 //	                    [--lease-duration 30s] [--lease-renew 10s] [--lease-skew 5s]]
 //	audit-writer check  (the same flags: reads what a start reads, writes nothing)
@@ -17,7 +16,7 @@
 // Each switch is exactly one: neither or both of a pair is a usage error. The lease is optional: with --lease-store the writer is one
 // of the replicas of its project, of which the one that holds the lease writes (record 0020); without it the writer writes alone, as
 // one writer per node on a board does. The start-up settings are flags and nothing else; the documents
-// come through the source port and are verified against the publisher pins. The region, the credentials and an endpoint of S3 and of
+// come through the source port as plain documents, and trust in them is who may write their source (record 0041). The region, the credentials and an endpoint of S3 and of
 // AppConfig come from the AWS SDK's own configuration chain. The exit status is 0 on success, 1 on a failure, 2 on a usage error, and 3
 // when check finds the writer could not start.
 package main
@@ -135,7 +134,7 @@ type flags struct {
 	configDir, sourceAppConfig string
 	appConfigApp, appConfigEnv string // the two halves of --source-appconfig
 
-	sealSocket, publisherPins                      string
+	sealSocket                                     string
 	sealURL, sealCA, sealTokenFile, sealServerName string
 	sealAddress                                    string // host:port of --seal-url
 
@@ -185,7 +184,6 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.sealCA, "seal-ca", "", "a PEM file of the CAs that sign the seal host's certificate, read again when it changes (with --seal-url)")
 	fs.StringVar(&f.sealTokenFile, "seal-token-file", "", "the file of the projected ServiceAccount token sent to the seal host, read at every call (with --seal-url)")
 	fs.StringVar(&f.sealServerName, "seal-tls-server-name", "", "the name the seal host's certificate must hold, when it is not the host of --seal-url")
-	fs.StringVar(&f.publisherPins, "publisher-pins", "", "the file of the publisher pins that the documents must verify against (required)")
 	fs.StringVar(&f.leaseStore, "lease-store", "", "run under a lease in this store: dynamodb (linked) or socket (a driver beside the process); none writes alone")
 	fs.StringVar(&f.leaseTable, "lease-dynamodb-table", "", "the DynamoDB table of the lease (with --lease-store dynamodb)")
 	fs.StringVar(&f.leaseSocket, "lease-store-socket", "", "the socket of the lease's store driver (with --lease-store socket)")
@@ -199,7 +197,7 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 		return flags{}, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
 	var missing []string
-	for name, v := range map[string]string{"--project": f.project, "--scope": f.scope, "--publisher-pins": f.publisherPins} {
+	for name, v := range map[string]string{"--project": f.project, "--scope": f.scope} {
 		if v == "" {
 			missing = append(missing, name)
 		}

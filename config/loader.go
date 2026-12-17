@@ -13,7 +13,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/policy"
 	sourcev1alpha1 "github.com/truvity/atoom/source/gen/atoom/source/v1alpha1"
 	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
 
@@ -35,14 +34,12 @@ const (
 type Options struct {
 	// Source is the client of the source port that serves the documents (OpenSource). Required.
 	Source sourcev1alpha1connect.SourceServiceClient
-	// Publishers are the installation's publisher pins. At least one has no CoSigns. Required.
-	Publishers []policy.Publisher
 	// Kinds are the documents the host needs; each must be served and valid. Empty means AuditLog and AuditCatalogue, the documents of
 	// the writer (record 0020).
 	Kinds []Kind
 	// Optional are the kinds of Kinds that the source may not serve. An optional document that is not there, and has never been in
 	// force, is absent from the set (Set.Document says so). Once one is in force, a pass that does not find it is Unavailable and keeps
-	// the set in force, as for any other kind: a signed document is replaced, never withdrawn by its absence.
+	// the set in force, as for any other kind: a document is replaced, never withdrawn by its absence.
 	Optional []Kind
 	// Project and Scope are the host's own: an AuditLog that names another project or scope is refused. Required when Kinds holds
 	// AuditLog.
@@ -90,20 +87,27 @@ func (r Result) String() string {
 }
 
 // Outcome is the result of one pass: the kinds whose document it changed (Applied), and the error of a Rejected or Unavailable pass. The
-// error is a *policy.Refused, policy.ErrOlder or policy.ErrConflict (wrapped with the kind), an *Invalid, the host's Check error, or the
-// source's error. None of them quotes a document.
+// error is an *Invalid, ErrOlder or ErrConflict (wrapped with the kind), the host's Check error, or the source's error. None of them
+// quotes a document.
 type Outcome struct {
 	Result  Result
 	Changed []Kind
 	Err     error
 }
 
+// The reasons a document is refused for its seq (REQ-AUDIT-210).
+var (
+	// ErrOlder: the document's seq is lower than the one in force.
+	ErrOlder = errors.New("the seq is lower than the one in force")
+	// ErrConflict: the document has the seq in force and another payload.
+	ErrConflict = errors.New("the seq is the one in force, with another payload")
+)
+
 // Document is what the loader knows of the document of a kind in force.
 type Document struct {
 	Kind   Kind
 	Seq    uint64
-	Digest [48]byte // the SHA-384 of the payload
-	KIDs   []string // the publishers that signed it
+	Digest [48]byte // the SHA-384 of the payload in compact form
 }
 
 // DigestHex is the digest in lower-case hex.
@@ -131,7 +135,7 @@ func (s *Set) AuditWitnesses() map[string]*configv1alpha1.AuditWitnesses { retur
 // Meters are the meters by name, retired ones included, or nil when the host did not ask for them.
 func (s *Set) Meters() map[string]*configv1alpha1.Meter { return s.meters }
 
-// Document is the seq, digest and signers of the document of kind k in force.
+// Document is the seq and digest of the document of kind k in force.
 func (s *Set) Document(k Kind) (Document, bool) {
 	d, ok := s.docs[k]
 	return d, ok
@@ -175,9 +179,8 @@ func decode(k Kind, payload []byte) (any, error) {
 }
 
 // Decode checks a payload by the rules of its kind, as a pass of the loader does before it applies a document, and returns a Set that
-// holds that document alone. It verifies no signature and makes none of the checks across documents or against the host's project and
-// scope. A program that checks a payload before it is signed calls it (audit-config, record 0032). The error is an *Invalid, or an
-// unknown kind.
+// holds that document alone. It makes none of the checks across documents or against the host's project and scope. A program that
+// checks a payload before it is published calls it (audit-config). The error is an *Invalid, or an unknown kind.
 func Decode(k Kind, payload []byte) (*Set, error) {
 	if k.Name() == "" {
 		return nil, fmt.Errorf("config: unknown kind %q", k)
@@ -202,14 +205,11 @@ type Loader struct {
 	pollAfter time.Duration
 }
 
-// New reads, verifies and checks every document once: the cold start. It returns an error, and no loader, when there is no valid set:
-// a host does not start without one.
+// New reads and checks every document once: the cold start. It returns an error, and no loader, when there is no valid set (a valid
+// set is one whose documents are all there and fit their form and their kind's rules): a host does not start without one.
 func New(ctx context.Context, opts Options) (*Loader, error) {
 	if opts.Source == nil {
 		return nil, errors.New("config: Options.Source is required")
-	}
-	if !slices.ContainsFunc(opts.Publishers, func(p policy.Publisher) bool { return len(p.CoSigns) == 0 }) {
-		return nil, errors.New("config: Options.Publishers needs a publisher that is not only a co-signer")
 	}
 	if len(opts.Kinds) == 0 {
 		opts.Kinds = []Kind{KindAuditLog, KindAuditCatalogue}
@@ -247,7 +247,7 @@ func New(ctx context.Context, opts Options) (*Loader, error) {
 // Current is the set in force. It is never nil after New.
 func (l *Loader) Current() *Set { return l.current.Load() }
 
-// Reload is one pass: read every document with the version label in force, verify each, compare its seq, decode and check it, check
+// Reload is one pass: read every document with the version label in force, parse each, compare its seq, decode and check it, check
 // the set, and swap it in; or keep the set in force. A pass that refuses one document changes none. It is safe to call at any time;
 // Run calls it.
 func (l *Loader) Reload(ctx context.Context) Outcome {
@@ -287,26 +287,28 @@ func (l *Loader) pass(ctx context.Context) Outcome {
 			}
 			continue
 		}
-		v, err := policy.VerifyDocument(m.GetData(), string(k), l.opts.Publishers)
+		v, err := ParseDocument(k, m.GetData())
 		if err != nil {
-			return Outcome{Result: Rejected, Err: fmt.Errorf("config: %s: %w", k, err)}
+			return Outcome{Result: Rejected, Err: err}
 		}
-		switch policy.Compare(held, inForce.Seq, inForce.Digest, v) {
-		case policy.Same:
-			versions[k] = m.GetVersion()
-			continue
-		case policy.Older:
-			return Outcome{Result: Rejected, Err: fmt.Errorf("config: %s: %w", k, policy.ErrOlder)}
-		case policy.Conflict:
-			return Outcome{Result: Rejected, Err: fmt.Errorf("config: %s: %w", k, policy.ErrConflict)}
-		case policy.Newer:
+		digest := v.Digest()
+		if held {
+			switch {
+			case v.Seq < inForce.Seq:
+				return Outcome{Result: Rejected, Err: fmt.Errorf("config: %s: %w", k, ErrOlder)}
+			case v.Seq == inForce.Seq && digest != inForce.Digest:
+				return Outcome{Result: Rejected, Err: fmt.Errorf("config: %s: %w", k, ErrConflict)}
+			case v.Seq == inForce.Seq:
+				versions[k] = m.GetVersion() // the same document, laid out again or read again
+				continue
+			}
 		}
 		val, err := decode(k, v.Payload)
 		if err != nil {
 			return Outcome{Result: Rejected, Err: err}
 		}
 		next.put(k, val)
-		next.docs[k] = Document{Kind: k, Seq: v.Seq, Digest: v.Digest, KIDs: v.KIDs}
+		next.docs[k] = Document{Kind: k, Seq: v.Seq, Digest: digest}
 		versions[k] = m.GetVersion()
 		changed = append(changed, k)
 	}

@@ -65,7 +65,7 @@ func TestTheFlagsAreRefusedUnlessEverySwitchIsExactlyOne(t *testing.T) {
 		"no project":                     without(b, "--project"),
 		"no scope":                       without(b, "--scope"),
 		"no seal socket":                 without(b, "--seal-socket"),
-		"no publisher pins":              without(b, "--publisher-pins"),
+		"the removed publisher pins":     append(b, "--publisher-pins", "pins"),
 		"no transport":                   without(b, "--transport-socket"),
 		"two transports":                 append(b, "--transport-nats", "nats://example.test", "--nats-stream", "s", "--nats-consumer", "c"),
 		"nats without its stream":        append(without(b, "--transport-socket"), "--transport-nats", "nats://example.test", "--nats-consumer", "c"),

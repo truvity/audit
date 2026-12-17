@@ -13,9 +13,9 @@ import (
 )
 
 // The writer's documents come from audit's configuration loader (github.com/truvity/audit/config, record 0023): it reads AuditLog,
-// AuditCatalogue and the Meter document through the source of the flags, verifies each as signed configuration against the publisher
-// pins, refuses an AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts
-// without that set. The Meter document is required when the AuditLog declares a usage log, and optional otherwise, so that a project
+// AuditCatalogue and the Meter document through the source of the flags as plain documents (record 0041: no signature, and no pins),
+// refuses an AuditLog of another project or scope, and checks the catalogue as a start of the writer does. No writer starts without
+// that set. The Meter document is required when the AuditLog declares a usage log, and optional otherwise, so that a project
 // without usage starts without one (REQ-AUDIT-249).
 
 // checkSet is the writer's own check of a set before the loader applies it: the catalogue as a start reads it, and the bucket of the
@@ -57,14 +57,11 @@ func checkBucket(b *configv1alpha1.Bucket, f flags) error {
 	return nil
 }
 
-// openDocuments reads, verifies and checks the documents once, and returns the writer's Documents over the set in force.
+// openDocuments reads and checks the documents once, and returns the writer's Documents over the set in force.
 func (h *host) openDocuments(ctx context.Context, f flags) (writerd.Documents, error) {
-	pins, err := published.ReadPins(f.publisherPins)
-	if err != nil {
-		return nil, fmt.Errorf("%w: --publisher-pins: %w", errUsage, err)
-	}
 	so := config.SourceOptions{ConfigDir: f.configDir, AppConfig: f.sourceAppConfig}
 	if f.sourceAppConfig != "" {
+		var err error
 		if so.AppConfigAPI, err = newAppConfigClient(ctx); err != nil {
 			return nil, fmt.Errorf("the AWS configuration: %w", err)
 		}
@@ -74,7 +71,7 @@ func (h *host) openDocuments(ctx context.Context, f flags) (writerd.Documents, e
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
 	}
 	h.closers = append(h.closers, stop)
-	l, err := config.New(ctx, config.Options{Source: src, Publishers: pins, Project: f.project, Scope: f.scope, Check: checkSet(f),
+	l, err := config.New(ctx, config.Options{Source: src, Project: f.project, Scope: f.scope, Check: checkSet(f),
 		Kinds: []config.Kind{config.KindAuditLog, config.KindAuditCatalogue, config.KindMeter}, Optional: []config.Kind{config.KindMeter}})
 	if err != nil {
 		return nil, err

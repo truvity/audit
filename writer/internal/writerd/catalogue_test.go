@@ -338,6 +338,89 @@ func TestTheWriterRefusesAVerifiedCallerThatIsNotWellFormed(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-090
+//
+// A gate records every refusal, and a refusal names no verified caller: its actor is `unknown` with type 0 (record 0039, "A refusal
+// names no verified caller"). The writer takes such an actor only from an emitter of the workload list, on class 6003 API Activity
+// with the status Failure. Every other `unknown`, and every other uid of type 0 that is not the emitter, is refused as before with
+// the reason emitter; `unknown` of type 4 still fails the canonical name; and a type 4 actor from a listed emitter is taken on a
+// success and on a failure alike.
+func TestAListedEmitterMayWriteTheUnknownActorOfAGatesRefusal(t *testing.T) {
+	const uid = "0192e8b0-0000-7000-8000-000000000001"
+	const caller = "spiffe://example.org/k8s/prod/ns/billing/sa/api"
+	failure, success := int64(audit.StatusFailure), int64(audit.StatusSuccess)
+	// record is the record of validRecord with the actor, the class and the status given; a nil type leaves actor.user.type_id out.
+	record := func(actor string, typeID, class, status any) []byte {
+		r := validRecord()
+		u := map[string]any{"uid": actor}
+		if typeID != nil {
+			u["type_id"] = typeID
+		}
+		r["actor"] = map[string]any{"user": u}
+		r["class_uid"], r["status_id"] = class, status
+		if c, ok := class.(int64); ok {
+			r["category_uid"], r["type_uid"] = c/1000, c*100+99
+		}
+		return canonical(t, r)
+	}
+	c := testChecker()
+	c.workloadEmitters = map[string]struct{}{exampleGate: {}}
+	for _, tc := range []struct {
+		name         string
+		emitter      string
+		rec          []byte
+		reason, path string // empty when the record is accepted
+	}{
+		{"the refusal of a gate, from the listed emitter", exampleGate, record("unknown", int64(0), int64(6003), failure), "", ""},
+		{"a type 4 success from the listed emitter", exampleGate, record(caller, int64(audit.UserTypeWorkload), int64(6003), success), "", ""},
+		{"a type 4 failure from the listed emitter", exampleGate, record(caller, int64(audit.UserTypeWorkload), int64(6003), failure), "", ""},
+
+		{"a refusal from an emitter that is not listed", "key@dev", record("unknown", int64(0), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"a refusal from the gate of another scope", "gate@prod", record("unknown", int64(0), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"a refusal on class 3002", exampleGate, record("unknown", int64(0), int64(3002), failure), reasonEmitter, "actor.user.uid"},
+		{"a refusal on class 6002", exampleGate, record("unknown", int64(0), int64(6002), failure), reasonEmitter, "actor.user.uid"},
+		{"a class that is not a number", exampleGate, record("unknown", int64(0), "6003", failure), reasonEmitter, "actor.user.uid"},
+		{"a success", exampleGate, record("unknown", int64(0), int64(6003), success), reasonEmitter, "actor.user.uid"},
+		{"a status of 99", exampleGate, record("unknown", int64(0), int64(6003), int64(99)), reasonEmitter, "actor.user.uid"},
+		{"a status that is not a number", exampleGate, record("unknown", int64(0), int64(6003), "2"), reasonEmitter, "actor.user.uid"},
+		{"unknown of type 1", exampleGate, record("unknown", int64(1), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"unknown of type 3", exampleGate, record("unknown", int64(3), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"unknown of type 99", exampleGate, record("unknown", int64(99), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"unknown with no type", exampleGate, record("unknown", nil, int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"unknown with a type that is not a number", exampleGate, record("unknown", "0", int64(6003), failure), reasonEmitter, "actor.user.uid"},
+
+		{"type 0 of another uid", exampleGate, record("key@dev", int64(0), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"type 0 of another case", exampleGate, record("Unknown", int64(0), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+		{"type 0 of a caller's name", exampleGate, record(caller, int64(0), int64(6003), failure), reasonEmitter, "actor.user.uid"},
+
+		{"unknown of type 4", exampleGate, record("unknown", int64(audit.UserTypeWorkload), int64(6003), failure), reasonSchema, "actor.user.uid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info, rej := c.check(uid, tc.emitter, tc.rec)
+			if tc.reason == "" {
+				if rej != nil {
+					t.Fatalf("refused: %v", rej)
+				}
+				return
+			}
+			if rej == nil || rej.Reason != tc.reason || rej.Path != tc.path {
+				t.Fatalf("info = %+v, rejection = %v, want %s at %s", info, rej, tc.reason, tc.path)
+			}
+		})
+	}
+	// The projection of a gate's refusal carries what the record says: the entry's envelope holds type 0, the class and the status.
+	info, rej := c.check(uid, exampleGate, record("unknown", int64(0), int64(6003), failure))
+	if rej != nil || info.actorUID != "unknown" || info.actorTypeID != 0 || info.classUID != 6003 || info.statusID != failure {
+		t.Fatalf("info = %+v, rejection = %v", info, rej)
+	}
+	// The default lists no emitter, and refuses the gate's refusal as it refuses a type 4 actor.
+	c.workloadEmitters = nil
+	if _, rej := c.check(uid, exampleGate, record("unknown", int64(0), int64(6003), failure)); rej == nil ||
+		rej.Reason != reasonEmitter || rej.Path != "actor.user.uid" {
+		t.Fatalf("the default configuration: rejection = %v, want emitter at actor.user.uid", rej)
+	}
+}
+
 // verifies: REQ-AUDIT-146
 //
 // A record of a release newer than the catalogue's is kept aside, and one that is not a version too; the same release

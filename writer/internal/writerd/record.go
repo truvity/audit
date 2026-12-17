@@ -63,7 +63,8 @@ type checker struct {
 	release        string // the release of the catalogue, a semantic version with a "v"
 	actions        catalogue
 	schemas        *audit.Schemas
-	// workloadEmitters are the emitters allowed to write a type 4 actor, a verified workload caller (record 0038); none by default.
+	// workloadEmitters are the emitters allowed to write a type 4 actor, a verified workload caller (record 0038), and the
+	// `unknown` actor of a gate's refusal (record 0039, gateRefusal); none by default.
 	workloadEmitters map[string]struct{}
 	// actionMeters are the meters each action may carry, by name (the catalogue's action_meters, record 0028), and meters the
 	// Meter documents by name. A usage event is checked against both (usage.go).
@@ -204,6 +205,9 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 	// the emitter that writes the record is not the actor. So that one actor still cannot write as another, only an emitter that the
 	// operator listed may write one (the default list is empty), and the name is held to its form: a pseudonym or a component
 	// name in its place is refused.
+	// 0039, "A refusal names no verified caller": a gate records every refusal, and a token that did not verify has no name, so
+	// the actor of a refusal is `unknown` with type 0. Only a listed emitter may write one, and only as a refusal of a call: class
+	// 6003 API Activity with the status Failure (gateRefusal). Any other `unknown` is still held to the emitter, and refused.
 	typeID, _ := user["type_id"].(int64)
 	switch {
 	case typeID == audit.UserTypeWorkload:
@@ -213,6 +217,8 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		if !audit.CanonicalWorkloadName(info.actorUID) {
 			return zero, &rejection{reasonSchema, "actor.user.uid"}
 		}
+	case c.gateRefusal(emitter, root, user):
+		// The members are read and their types checked below, as for every record.
 	case info.actorUID != emitter:
 		return zero, &rejection{reasonEmitter, "actor.user.uid"}
 	}
@@ -246,6 +252,30 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		return zero, &rejection{reasonSchema, schemaPath(err)}
 	}
 	return info, nil
+}
+
+// The actor of a gate's refusal (record 0039, "A refusal names no verified caller"): the uid and the type that record 0004 gives a
+// record that established no subject, and the class of the gate's records.
+const (
+	actorUnknown     = "unknown"
+	userTypeUnknown  = 0    // OCSF 1.9.0 user type 0, Unknown
+	classAPIActivity = 6003 // OCSF API Activity
+)
+
+// gateRefusal reports whether the actor of a record is the no verified caller of a gate's refusal (record 0039): the uid exactly
+// `unknown` with the type the integer 0, written by an emitter of the workload list, on class 6003 API Activity with the status
+// Failure. It reads the members without refusing anything: a member that is missing or of another type makes it false, and the
+// checks after the actor give the reason they always gave.
+func (c checker) gateRefusal(emitter string, root, user map[string]any) bool {
+	if _, listed := c.workloadEmitters[emitter]; !listed {
+		return false
+	}
+	uid, _ := user["uid"].(string)
+	typeID, isInt := user["type_id"].(int64)
+	class, _ := root["class_uid"].(int64)
+	status, _ := root["status_id"].(int64)
+	return uid == actorUnknown && isInt && typeID == userTypeUnknown && class == classAPIActivity &&
+		status == int64(audit.StatusFailure)
 }
 
 // workloadEmitters is the set of the emitters allowed to write a verified workload caller as the actor: each is <component>@<scope>,

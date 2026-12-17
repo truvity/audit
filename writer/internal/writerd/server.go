@@ -105,8 +105,10 @@ type Config struct {
 	Transport Transport
 	// WorkloadEmitters are the emitters allowed to write a record whose actor is a verified workload caller, type 4 (record 0038,
 	// "How a record names a verified caller"; record 0039: one gate project for each scope, whose gates share one emitter name),
-	// each as the transport names an emitter, <component>@<scope>, with this writer's scope. Empty, which is the default, refuses
-	// every type 4 record with the reason emitter: no emitter may name a workload as its actor unless the operator says so.
+	// each as the transport names an emitter, <component>@<scope>, with this writer's scope. A listed emitter may also write the
+	// refusal of a gate, whose actor is `unknown` with type 0, on class 6003 API Activity with the status Failure (record 0039, "A
+	// refusal names no verified caller"). Empty, which is the default, refuses every type 4 record and every such refusal with the
+	// reason emitter: no emitter may name a workload as its actor unless the operator says so.
 	WorkloadEmitters []string
 	// UsagePublisher, when set, is the consumption stream: the writer republishes each accepted usage event on it before it
 	// acknowledges the message (record 0033). Nil is off, and the writer is what it was. The AuditLog must declare a usage log.
@@ -141,7 +143,7 @@ type Server struct {
 	keys Keys
 	blob blobIO
 	tr   Transport
-	// workloadEmitters is Config.WorkloadEmitters as a set; empty refuses every type 4 actor.
+	// workloadEmitters is Config.WorkloadEmitters as a set; empty refuses every type 4 actor and every gate's refusal.
 	workloadEmitters map[string]struct{}
 	// pub is the consumption stream, or nil (Config.UsagePublisher).
 	pub UsagePublisher

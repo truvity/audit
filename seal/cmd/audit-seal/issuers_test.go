@@ -103,7 +103,7 @@ func (e *listEnv) mintFile(t *testing.T, iss *sockettest.Issuer, kid, sub string
 // expired, with a bad signature, or signed with an algorithm the issuer's entry does not list is refused with the reason token. The audience
 // is the seal host's own for every issuer.
 //
-// verifies: REQ-AUDIT-263
+// verifies: REQ-AUDIT-263, REQ-AUDIT-280, REQ-AUDIT-281, REQ-AUDIT-282
 func TestServeWithAListOfIssuers(t *testing.T) {
 	e := newListEnv(t)
 	s := e.startList(t)
@@ -171,7 +171,7 @@ func TestServeWithAListOfIssuers(t *testing.T) {
 // fetched, its callers are answered unavailable with the reason keys and the cluster's callers are served, and the seal host stays ready,
 // so that one issuer's outage does not take it out of its Service.
 //
-// verifies: REQ-AUDIT-263
+// verifies: REQ-AUDIT-263, REQ-AUDIT-283, REQ-AUDIT-285
 func TestAListStaysReadyWhileOneIssuerIsDown(t *testing.T) {
 	e := newListEnv(t)
 	e.cloud.SetFailing(true)
@@ -193,7 +193,10 @@ func TestAListStaysReadyWhileOneIssuerIsDown(t *testing.T) {
 }
 
 // TestAListIsNotReadyWithoutTheWritersIssuer: the readiness asks for the key set of an issuer that vouches for the writer (here the
-// cluster's), not for any issuer's; with the cloud's up and the cluster's down, GET /readyz answers 503.
+// cluster's), not for any issuer's; with the cloud's up and the cluster's down, GET /readyz answers 503. The way back to 200 is not
+// tested: it waits on atoom's retry timing of a failed key-set fetch, more than 20 s, which is atoom's to test and too slow here.
+//
+// verifies: REQ-AUDIT-285
 func TestAListIsNotReadyWithoutTheWritersIssuer(t *testing.T) {
 	e := newListEnv(t)
 	e.iss.SetFailing(true)
@@ -216,7 +219,7 @@ type usageCase struct {
 // subject of an issuer the list does not name, an issuer that vouches for nobody, a subject whose name has no role and a caller no subject
 // maps to; an entry without its algorithms, or with one outside RS256, ES256 and ES384; and the list on the socket.
 //
-// verifies: REQ-AUDIT-265, REQ-AUDIT-266
+// verifies: REQ-AUDIT-265, REQ-AUDIT-266, REQ-AUDIT-279, REQ-AUDIT-280, REQ-AUDIT-284
 func TestIssuerListUsage(t *testing.T) {
 	e := &listEnv{netEnv: &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock",
 		listen: "127.0.0.1:8443", health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://cluster.example.com", CAFile: "/tmp/issuer.pem"}},

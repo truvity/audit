@@ -1,6 +1,6 @@
 # 0038. A seal host accepts workload tokens from a configured list of issuers
 
-Status: accepted, 2026-12-15 (the owner's decisions on the pull request). A design record with no build yet. The owner answered its four questions on the pull request on 2026-12-15, each as recommended, in [The owner's choices](#the-owners-choices). It partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines say `Partly superseded by 0038: ...`.
+Status: accepted, 2026-12-15 (the owner's decisions on the pull request). Built in the seal host on 2026-12-18, with the differences and the added rules under [Built and planned](#built-and-planned); the rows are REQ-AUDIT-279 to 285. The owner answered its four questions on the pull request on 2026-12-15, each as recommended, in [The owner's choices](#the-owners-choices). It partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md) (C1 and C3: a list of issuers, and callers named by canonical workload name), [0002](0002-pieces-and-holders.md) (the transport's identity line also takes a verified workload token) and [0013](0013-access.md) (the token-source declaration takes a list of issuers), and their Status lines say `Partly superseded by 0038: ...`.
 
 ## Context
 
@@ -76,7 +76,21 @@ This is decided. Record 0039, a separate proposal, says who writes the record an
 
 ## Built and planned
 
-Built: the seal host's single issuer and single audience on the network listener. Planned: everything in this record, in this order, each step after atoom's shared verifier is released: the list of issuers and the canonical-name callers in `seal` and `audit-seal serve`; the optional member in the catalogue and the emitter's actor of type 4; the gate's record (record 0039). The requirement rows are written when the record is accepted.
+Built: the list of issuers and the canonical-name callers in `seal` and `audit-seal serve` ([seal/](../../seal/README.md#a-list-of-issuers)), on atoom's shared verifier (`socket/jwks`, socket v0.18.0): `--issuer`, `--issuer-subject`, canonical `--caller` and `--self`, one key set for each issuer, one audience, and the refusal of a verified subject that its issuer does not list with the reason `caller`. The one-issuer mode of 0031 is kept beside it. Planned: the optional member in the catalogue and the emitter's actor of type 4; the gate's record (record 0039).
+
+How the build differs from the record, and what it adds:
+
+- **`typ` is not required in an entry.** An entry's `typ` defaults to none and `JWT`, and may list `at+jwt`. The algorithm list bounds what a forged token can use, and the exact audience with the refusal of an ID token covers the confusion of one kind of token for another, so a required `typ` would add a value to write and no check. An issuer that follows RFC 9068 sets `typ=at+jwt` in its entry.
+- **The key-set bounds are atoom's defaults, not the numbers proposed in choice 2.** The last good set is kept for 24 h, a key-set response is read to at most 256 KiB, and a set holds at most 64 keys; the refresh and the retry timing are atoom's. A set older than the keep-last-good time still makes the host answer `keys`.
+- **The `sa:<namespace>/<name>` short form belongs to the one-issuer mode only** (C3). With a list of issuers a caller is a canonical name, and `sa:` and uid callers beside it are refused.
+- **Rules the build adds to C3.**
+  - A subject of the Kubernetes form `system:serviceaccount:<namespace>:<name>` is checked against the canonical name it maps to: it must be well formed, not the `default` ServiceAccount, and map to its own namespace and ServiceAccount, so that the refusals of the `default` account and of the seal host's own account bind to the token's identity and not to a label.
+  - The Kubernetes subjects of one issuer must map to one trust domain and one cluster, the first given saying which; two issuers may map to two clusters.
+  - A Kubernetes subject that maps to the namespace and ServiceAccount of `--self` is refused in any cluster, since no seal host calls another. A subject of another form, such as a cloud's opaque one, is taken as it is.
+  - An entry's lifetime cap is at most 1 h; two entries may not name one `jwks-url`.
+  - `/readyz` follows the issuers that vouch for the writer: ready while any one of them has a key set, not ready while none has, whatever the state of an issuer of emitters alone.
+
+The rows are REQ-AUDIT-279 (the closed algorithm list), 280 (the lifetime cap and the skew), 281 (the one audience), 282 (the issuer and the exact subject, and the reason `caller`), 283 (fail closed for each issuer), 284 (the canonical refusals and the subject binding) and 285 (readiness by the writer's issuers), all done. REQ-AUDIT-263 stays the row of the one issuer.
 
 ## The owner's choices
 

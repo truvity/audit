@@ -18,7 +18,7 @@ import (
 // documents of its project, the seal port of its own seal host, its blob driver, its transport and, under a lease, the store.
 
 // Documents is where the writer reads the documents of its project: AuditLog, AuditCatalogue and the Meter documents (record
-// 0020, "The configuration before B7"; record 0007). The host verifies them as signed configuration before it gives them; the
+// 0020, "The configuration before B7"; record 0007). The host loads and checks them as configuration documents before it gives them; the
 // writer checks what it needs of them and starts on nothing less. An error is no start.
 type Documents interface {
 	AuditLog(ctx context.Context) (AuditLog, error)

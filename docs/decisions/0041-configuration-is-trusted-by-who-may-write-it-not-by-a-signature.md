@@ -39,7 +39,7 @@ Status: accepted, 2026-12-17 (the maintainer's decision). It partly supersedes [
   - `--publisher-pins` and the pins file left `audit-writer`, and `audit-config sign` and `verify` left `audit-config`, whose `render` checks a payload or a plain document and writes the plain document ([writer/](../../writer/README.md));
   - the reference pages ([config kinds](../reference/config-kinds.md), the glossary, the writer's page) describe the plain form.
 - **Planned, in their own changes:**
-  - [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) moves to `archive/` with a pointer here when the flag it describes is gone, because nothing of its decision stands after this record;
+  - [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) moves to `archive/` with a pointer here when the flag it describes is gone, because nothing of its decision stands after this record.
 
 ## Consequences
 

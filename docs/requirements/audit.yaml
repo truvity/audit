@@ -1476,8 +1476,8 @@ requirements:
     ref: a record naming a product the project does not declare is refused
 - id: REQ-AUDIT-149
   area: AUDIT
-  statement: The audit pieces MUST read AuditLog, AuditWitnesses and AuditCatalogue through the `state` block as kinds that it loads and verifies.
-  rationale: The pieces already depend on the `state` block for the other signed documents, so a loader of their own buys no independence.
+  statement: The audit pieces MUST read AuditLog, AuditWitnesses and AuditCatalogue through the `state` block as kinds that it loads and checks.
+  rationale: The pieces already depend on the `state` block for the other configuration documents, so a loader of their own buys no independence.
   level: MUST
   status: partial
   owner: audit
@@ -2417,7 +2417,7 @@ requirements:
 - id: REQ-AUDIT-243
   area: AUDIT
   statement: The AuditCatalogue MUST name the meters of each metered action in `action_meters`, each action once and one of its actions, with at least one meter, each named once.
-  rationale: The writer refuses a meter that the action does not declare, and it reads only signed documents (record 0028).
+  rationale: The writer refuses a meter that the action does not declare, and it reads the catalogue only from its configuration source (records 0028, 0041).
   level: MUST
   status: done
   owner: audit

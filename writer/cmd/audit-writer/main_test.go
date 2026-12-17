@@ -20,8 +20,8 @@ func runArgs(t *testing.T, args ...string) (int, string) {
 	return code, out.String() + errb.String()
 }
 
-// base is a set of flags that parses: every switch on its socket or directory side, over a directory of the writer's two documents
-// signed by a publisher that the pins name.
+// base is a set of flags that parses: every switch on its socket or directory side, over a directory of the writer's two plain
+// documents.
 func base(t *testing.T) []string {
 	t.Helper()
 	d := newDocs(t)

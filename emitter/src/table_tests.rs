@@ -367,3 +367,79 @@ fn a_verified_workload_caller_is_the_actor_and_the_issuer_is_an_optional_member(
         );
     }
 }
+
+/// verifies: REQ-AUDIT-090
+///
+/// A receiving gate's refusal of a caller it could not verify names no verified caller (record 0039): with `unverified_caller`
+/// the actor is `unknown` with type 0, and `src_endpoint.name` and the status are the event's. The emitter takes it only on class
+/// 6003 API Activity with [`Status::Failure`], and never beside a `verified_caller`; any other use is refused with the reason
+/// `schema` and the path `actor.user.uid`. The zero value changes nothing: the actor is the component, or the verified caller.
+#[test]
+fn a_gates_refusal_of_an_unverified_caller_names_the_unknown_actor() {
+    const NAME: &str = "spiffe://example.org/k8s/prod/ns/billing/sa/api";
+    let refusal = |verified: &str| {
+        let mut ev = sign();
+        ev.status = Status::Failure;
+        ev.status_code = "signature".into();
+        ev.verified_caller = verified.into();
+        ev
+    };
+    let actor = |ev: &Event| {
+        validate_event(ev, "example").unwrap();
+        let v: Value = serde_json::from_slice(&record_of(ev)).unwrap();
+        assert_eq!(v["src_endpoint"]["name"], "signer");
+        v["actor"]["user"].clone()
+    };
+    let mut ev = refusal("");
+    ev.unverified_caller = true;
+    assert_eq!(
+        actor(&ev),
+        serde_json::json!({"type_id": 0, "uid": "unknown"})
+    );
+    let v: Value = serde_json::from_slice(&record_of(&ev)).unwrap();
+    assert_eq!(v["status_id"], 2);
+    assert_eq!(v["class_uid"], 6003);
+    // The zero value: the component on a failure and on a success, and the verified caller beside it.
+    assert_eq!(
+        actor(&refusal("")),
+        serde_json::json!({"type_id": 3, "uid": "key@dev"})
+    );
+    assert_eq!(
+        actor(&sign()),
+        serde_json::json!({"type_id": 3, "uid": "key@dev"})
+    );
+    assert_eq!(
+        actor(&refusal(NAME)),
+        serde_json::json!({"type_id": 4, "uid": NAME})
+    );
+    // Refused: beside a verified caller, on a success, and on a class other than 6003.
+    let other_class = |class_uid: u32, activity_id: u32| Event {
+        action: Action {
+            name: "session.signin".into(),
+            class_uid,
+            activity_id,
+            activity_name: String::new(),
+        },
+        status: Status::Failure,
+        status_code: "signature".into(),
+        ..Event::default()
+    };
+    for (name, mut ev) in [
+        ("beside a verified caller", refusal(NAME)),
+        ("on a success", sign()),
+        ("on class 3002", other_class(3002, 1)),
+        ("on class 6002", other_class(6002, 3)),
+    ] {
+        // Without the flag each of them is taken.
+        validate_event(&ev, "example").unwrap_or_else(|e| panic!("{name}: {e}"));
+        ev.unverified_caller = true;
+        let e = validate_event(&ev, "example").expect_err(name);
+        let (reason, path) = refusal_of(&e);
+        assert_eq!(
+            (reason.as_str(), path.as_str()),
+            ("schema", "actor.user.uid"),
+            "{name}"
+        );
+        assert!(!e.to_string().contains("spiffe"), "{e}");
+    }
+}

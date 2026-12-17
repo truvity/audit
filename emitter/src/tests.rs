@@ -285,6 +285,10 @@ fn event_of(v: &Value) -> Event {
         subject_best_effort: false,
         caller: text(v, "caller").into(),
         verified_caller: text(v, "verified_caller").into(),
+        unverified_caller: v
+            .get("unverified_caller")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         operation: text(v, "operation").into(),
         usage: None,
         message_id: None,

@@ -662,6 +662,30 @@
    },
    "expected": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":4,\"uid\":\"spiffe://example.org/k8s/prod/ns/billing/sa/api\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}",
    "sha384": "dc65239b3b9fe229722590ea7607140ffd1b50a6768bd059ce6aa58ace716017933e8b407e87576bd5f3520773ac5f33"
+  },
+  {
+   "name": "a receiving gate's refusal of a caller it could not verify: the actor is unknown, type 0",
+   "product": "example",
+   "component": "gate",
+   "scope": "dev",
+   "release": "0.0.0-test",
+   "uid": "01950000-0000-7000-8000-000000000001",
+   "time_ms": 1793750400000,
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 2,
+    "status_code": "signature",
+    "unverified_caller": true
+   },
+   "expected": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":0,\"uid\":\"unknown\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01950000-0000-7000-8000-000000000001\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_code\":\"signature\",\"status_id\":2,\"time\":1793750400000,\"type_uid\":600399}",
+   "sha384": "7b25eb00a3d9c0209de457bc7ee02b2b16a8654b5dd739fa3aeabe1b0a0ba9b1b9f355a8ff0c4b48c576c917d618733d"
   }
  ],
  "pseudonyms": [
@@ -1357,6 +1381,72 @@
    "path": "src_endpoint.name"
   },
   {
+   "name": "an unverified caller beside a verified caller",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 2,
+    "status_code": "signature",
+    "verified_caller": "spiffe://example.org/k8s/prod/ns/billing/sa/api",
+    "unverified_caller": true
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "an unverified caller on class 3002 Authentication",
+   "event": {
+    "action": {
+     "name": "session.signin",
+     "class_uid": 3002,
+     "activity_id": 1
+    },
+    "status": 2,
+    "status_code": "signature",
+    "unverified_caller": true
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "an unverified caller on class 6002 Application Lifecycle",
+   "event": {
+    "action": {
+     "name": "app.start",
+     "class_uid": 6002,
+     "activity_id": 3
+    },
+    "status": 2,
+    "status_code": "signature",
+    "unverified_caller": true
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
+   "name": "an unverified caller on a success",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 1,
+    "unverified_caller": true
+   },
+   "reason": "schema",
+   "path": "actor.user.uid"
+  },
+  {
    "name": "a verified caller that is a pseudonym",
    "event": {
     "caller": "signer",
@@ -1857,6 +1947,22 @@
     },
     "status": 1,
     "verified_caller": "spiffe://example.org/k8s/prod-eu1/ns/billing/sa/api.v2"
+   }
+  },
+  {
+   "name": "a receiving gate's refusal of a caller it could not verify",
+   "event": {
+    "caller": "signer",
+    "operation": "Sign",
+    "action": {
+     "name": "key.sign",
+     "class_uid": 6003,
+     "activity_id": 99,
+     "activity_name": "Sign"
+    },
+    "status": 2,
+    "status_code": "signature",
+    "unverified_caller": true
    }
   }
  ],

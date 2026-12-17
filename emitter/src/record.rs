@@ -26,7 +26,8 @@ const CLASS_APPLICATION_LIFECYCLE: u32 = 6002;
 const CLASS_AUTHENTICATION: u32 = 3002;
 const CLASS_API_ACTIVITY: u32 = 6003;
 /// The `user.uid` of an Authentication record whose subject is not known: OCSF requires the user, and a refusal
-/// before anyone is identified has none to name. It cannot be a pseudonym (those begin `p1.`).
+/// before anyone is identified has none to name. It cannot be a pseudonym (those begin `p1.`). It is also the `actor.user.uid`
+/// of a gate's refusal of a caller it could not verify, with type [`USER_TYPE_UNKNOWN`] (`Event::unverified_caller`).
 const USER_UNKNOWN: &str = "unknown";
 /// `user.type_id` of the subject (OCSF 1.9.0: 0 Unknown, 1 User, 2 Admin, 3 System, 99 Other): a person is a User, a client
 /// or a workload is a System (a service identity), any other kind of identity is Other, and no subject is Unknown.
@@ -79,9 +80,12 @@ fn dns_label(s: &str) -> bool {
 }
 
 /// `actor.user`: the emitting component (type 3, `<component>@<scope>`), or, when a gate or a seal host verified the caller,
-/// the caller's canonical workload name in clear (type 4, record 0038).
+/// the caller's canonical workload name in clear (type 4, record 0038), or, on a gate's refusal of a caller it could not
+/// verify, `unknown` (type 0, record 0039).
 fn actor_user(inp: &RecordInput<'_>) -> Value {
-    if inp.ev.verified_caller.is_empty() {
+    if inp.ev.unverified_caller {
+        json!({"type_id": USER_TYPE_UNKNOWN, "uid": USER_UNKNOWN})
+    } else if inp.ev.verified_caller.is_empty() {
         json!({"type_id": USER_TYPE_SYSTEM, "uid": format!("{}@{}", inp.component, inp.scope)})
     } else {
         json!({"type_id": USER_TYPE_WORKLOAD, "uid": inp.ev.verified_caller})
@@ -237,6 +241,15 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
     check_text(&ev.caller, "src_endpoint.name")?;
     if !ev.verified_caller.is_empty() && !is_canonical_workload_name(&ev.verified_caller) {
         // The path names the member and never the value.
+        return Err(invalid("schema", "actor.user.uid"));
+    }
+    if ev.unverified_caller
+        && (!ev.verified_caller.is_empty()
+            || a.class_uid != CLASS_API_ACTIVITY
+            || ev.status != crate::Status::Failure)
+    {
+        // The actor `unknown` is a gate's refusal of a call (record 0039): API Activity, a failure, and no verified caller
+        // beside it. The writer takes it on nothing else.
         return Err(invalid("schema", "actor.user.uid"));
     }
     if !ev.caller.is_empty() && !source_name(&ev.caller) {

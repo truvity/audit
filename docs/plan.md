@@ -89,8 +89,11 @@ The other usage rows belong to later steps: the witness's cosignature of the usa
 - New: nothing of it runs in sluis. It cosigns the checkpoints of both log kinds through the `seal` block, which is built ([0009](decisions/0009-witnesses-and-verification.md)).
 - **Open:** an ML-DSA-44 witness (torchwood) refuses checkpoints with extension lines, so a leased log is cosigned by Ed25519 witnesses until the subtree format accepts them; decided at plan step 5 ([log layout](reference/log-layout.md#a-checkpoint)).
 
+## Next: configuration without signatures
+
+Record [0041](decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md) (accepted, 2026-12-17) decides that no configuration document is signed: trust is who may write the source, plus review in git. **Planned**, each in its own change: the loader reads a plain document and refuses a missing or malformed one (REQ-AUDIT-278); `--publisher-pins` and the pins file leave `audit-writer`; `audit-config sign` and `verify` leave `audit-config`; [0027](decisions/0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) moves to `archive/`; the reference pages follow. The signed path described under Built stays until then. The sealing of records is not changed.
+
 ## Open
 
-- **The kind names of a co-signer** ([0032](decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)): whether the writer also takes sluis's registry names (`KeyPlan`, `Boundary`) in `co_signs`, so that one publisher list serves both unchanged. Until it is decided, the writer's pins file names only audit's kinds.
-
+- **The kind names of a co-signer** ([0032](decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)): whether the writer also takes sluis's registry names (`KeyPlan`, `Boundary`) in `co_signs`, so that one publisher list serves both unchanged. Until it is decided, the writer's pins file names only audit's kinds. No longer open: [0041](decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md) removes the pins file and the co-signer.
 Nothing open on the usage step. The names of the identifier members of a usage event are decided: `customer_id`, `product_id` and `organization_id` ([0021](decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md)).

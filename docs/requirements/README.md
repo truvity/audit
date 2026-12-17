@@ -65,6 +65,8 @@ REQ-AUDIT-251 to 256 are new in audit, with the failover of the lease ([writer s
 
 REQ-AUDIT-272 is new in audit ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): the message id a caller may supply. REQ-AUDIT-273 to 276 are new in audit ([0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md)): the consumption stream. REQ-AUDIT-277 is new in audit ([0040](../decisions/0040-the-emitter-is-a-block.md)): the emitter is the library inside each application, or the same library behind the emitter block in a sidecar of the application's pod. It replaces REQ-AUDIT-012, which is withdrawn.
 
+REQ-AUDIT-278 is new in audit ([0041](../decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md)): the loader reads a plain document from its source, refuses a missing or malformed one, and asks for no signature. It replaces REQ-AUDIT-209, 225, 226, 230, 269, 270 and 271, which are withdrawn: the signature check, the publisher pins file and its mode and owner, the co-signer, and `audit-config sign` and `verify`. The rows are withdrawn with the record; the code that they describe is removed in later changes.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

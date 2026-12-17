@@ -2162,7 +2162,8 @@ requirements:
   statement: The loader MUST refuse a configuration document that atoom's signed document verifier refuses for its kind under the installation's publisher pins.
   rationale: A document is reviewed and signed before use, and a document of one kind cannot be served as another's (records 0015, 0020).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2172,7 +2173,8 @@ requirements:
   statement: The loader MUST refuse a configuration document of a kind that a pinned co-signer's `co_signs` names when it does not carry that co-signer's valid signature.
   rationale: An `AuditLog` changes only with the owner co-signing key's signature as well as the config publisher's (record 0032).
   level: MUST
-  status: planned
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2282,7 +2284,8 @@ requirements:
   statement: '`audit-config sign` MUST refuse to write a configuration document whose payload does not fit its kind, or whose signatures do not verify under the public keys of the keys that signed it, the co-signer''s required.'
   rationale: What the owner signs must be what the writer takes; a key or a signature that is not what it should be is found before the document is published (record 0032).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2292,7 +2295,8 @@ requirements:
   statement: '`audit-config verify` MUST refuse a configuration document that the writer would refuse under the same pins: a pins file that breaks its rules, a signature that does not verify, a kid that is not pinned, a missing co-signature, a seq lower than the one in force or the same seq over another payload, and a payload that does not fit its kind.'
   rationale: The owner checks a document before it is published with the writer's own checks (record 0032).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2352,7 +2356,8 @@ requirements:
   statement: The writer MUST refuse a publisher pins file that is not sluis's publishers block, or in which a pin does not match its key.
   rationale: One publisher list, rendered once, pins the keys of sluis's documents and audit's (record 0027).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2362,7 +2367,8 @@ requirements:
   statement: The writer MUST refuse a publisher pins file that group or others can write.
   rationale: The pins are the trust anchor of the writer's documents (record 0027).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2402,7 +2408,8 @@ requirements:
   statement: The writer MUST refuse a publisher pins file whose owner is neither root nor the writer's own uid.
   rationale: The pins are the trust anchor of the writer's documents, as sluis's bootstrap file is of sluis's (record 0027).
   level: MUST
-  status: done
+  status: withdrawn
+  superseded_by: REQ-AUDIT-278
   owner: audit
   verification:
   - kind: integration-test
@@ -2742,3 +2749,15 @@ requirements:
     ref: architecture review
   - kind: integration-test
     ref: the kit holds the emitter block to the library, in-process and over a UNIX socket (emitter/emitterblock TestKitInProcess, TestKitOverUnixSocket); the sidecar that serves it is not built here
+- id: REQ-AUDIT-278
+  area: AUDIT
+  statement: The loader MUST read each configuration document as a plain document from its source, refuse one that is missing or whose payload does not fit its kind, and ask for no signature.
+  rationale: Trust in a document is who may write its source and the review of the change in git, not a signature (record 0041).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: architecture review
+  - kind: integration-test
+    ref: planned with the removal of the signing path; a document with no signature is read, a missing one stops the start, and a payload that does not fit its kind is refused

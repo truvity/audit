@@ -2,6 +2,8 @@
 
 The decision is in [0015](../decisions/0015-configuration-kinds.md), and the fields are in [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md). audit declares four kinds to atoom's `state` registry. A document is signed, reviewed and verified before a piece uses it. The pieces write none of them.
 
+**Decided, not yet built:** [0041](../decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md) removes the signing. The documents will be plain, trusted by who may write their source and by review in git. The paragraphs below on the signed format and on who signs describe what is built today and change with the code.
+
 Until a host runs atoom's `state` block, audit's pieces read the same signed documents through the source port ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-configuration-before-b7)).
 
 **Built:** the four kinds as `audit.config.v1alpha1` (`config/proto/audit/config/v1alpha1/config.proto`), and their loader, the Go module `github.com/truvity/audit/config` ([config/](../../config/README.md)). **Planned:** the declaration of the kinds to atoom's `state` registry (B7), the `table` of `AuditCatalogue`, and the configuration check of the floors, the bucket guard and the tiers ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md), [0019](../decisions/0019-floors-are-a-declared-switch.md)).

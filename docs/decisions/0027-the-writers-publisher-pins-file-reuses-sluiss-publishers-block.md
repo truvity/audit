@@ -1,6 +1,6 @@
 # 0027. The writer's publisher pins file reuses sluis's `publishers` block
 
-Status: accepted, 2026-11-30 (the maintainer's decision on the writer's binary, 2026-11-30). Partly superseded by [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the writer's pins file is rendered from the installation's publisher list, with each co-signer's `co_signs` cut to the kinds audit reads.
+Status: accepted, 2026-11-30 (the maintainer's decision on the writer's binary, 2026-11-30). Partly superseded by [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the writer's pins file is rendered from the installation's publisher list, with each co-signer's `co_signs` cut to the kinds audit reads. Partly superseded by [0041](0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md): the whole of its decision, because no configuration document is signed and there are no publisher pins; the record moves to `archive/` when `--publisher-pins` is removed.
 
 ## Context
 

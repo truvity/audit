@@ -1,6 +1,6 @@
 # 0032. An installation pins a config publisher and an owner co-signing key, and the seal hosts of an environment share one wrapping key
 
-Status: accepted, 2026-11-30 (the maintainer's decisions, 2026-11-30). Partly supersedes [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md): the co-signer's kinds in the writer's pins file. Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): the wrapping key is the environment's, not the project's.
+Status: accepted, 2026-11-30 (the maintainer's decisions, 2026-11-30). Partly supersedes [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md): the co-signer's kinds in the writer's pins file. Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): the wrapping key is the environment's, not the project's. Partly superseded by [0041](0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md): the config publisher, the owner co-signing key and `audit-config sign` and `verify`, because no configuration document is signed; the one wrapping key for each environment and the seal hosts' rules stand.
 
 ## Context
 

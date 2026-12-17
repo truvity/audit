@@ -82,6 +82,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | A message id from the caller that is not a UUIDv7 in the canonical form (`failed_precondition`, reason `message_id`, path `message_id`), or whose time is more than 120000 ms from the time of the record (path `message_id.time`) | [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) |
 | A string with the shape of an e-mail address | [0004](../decisions/0004-the-record-format.md) |
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
+| A verified caller (`VerifiedCaller`, `verified_caller`) that is not a canonical workload name; an unverified caller (`UnverifiedCaller`, `unverified_caller`) beside a verified caller, on a class other than 6003 API Activity, or with the status Success (reason `schema`, path `actor.user.uid`) | [Record format](record-format.md#a-verified-workload-caller), [0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md), [0039](../decisions/0039-the-receiving-gate-records-the-verified-caller.md) |
 | The `lost` field in an event from a caller | Only the emitter writes it |
 
 ## Bounds

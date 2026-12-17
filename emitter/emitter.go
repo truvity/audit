@@ -44,7 +44,8 @@ const (
 	classAuthentication       = 3002
 	classAPIActivity          = 6003
 	// userUnknown is the user.uid of an Authentication record whose subject is not known: OCSF requires the user,
-	// and a refusal before anyone is identified has none to name. It cannot be a pseudonym (those begin p1.).
+	// and a refusal before anyone is identified has none to name. It cannot be a pseudonym (those begin p1.). It is also the
+	// actor.user.uid of a gate's refusal of a caller it could not verify, with type userTypeUnknown (Event.UnverifiedCaller).
 	userUnknown = "unknown"
 	// user.type_id of the subject (OCSF 1.9.0: 0 Unknown, 1 User, 2 Admin, 3 System, 99 Other): a person is a User, a
 	// client or a workload is a System (a service identity), any other kind of identity is Other, and no subject is Unknown.
@@ -153,6 +154,13 @@ type Event struct {
 	// Never the subject of a record: a workload or a client that a record concerns is a Subject and a pseudonym.
 	// The verifying issuer goes in the product object, as an optional member the table declares.
 	VerifiedCaller string
+	// UnverifiedCaller says the record is a receiving gate's refusal of a call before its caller verified (records 0039 and
+	// 0042): a token that did not verify has no canonical name, so the actor of the record is
+	// actor.user.uid `unknown` with actor.user.type_id 0 (Unknown), as record 0004 says for a record that established no subject.
+	// It is taken only on class 6003 API Activity with Status StatusFailure, and never with VerifiedCaller; any other use is refused
+	// with the reason schema and the path actor.user.uid. A refusal that comes after the caller verified names it in
+	// VerifiedCaller instead (record 0042). The emitter never sets it; false, the actor is the emitting component or the VerifiedCaller, as before.
+	UnverifiedCaller bool
 	// Caller is the source of an API Activity action (class 6003; OCSF src_endpoint.name): the peer the transport named
 	// (from the platform identity of the caller), the node whose request a fact answers, or the component's own name for what
 	// it started itself. unknown says the transport could not name the peer.
@@ -822,6 +830,11 @@ func validateEvent(ev Event, product string) error {
 		// The path names the member and never the value.
 		return refusal.New(connect.CodeInvalidArgument, "schema", "actor.user.uid")
 	}
+	if ev.UnverifiedCaller && (ev.VerifiedCaller != "" || a.ClassUID != classAPIActivity || ev.Status != StatusFailure) {
+		// The actor `unknown` is a gate's refusal of a call (record 0039): API Activity, a failure, and no verified caller beside it.
+		// The writer takes it on nothing else.
+		return refusal.New(connect.CodeInvalidArgument, "schema", "actor.user.uid")
+	}
 	if ev.Caller != "" && !SourceName(ev.Caller) {
 		// The source is a name the transport gave, never an address (record 0004): an IP address of a caller is
 		// personal data of the person behind it, and the library would not know it for a name. The form is the schema's.
@@ -961,8 +974,12 @@ func resourceType(s *Subject) string {
 }
 
 // actorUser is actor.user: the emitting component (type 3, <component>@<scope>), or, when a gate or a seal host verified the
-// caller, the caller's canonical workload name in clear (type 4, record 0038).
+// caller, the caller's canonical workload name in clear (type 4, record 0038), or, on a gate's refusal of a caller it could not
+// verify, `unknown` (type 0, record 0039).
 func actorUser(in recordInput) map[string]any {
+	if in.ev.UnverifiedCaller {
+		return map[string]any{"type_id": int64(userTypeUnknown), "uid": userUnknown}
+	}
 	if in.ev.VerifiedCaller != "" {
 		return map[string]any{"type_id": int64(UserTypeWorkload), "uid": in.ev.VerifiedCaller}
 	}

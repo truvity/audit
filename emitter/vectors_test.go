@@ -217,10 +217,11 @@ type eventJSON struct {
 		PolicyIDs  []string `json:"policy_ids"`
 		Decision   int      `json:"decision"`
 	} `json:"policy"`
-	Caller         string     `json:"caller"`
-	VerifiedCaller repeatable `json:"verified_caller"`
-	Operation      string     `json:"operation"`
-	Entity         *struct {
+	Caller           string     `json:"caller"`
+	VerifiedCaller   repeatable `json:"verified_caller"`
+	UnverifiedCaller bool       `json:"unverified_caller"`
+	Operation        string     `json:"operation"`
+	Entity           *struct {
 		Type    string `json:"type"`
 		Name    string `json:"name"`
 		UID     string `json:"uid"`
@@ -237,7 +238,7 @@ func (e eventJSON) event(t *testing.T) Event {
 	if e.Policy != nil {
 		ev.Policy = &PolicyRef{DecisionID: e.Policy.DecisionID, Digest: e.Policy.Digest, PolicyIDs: e.Policy.PolicyIDs, Decision: Decision(e.Policy.Decision)}
 	}
-	ev.Caller, ev.Operation, ev.VerifiedCaller = e.Caller, e.Operation, string(e.VerifiedCaller)
+	ev.Caller, ev.Operation, ev.VerifiedCaller, ev.UnverifiedCaller = e.Caller, e.Operation, string(e.VerifiedCaller), e.UnverifiedCaller
 	if e.Entity != nil {
 		ev.Entity = &Entity{Type: e.Entity.Type, Name: e.Entity.Name, UID: e.Entity.UID, Version: e.Entity.Version}
 	}

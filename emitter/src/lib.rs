@@ -257,6 +257,14 @@ pub struct Event {
     /// not). Never the subject of a record: a workload or a client that a record concerns is a [`Subject`] and a pseudonym. The
     /// verifying issuer goes in the product object, as an optional member the table declares.
     pub verified_caller: String,
+    /// Says the record is a receiving gate's refusal of a call before its caller verified (records 0039 and 0042): a token
+    /// that did not verify has no canonical name, so the actor of the record is `actor.user.uid`
+    /// `unknown` with `actor.user.type_id` 0 (Unknown), as record 0004 says for a record that established no subject. It is
+    /// taken only on class 6003 API Activity with [`Status::Failure`], and never with `verified_caller`; any other use is
+    /// refused with the reason `schema` and the path `actor.user.uid`. A refusal that comes after the caller verified names
+    /// it in `verified_caller` instead (record 0042). The emitter never sets it; `false`, the actor is the emitting component or the
+    /// `verified_caller`, as before.
+    pub unverified_caller: bool,
     /// The source of an API Activity action (class 6003; OCSF `src_endpoint.name`): the peer the transport named (from the
     /// platform identity of the caller), the node whose request a fact answers, or the component's own name for what it
     /// started itself. `unknown` says the transport could not name the peer. Never an address, and never text a request

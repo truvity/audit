@@ -158,7 +158,8 @@ func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheCatalogue(t *testing.T
 	for _, ex := range exampleCases(t) {
 		t.Run(ex.Name, func(t *testing.T) {
 			emitter := ex.Actor
-			if audit.CanonicalWorkloadName(ex.Actor) { // a verified caller: the emitter is the gate, not the caller
+			// A verified caller, or the unknown caller of a gate's refusal: the emitter is the gate, not the actor.
+			if audit.CanonicalWorkloadName(ex.Actor) || ex.Actor == "unknown" {
 				emitter = exampleGate
 			}
 			if _, rej := c.check(ex.UID, emitter, []byte(ex.Expected)); rej != nil {
@@ -418,6 +419,35 @@ func TestAListedEmitterMayWriteTheUnknownActorOfAGatesRefusal(t *testing.T) {
 	if _, rej := c.check(uid, exampleGate, record("unknown", int64(0), int64(6003), failure)); rej == nil ||
 		rej.Reason != reasonEmitter || rej.Path != "actor.user.uid" {
 		t.Fatalf("the default configuration: rejection = %v, want emitter at actor.user.uid", rej)
+	}
+}
+
+// exampleGateRefusal is the case of the vectors that the emitters build from an event with UnverifiedCaller (record 0039).
+const exampleGateRefusal = "a receiving gate's refusal of a caller it could not verify: the actor is unknown, type 0"
+
+// verifies: REQ-AUDIT-090, REQ-AUDIT-113
+//
+// The record that the emitters build for a gate's refusal of a caller it could not verify (Event.UnverifiedCaller, the shared
+// vectors) is the record the writer takes from a listed emitter: `unknown` with type 0, class 6003, status Failure. From an emitter
+// that is not listed, or with the default configuration, it is refused with the reason emitter.
+func TestTheWriterTakesTheGateRefusalTheEmittersBuild(t *testing.T) {
+	c := exampleChecker(t)
+	ex := exampleOf(t, exampleGateRefusal)
+	info, rej := c.check(ex.UID, exampleGate, []byte(ex.Expected))
+	if rej != nil {
+		t.Fatalf("refused: %v", rej)
+	}
+	if info.actorUID != "unknown" || info.actorTypeID != 0 || info.classUID != 6003 || info.statusID != int64(audit.StatusFailure) {
+		t.Fatalf("info = %+v", info)
+	}
+	for _, emitter := range []string{"gate@prod", "key@dev", "Gate@dev"} {
+		if _, rej := c.check(ex.UID, emitter, []byte(ex.Expected)); rej == nil || rej.Reason != reasonEmitter || rej.Path != "actor.user.uid" {
+			t.Errorf("emitter %q: rejection = %v, want emitter at actor.user.uid", emitter, rej)
+		}
+	}
+	c.workloadEmitters = nil
+	if _, rej := c.check(ex.UID, exampleGate, []byte(ex.Expected)); rej == nil || rej.Reason != reasonEmitter {
+		t.Fatalf("the default configuration: rejection = %v, want emitter", rej)
 	}
 }
 

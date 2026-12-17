@@ -248,3 +248,87 @@ func TestAVerifiedWorkloadCallerIsTheActorAndTheIssuerIsAnOptionalMember(t *test
 		})
 	}
 }
+
+// verifies: REQ-AUDIT-090
+//
+// A receiving gate's refusal of a caller it could not verify names no verified caller (record 0039): with UnverifiedCaller the actor
+// is `unknown` with type 0, and src_endpoint.name and the status are the event's. The emitter takes it only on class 6003 API
+// Activity with the status Failure, and never beside a VerifiedCaller; any other use is refused with the reason schema and the
+// path actor.user.uid, and nothing reaches the transport. The zero value changes nothing: the actor is the component, or the
+// verified caller.
+func TestAGatesRefusalOfAnUnverifiedCallerNamesTheUnknownActor(t *testing.T) {
+	const name = "spiffe://example.org/k8s/prod/ns/billing/sa/api"
+	sign := Action{Name: "key.sign", ClassUID: 6003, ActivityID: 99, ActivityName: "Sign"}
+	signin := Action{Name: "session.signin", ClassUID: 3002, ActivityID: 1}
+	emit := func(t *testing.T, table *Table, ev Event) (*fakeTransport, error) {
+		t.Helper()
+		tr := &fakeTransport{}
+		e, err := New(Config{Product: "example", Component: "key", Scope: "dev", Release: "0.0.0-test", Transport: tr, Table: table, Now: func() time.Time { return fixedNow }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tr, e.Emit(context.Background(), ev)
+	}
+	refusalOf := func(verified string) Event {
+		return Event{Action: sign, Status: StatusFailure, StatusCode: "signature", Caller: "signer", Operation: "Sign", VerifiedCaller: verified}
+	}
+	for _, tc := range []struct {
+		name  string
+		ev    Event
+		actor string // the actor.user of the record
+	}{
+		{"the refusal of a gate", func() Event { ev := refusalOf(""); ev.UnverifiedCaller = true; return ev }(), `"actor":{"user":{"type_id":0,"uid":"unknown"}}`},
+		{"the zero value on a failure", refusalOf(""), `"actor":{"user":{"type_id":3,"uid":"key@dev"}}`},
+		{"the zero value beside a verified caller", refusalOf(name), `"actor":{"user":{"type_id":4,"uid":"` + name + `"}}`},
+		{"the zero value on a success", Event{Action: sign, Status: StatusSuccess, Caller: "signer", Operation: "Sign"}, `"actor":{"user":{"type_id":3,"uid":"key@dev"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr, err := emit(t, openTable(t), tc.ev)
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			if len(tr.reqs) != 1 {
+				t.Fatalf("%d messages reached the transport", len(tr.reqs))
+			}
+			rec := tr.reqs[0].GetMessage().GetPayload()
+			if !bytes.Contains(rec, []byte(tc.actor)) {
+				t.Errorf("record = %s, want %s", rec, tc.actor)
+			}
+			if !bytes.Contains(rec, []byte(`"src_endpoint":{"name":"signer"}`)) {
+				t.Errorf("src_endpoint.name is not the transport's name: %s", rec)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name  string
+		table *Table
+		ev    Event
+	}{
+		{"beside a verified caller", openTable(t), refusalOf(name)},
+		{"on a success", openTable(t), Event{Action: sign, Status: StatusSuccess, Caller: "signer", Operation: "Sign"}},
+		{"on class 3002 Authentication", authTable(t), Event{Action: signin, Status: StatusFailure, StatusCode: "signature"}},
+	} {
+		t.Run("an unverified caller "+tc.name, func(t *testing.T) {
+			tc.ev.UnverifiedCaller = true
+			tr, err := emit(t, tc.table, tc.ev)
+			var ce *connect.Error
+			if r, _ := refusal.Reason(err); err == nil || r != "schema" || !errors.As(err, &ce) || ce.Code() != connect.CodeInvalidArgument {
+				t.Fatalf("err = %v", err)
+			}
+			if p, _ := refusal.FieldPath(err); p != "actor.user.uid" {
+				t.Errorf("path = %q, want actor.user.uid", p)
+			}
+			if strings.Contains(err.Error(), "spiffe") {
+				t.Errorf("the error holds a value: %v", err)
+			}
+			if len(tr.reqs) != 0 {
+				t.Errorf("%d messages reached the transport", len(tr.reqs))
+			}
+		})
+	}
+	// Without the flag, the same Authentication failure is the component's own record, with `unknown` only in its user.
+	tr, err := emit(t, authTable(t), Event{Action: signin, Status: StatusFailure, StatusCode: "signature"})
+	if err != nil || len(tr.reqs) != 1 || !bytes.Contains(tr.reqs[0].GetMessage().GetPayload(), []byte(`"actor":{"user":{"type_id":3,"uid":"key@dev"}}`)) {
+		t.Fatalf("the zero value on class 3002: err = %v, requests = %d", err, len(tr.reqs))
+	}
+}

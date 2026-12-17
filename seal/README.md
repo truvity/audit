@@ -5,12 +5,12 @@
 It serves the seal port in one of two ways, exactly one:
 
 - **On a UNIX socket**, on a board: beside each writer, as a process with its own uid. The caller's uid gives its role.
-- **On atoom's network listener**, on Kubernetes ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)): a Deployment of its own per project, reached through a Service over TLS. The caller's ServiceAccount, proved by a projected token, gives its role ([On the network](#on-the-network)).
+- **On atoom's network listener**, on Kubernetes ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)): a Deployment of its own per project, reached through a Service over TLS. The caller's ServiceAccount, proved by a projected token, gives its role ([On the network](#on-the-network)). With a list of issuers, the caller's canonical workload name, mapped from the issuer and the subject of its workload token, gives its role ([A list of issuers](#a-list-of-issuers), [0038](../docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)).
 
 | Part | Where | State |
 |---|---|---|
 | The purposes, the roles and the rules | the Go module `github.com/truvity/audit/seal`, package `seal`, in this directory | Built |
-| The binary `audit-seal` | [cmd/audit-seal](cmd/audit-seal/main.go) | Built, on the socket and on the network listener (atoom 0.13.0, B16). Released as an image, tarballs and packages ([packages and images](../docs/release.md#packages-and-images)) |
+| The binary `audit-seal` | [cmd/audit-seal](cmd/audit-seal/main.go) | Built, on the socket and on the network listener (B16), with one issuer or a list of issuers (atoom `socket` 0.18.0, `socket/jwks`). Released as an image, tarballs and packages ([packages and images](../docs/release.md#packages-and-images)) |
 | The chart of a project on Kubernetes: two Deployments, the Service, the certificate, the NetworkPolicy | the installation's deployment repository | Planned ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md#what-the-installations-chart-holds-per-project)) |
 
 ## The purposes
@@ -27,7 +27,7 @@ audit declares three of the four purposes of [0011](../docs/decisions/0011-evide
 
 ## The rules
 
-Each `--caller` gives an identity a role: `UID=ROLE` on the socket, `sa:<namespace>/<name>=ROLE` on the network. The transport admits those identities and refuses every other with the reason `caller` before the message is read. The role of the caller's identity then decides each call, the same on both:
+Each `--caller` gives an identity a role: `UID=ROLE` on the socket, `sa:<namespace>/<name>=ROLE` on the network with one issuer, and `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE` (a canonical workload name) with a list of issuers. The transport admits those identities and refuses every other with the reason `caller` before the message is read. The role of the caller's identity then decides each call, the same on both:
 
 | Role | May | Makes a missing key |
 |---|---|---|
@@ -44,11 +44,15 @@ Planned: the indexer and the reader may `Open` under `evidence` when they move h
 
 ```text
 audit-seal serve --socket PATH [--socket-gid GID] [--socket-mode MODE] --caller UID=ROLE [--caller UID=ROLE]...
-               | --listen ADDR --tls-cert FILE --tls-key FILE
-                 --token-issuer URL --token-audience audit-seal.<project>
-                 [--token-jwks-url URL] [--token-jwks-ca FILE] [--token-jwks-bearer-file FILE] [--token-max-lifetime 24h]
-                 --self sa:<namespace>/<name> [--health-listen ADDR]
-                 --caller sa:<namespace>/<name>=ROLE [--caller sa:<namespace>/<name>=ROLE]...
+               | --listen ADDR --tls-cert FILE --tls-key FILE --token-audience audit-seal.<project> [--health-listen ADDR]
+                 ( --token-issuer URL
+                   [--token-jwks-url URL] [--token-jwks-ca FILE] [--token-jwks-bearer-file FILE] [--token-max-lifetime 24h]
+                   --self sa:<namespace>/<name>
+                   --caller sa:<namespace>/<name>=ROLE [--caller sa:<namespace>/<name>=ROLE]...
+                 | --issuer name=LABEL,iss=ISSUER,alg=ALG[,key=value]... [--issuer ...]...
+                   --issuer-subject LABEL:SUBJECT=CANONICAL [--issuer-subject ...]...
+                   --self CANONICAL
+                   --caller CANONICAL=ROLE [--caller CANONICAL=ROLE]... )
                  --installation NAME
                  --key-driver software --key-dir DIR
                | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
@@ -73,7 +77,7 @@ The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisi
 
 ## On the network
 
-`--listen ADDR` serves the seal port on atoom's network listener (B16, `socket.ServeTLS`), in place of `--socket` ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). The flags of the listener and of the token are atoom's (`socket.TLSFlags`).
+`--listen ADDR` serves the seal port on atoom's network listener (B16, `socket.ServeTLS`), in place of `--socket` ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). The flags of the listener and of the token are atoom's (`socket.TLSFlags`). This section is the seal host with one issuer, `--token-issuer`; [A list of issuers](#a-list-of-issuers) replaces the issuer, the callers and `--self`, and keeps the rest.
 
 - **TLS only, 1.3.** `--tls-cert` and `--tls-key` are the server certificate for the Service's name, from the cluster's issuer (cert-manager). atoom reads them again every 30 seconds and after a failed handshake, so a renewal needs no restart. Callers present no certificate. The `--spiffe-*` flags of atoom are refused.
 - **A projected ServiceAccount token on every call.** atoom's `satoken` verifies it against the cluster's key set before the message is read: the issuer (`--token-issuer`, an exact string), the audience and the expiry. The key set comes from the issuer's discovery document, or from `--token-jwks-url` with its CA (`--token-jwks-ca`) and, for the API server's own key set, the pod's own token (`--token-jwks-bearer-file`).
@@ -89,6 +93,38 @@ The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisi
 - **The rules and the keys do not change.** `seal.Decide` is the same table. The replicas of a project share its KMS keys and its strict store of wraps; more than one replica needs `key/awskms`.
 - **What stands in front.** A NetworkPolicy admits only the allowed callers' pods to the TLS port. It is the first wall; the token is the second. The chart that holds it is planned.
 
+### A list of issuers
+
+With `--issuer`, in place of `--token-issuer`, the seal host accepts workload tokens from a configured list of issuers ([0038](../docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)): the cluster's own projected ServiceAccount tokens, and the tokens a cloud issues to a workload outside the cluster, for the seal host's audience. atoom's remote-JWKS verifier (`socket/jwks`) checks them; audit builds no copy of it. The list comes as flags, generated from the platform's catalogue of service calls; the seal host reads no catalogue and no file.
+
+- **`--issuer`**, repeatable, is one entry: comma-separated `key=value` pairs. A value holds no comma.
+
+  | Key | Value | Default |
+  |---|---|---|
+  | `name` | the entry's label, which `--issuer-subject` names: a lower-case letter, then lower-case letters, digits and `-` | required |
+  | `iss` | the issuer, compared with the token's `iss` as an exact string | required |
+  | `alg` | an algorithm the issuer signs with: `RS256`, `ES256` or `ES384`. Repeat the key for several. `none` and the symmetric algorithms are refused | required, no default ([0038, choice 1](../docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md#1-the-algorithms-accepted-for-each-issuer)) |
+  | `max-lifetime` | the longest `exp - iat` accepted, the entry's cap | `300s`; the cluster's own issuer is given `600s` |
+  | `skew` | the clock skew allowed on `exp`, `iat` and `nbf`, above 0 and at most `5m` | `60s` |
+  | `typ` | a `typ` header the tokens may carry: `none` (no header), `JWT` or `at+jwt`. Repeat the key for several | `none` and `JWT` |
+  | `jwks-url` | the https URL of the key set | the issuer's discovery document, `<iss>/.well-known/openid-configuration`, and `iss` is then an https URL |
+  | `jwks-ca` | the PEM file of the CAs the key endpoint is checked against, read at each fetch | the system's roots |
+  | `jwks-bearer-file` | a file whose content is sent as a bearer token with each fetch: the pod's own token, for the API server's key set | none |
+  | `allow-private` | `true` lets the key endpoint be on a loopback, private or shared address: the cluster's own API server. Link-local addresses stay refused | `false` |
+
+  A name or an issuer given twice, an unknown key, and a key given twice (but `alg` and `typ`) are refused at the start.
+- **`--issuer-subject LABEL:SUBJECT=CANONICAL`**, repeatable, is a caller an issuer vouches for: the token's `sub`, as an exact string, mapped to the canonical workload name `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>`. The subject is what lies between the first `:` and the last `=`, so it may hold `:` and `=`. The identity is the issuer and the subject: the same subject from two issuers is two identities. The canonical name is checked by the emitter's rule (`emitter.CanonicalWorkloadName`).
+- **The callers are canonical names**, `--caller CANONICAL=ROLE`, and `--self` is audit-seal's own canonical name. The refusals of [On the network](#on-the-network) hold for them: no role for `--self`, none for a name whose ServiceAccount is `default`, no wildcard, and exactly one writer, whichever issuer vouches for it. A uid or `sa:` caller beside them is refused.
+- **The list and the callers are one set of names.** Refused at the start: a subject of an issuer the list does not name, an issuer with no subject, a subject whose name has no role, a caller that no subject maps to, and two names of one issuer that differ only in the trust domain. The flags of the one issuer (`--token-issuer`, `--token-jwks-*`, `--token-max-lifetime`) are refused beside `--issuer`; each entry names its own.
+- **One audience for every issuer.** `--token-audience audit-seal.<project>` stays the only audience, and a token's `aud` must be exactly that one value, whatever its issuer. A token with a cloud's own audience (`sts.amazonaws.com`, `pods.eks.amazonaws.com`) is refused.
+- **What a token must pass** is atoom's ([`socket/jwks`](https://github.com/truvity/atoom/blob/master/socket/docs/jwks.md#what-a-refusal-is)), under the entry's algorithms, `typ`, cap and skew and the one audience. Then the issuer and the subject must be an `--issuer-subject`.
+- **How a call is refused.** A token that is missing or fails a check: `unauthenticated`, reason `token`, and atoom's fixed word (`issuer`, `audience`, `lifetime`, `expired`, `signature`, `algorithm`, ...) in the log, never the token. A token that verified but whose subject its issuer does not list: `permission_denied`, reason `caller`; the issuer and the subject are logged. While the token's issuer has no key set recent enough: `unavailable`, reason `keys`. A call the role may not make: `permission_denied`, reason `rule`.
+- **Each issuer has its own key set,** fetched in the background from the start and refreshed, with a floor on the fetches an unknown `kid` causes and the last good set kept for a while when the fetches fail, by atoom's rules and defaults ([the key sets and the fetch](https://github.com/truvity/atoom/blob/master/socket/docs/jwks.md#the-key-sets-and-the-fetch)). With no recent set the issuer's callers get `keys`: the host fails closed. One issuer's outage stops only its own callers, so `/readyz` answers 200 while at least one issuer has its key set, and 503 while none has.
+- **The logs name the caller** by its canonical name and the issuer that verified it.
+- Open: whether `typ` should be required in each entry, as `alg` is, rather than defaulting to `none` and `JWT`. Record 0038 does not say.
+- Open: record 0038's proposed key-set bounds (a refresh each hour, an unknown `kid` once a minute, a 5 s timeout) are to be measured; the seal host uses atoom's defaults until then.
+- Open: whether `/readyz` should instead wait for every issuer, or for the writer's issuer. Record 0038 says only that one issuer's outage does not stop another's.
+
 ## Tests
 
 `go test ./...` in this directory, or `just go-test` at the root. They never reach AWS or a cluster.
@@ -98,3 +134,4 @@ The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisi
 - End to end over real UNIX sockets, with `key/software` and a strict in-memory store served beside it: the writer signs, seals in a tenant's scope and its own, and is refused `Open`; an emitter hashes and is refused the rest; a uid with no role is refused at the socket; and what the writer sealed opens under the same keys and wraps.
 - End to end on the network listener, with atoom's `sockettest`: a TEST ONLY CA and a fake issuer of projected tokens. The writer signs and seals over TLS with its token and is refused `Open`; an emitter of another namespace hashes; a ServiceAccount with no role, a `default` one, the seal host's own and another project's writer are refused with the reason `caller`; a token of another project's audience, of a cloud audience, of another issuer, expired, signed by an unknown key, or none, is refused with the reason `token`; a client that expects another server name refuses the certificate. Without a key set, `/readyz` answers 503 and a call `unavailable`.
 - The refusals at the start: neither or both of `--socket` and `--listen`, an audience that is not `audit-seal.<project>`, `--self` missing or given a role, a `default` ServiceAccount, a wildcard, no writer or two, a uid on the network and a ServiceAccount on the socket.
+- A list of issuers, with two fake issuers of atoom's `sockettest` on the loopback (a cluster's, RS256 and ES256 with a cap of 600 s; a cloud's, ES256 with the default 300 s) and a third on no list. The verifier alone, and end to end over TLS: each issuer's token is accepted and its subject maps to its canonical name; a verified subject its issuer does not list is refused with the reason `caller`; another project's audience, a cloud's audience, a second audience, an issuer not on the list, a token longer than its issuer's cap, expired or not yet valid, a bad signature, an unknown key, an algorithm the entry does not list and an ID token are refused with the reason `token`. While one issuer's key set is down its callers get `unavailable` and the other's are served, and the host stays ready. The flags: each refusal of `--issuer`, `--issuer-subject` and the canonical callers at the start.

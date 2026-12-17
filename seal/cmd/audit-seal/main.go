@@ -3,9 +3,11 @@
 // listener, as a Deployment of its own on Kubernetes (record 0031). It holds keys and writes no log.
 //
 //	audit-seal serve (--socket PATH [--socket-gid GID] [--socket-mode MODE] --caller UID=ROLE [--caller UID=ROLE]...
-//	                  | --listen ADDR --tls-cert FILE --tls-key FILE --token-issuer URL --token-audience audit-seal.<project>
-//	                    [--token-jwks-url URL] [--token-jwks-ca FILE] [--token-jwks-bearer-file FILE] [--token-max-lifetime D]
-//	                    --self sa:<namespace>/<name> [--health-listen ADDR] --caller sa:<namespace>/<name>=ROLE...)
+//	                  | --listen ADDR --tls-cert FILE --tls-key FILE --token-audience audit-seal.<project> [--health-listen ADDR]
+//	                    ( --token-issuer URL [--token-jwks-url URL] [--token-jwks-ca FILE] [--token-jwks-bearer-file FILE]
+//	                      [--token-max-lifetime D] --self sa:<namespace>/<name> --caller sa:<namespace>/<name>=ROLE...
+//	                    | --issuer name=LABEL,iss=ISSUER,alg=ALG[,key=value]... [--issuer ...]...
+//	                      --issuer-subject LABEL:SUBJECT=CANONICAL... --self CANONICAL --caller CANONICAL=ROLE... ))
 //	                 --installation NAME
 //	                 --key-driver software --key-dir DIR | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
 //	                 --store-driver dynamodb --dynamodb-table NAME | --store-driver socket --store-socket PATH
@@ -19,7 +21,9 @@
 // identities and no other, and the role of the caller's identity decides each call. On the socket the identity is the peer's uid; no
 // role may be given to root, the overflow uid or audit-seal's own uid. On the network listener it is the ServiceAccount that a projected
 // token of the audience audit-seal.<project> proves, over TLS 1.3; no role may be given to audit-seal's own ServiceAccount (--self), to a
-// default ServiceAccount or to a wildcard, and exactly one ServiceAccount is the writer (record 0031, C1 to C3).
+// default ServiceAccount or to a wildcard, and exactly one ServiceAccount is the writer (record 0031, C1 to C3). With a list of issuers
+// (--issuer, record 0038) it is the canonical workload name that the token's issuer and subject map to (--issuer-subject), under the
+// same refusals, with each issuer's algorithms and lifetime cap, and the same one audience for every issuer.
 // The store must declare strict durability: a lossy store (store/memory) is refused at the start, because a lost wrap is a record that
 // never opens again. The exit status is 0 on success, 1 on a failure, 2 on a usage error.
 package main
@@ -166,12 +170,16 @@ func keyPurposes(args []string, stdout, stderr io.Writer) int {
 // serveFlags are the start-up settings of serve: the socket, or the network listener.
 type serveFlags struct {
 	socket       atoomsocket.Config
-	network      *atoomsocket.TLSFlags // read only when listen is set
+	network      *atoomsocket.TLSFlags // read only when listen is set and no --issuer is given
 	listen       string
 	self         string
 	healthListen string
 	installation string
 	callers      seal.Callers
+	// issuers is the list of issuers of record 0038 (--issuer, --issuer-subject), in place of the one issuer of the --token-* flags;
+	// tlsCert, tlsKey and audience are then read from atoom's flags by name.
+	issuers                   seal.Issuers
+	tlsCert, tlsKey, audience string
 
 	keyDriver      string
 	keyDir         string
@@ -183,7 +191,24 @@ type serveFlags struct {
 	storeSocket string
 }
 
-// callerFlag is the repeatable --caller UID=ROLE or sa:<namespace>/<name>=ROLE.
+// issuerFlag is the repeatable --issuer, and subjectFlag the repeatable --issuer-subject.
+type (
+	issuerFlag  struct{ is *seal.Issuers }
+	subjectFlag struct{ is *seal.Issuers }
+)
+
+func (f issuerFlag) String() string {
+	if f.is == nil {
+		return ""
+	}
+	return f.is.String()
+}
+
+func (f issuerFlag) Set(s string) error  { return f.is.Add(s) }
+func (subjectFlag) String() string       { return "" }
+func (f subjectFlag) Set(s string) error { return f.is.AddSubject(s) }
+
+// callerFlag is the repeatable --caller UID=ROLE, sa:<namespace>/<name>=ROLE or CANONICAL=ROLE.
 type callerFlag struct{ c *seal.Callers }
 
 func (f callerFlag) String() string     { return f.c.String() }
@@ -229,7 +254,13 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&f.socket.Socket, "socket", "", "the UNIX socket to serve the seal port on (this or --listen)")
 	f.network.Register(fs)
-	fs.StringVar(&f.self, "self", "", "audit-seal's own ServiceAccount, sa:<namespace>/<name>, which no caller may be (required with --listen)")
+	fs.Var(issuerFlag{&f.issuers}, "issuer", "an issuer of the list, in place of --token-issuer: "+
+		"name=LABEL,iss=ISSUER,alg=ALG[,alg=ALG]...[,typ=none|JWT|at+jwt]...[,max-lifetime=300s][,skew=60s]"+
+		"[,jwks-url=URL][,jwks-ca=FILE][,jwks-bearer-file=FILE][,allow-private=true] (repeatable, with --listen)")
+	fs.Var(subjectFlag{&f.issuers}, "issuer-subject", "a caller an issuer vouches for, LABEL:SUBJECT=CANONICAL: the token's sub mapped to "+
+		"its canonical workload name (repeatable, with --issuer)")
+	fs.StringVar(&f.self, "self", "", "audit-seal's own ServiceAccount, sa:<namespace>/<name>, or with --issuer its canonical name, "+
+		"which no caller may be (required with --listen)")
 	fs.StringVar(&f.healthListen, "health-listen", "", "the TCP address of the health port, host:port: GET /readyz and /livez (with --listen)")
 	var gid uint64
 	fs.Func("socket-gid", "the group of the socket, so that the callers' containers can open it; the default mode is then 0660", func(s string) error {
@@ -242,7 +273,8 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	})
 	mode := fs.String("socket-mode", "", "the mode of the socket, octal (default 0600, or 0660 with --socket-gid)")
 	fs.StringVar(&f.installation, "installation", "", "the installation's name in every wrap's key derivation; every seal host of a project names the same (required)")
-	fs.Var(callerFlag{&f.callers}, "caller", "a caller: UID=ROLE on the socket, sa:<namespace>/<name>=ROLE on the network; the role writer or emitter (repeatable, at least one)")
+	fs.Var(callerFlag{&f.callers}, "caller", "a caller: UID=ROLE on the socket, sa:<namespace>/<name>=ROLE on the network, "+
+		"CANONICAL=ROLE with --issuer; the role writer or emitter (repeatable, at least one)")
 	fs.StringVar(&f.keyDriver, "key-driver", "", "the key driver of the wrapping key and the log key: software or awskms (required)")
 	fs.StringVar(&f.keyDir, "key-dir", "", "the state directory of the software key driver, mode 0700 (required with --key-driver software)")
 	fs.StringVar(&f.kmsAliasPrefix, "kms-alias-prefix", "", "the prefix of the KMS aliases, alias/<prefix>/<purpose>; empty is the driver's default")
@@ -311,7 +343,7 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 		add(fmt.Sprintf("unknown --store-driver %q: dynamodb or socket", f.storeDriver))
 	}
 	if f.listen != "" {
-		problems = append(problems, networkProblems(f, set, func(name string) string { return flagValue(fs, name) })...)
+		problems = append(problems, networkProblems(&f, set, func(name string) string { return flagValue(fs, name) })...)
 	} else {
 		for _, name := range networkOnly {
 			if set[name] {
@@ -319,7 +351,7 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 			}
 		}
 		if f.callers.Network() {
-			add("--socket takes callers by uid, UID=ROLE: a ServiceAccount is a caller of the network listener (--listen)")
+			add("--socket takes callers by uid, UID=ROLE: a ServiceAccount or a canonical name is a caller of the network listener (--listen)")
 		}
 	}
 	if gid != 0 {
@@ -350,12 +382,21 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 
 // networkOnly are the flags of the network listener, which the socket refuses.
 var networkOnly = []string{"tls-cert", "tls-key", "token-issuer", "token-audience", "token-jwks-url", "token-jwks-ca",
-	"token-jwks-bearer-file", "token-max-lifetime", "spiffe-trust-domain", "spiffe-bundle", "self", "health-listen"}
+	"token-jwks-bearer-file", "token-max-lifetime", "spiffe-trust-domain", "spiffe-cluster", "spiffe-bundle", "self", "health-listen",
+	"issuer", "issuer-subject"}
+
+// oneIssuerOnly are atoom's flags of the one issuer, which a list of issuers (--issuer) sets in each entry instead.
+var oneIssuerOnly = []string{"token-issuer", "token-jwks-url", "token-jwks-ca", "token-jwks-bearer-file", "token-max-lifetime"}
 
 // networkProblems checks the flags of the network listener (record 0031): the TLS pair and the token's issuer, an audience of
 // audit-seal.<project>, no SPIFFE certificates (callers present a token, C2), audit-seal's own ServiceAccount, and callers that are
-// ServiceAccounts with exactly one writer (C3). atoom checks the rest when it makes the listener.
-func networkProblems(f serveFlags, set map[string]bool, value func(name string) string) []string {
+// ServiceAccounts with exactly one writer (C3). With a list of issuers (record 0038) it checks the list, binds it to the callers, which
+// are canonical names, and refuses the flags of the one issuer. atoom checks the rest when it makes the listener.
+func networkProblems(f *serveFlags, set map[string]bool, value func(name string) string) []string {
+	f.tlsCert, f.tlsKey, f.audience = value("tls-cert"), value("tls-key"), value("token-audience")
+	if f.issuers.Given() {
+		return issuerListProblems(f, set)
+	}
 	var problems []string
 	add := func(s string) { problems = append(problems, s) }
 	for _, name := range []string{"tls-cert", "tls-key", "token-issuer", "token-audience"} {
@@ -369,7 +410,7 @@ func networkProblems(f serveFlags, set map[string]bool, value func(name string) 
 				"(record 0031, C1)", aud, seal.AudiencePrefix))
 		}
 	}
-	if set["spiffe-trust-domain"] || set["spiffe-bundle"] {
+	if set["spiffe-trust-domain"] || set["spiffe-cluster"] || set["spiffe-bundle"] {
 		add("the --spiffe-* flags: a caller of audit-seal proves itself with a projected ServiceAccount token, not a certificate (record 0031, C2)")
 	}
 	if set["socket-gid"] || set["socket-mode"] {
@@ -382,11 +423,73 @@ func networkProblems(f serveFlags, set map[string]bool, value func(name string) 
 	}
 	switch {
 	case f.callers.Len() == 0:
+	case f.callers.Canonical():
+		add("a canonical name is a caller of a list of issuers (--issuer): with --token-issuer the callers are sa:<namespace>/<name>=ROLE")
 	case !f.callers.Network():
 		add("--listen takes callers by ServiceAccount, sa:<namespace>/<name>=ROLE: a uid is a caller of the socket")
 	case f.self != "":
 		if err := f.callers.CheckNetwork(f.self); err != nil {
 			add(err.Error())
+		}
+	}
+	return problems
+}
+
+// issuerListProblems checks the network listener with a list of issuers (record 0038): the TLS pair and the audience
+// audit-seal.<project>, the same one for every issuer; no flag of the one issuer and no SPIFFE certificates; the list itself; audit-seal's
+// own canonical name; callers that are canonical names with exactly one writer, each the name of a subject of the list and each subject
+// a caller's. It binds the list to the callers.
+func issuerListProblems(f *serveFlags, set map[string]bool) []string {
+	var problems []string
+	add := func(s string) { problems = append(problems, s) }
+	for _, r := range [][2]string{{"tls-cert", f.tlsCert}, {"tls-key", f.tlsKey}, {"token-audience", f.audience}} {
+		if r[1] == "" {
+			add(fmt.Sprintf("--%s is required with --listen", r[0]))
+		}
+	}
+	if f.audience != "" {
+		if _, ok := seal.ProjectOfAudience(f.audience); !ok {
+			add(fmt.Sprintf("--token-audience %q is not %s<project>: a seal host accepts only the tokens of its own project's audience, "+
+				"from every issuer (record 0038, C1)", f.audience, seal.AudiencePrefix))
+		}
+	}
+	for _, name := range oneIssuerOnly {
+		if set[name] {
+			add(fmt.Sprintf("--%s is a flag of the one issuer: with --issuer each entry names its own key set and lifetime", name))
+		}
+	}
+	if set["spiffe-trust-domain"] || set["spiffe-cluster"] || set["spiffe-bundle"] {
+		add("the --spiffe-* flags: a caller of audit-seal proves itself with a workload token, not a certificate (record 0031, C2)")
+	}
+	if set["socket-gid"] || set["socket-mode"] {
+		add("--socket-gid and --socket-mode go with --socket")
+	}
+	if err := f.issuers.Check(); err != nil {
+		add(err.Error())
+	}
+	selfOK := false
+	if f.self == "" {
+		add("--self is required with --listen: audit-seal's own canonical name, which no caller may be")
+	} else if _, err := seal.ParseCanonical(f.self); err != nil {
+		add("--self: " + err.Error() + " (with --issuer, --self is audit-seal's own canonical name)")
+	} else {
+		selfOK = true
+	}
+	switch {
+	case f.callers.Len() == 0:
+	case !f.callers.Canonical():
+		add("with --issuer the callers are canonical names, " + seal.CanonicalPrefix +
+			"<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE: a uid is a caller of the socket, a ServiceAccount of --token-issuer")
+	default:
+		if selfOK {
+			if err := f.callers.CheckNetwork(f.self); err != nil {
+				add(err.Error())
+			}
+		}
+		if len(problems) == 0 {
+			if err := f.callers.Bind(&f.issuers); err != nil {
+				add(err.Error())
+			}
 		}
 	}
 	return problems
@@ -423,7 +526,7 @@ func serve(ctx context.Context, f serveFlags) error {
 	}
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(), Installation: f.installation,
-		Observe: observe,
+		Observe: observer(f.callers),
 	})
 	if err != nil {
 		return err
@@ -442,9 +545,21 @@ func serve(ctx context.Context, f serveFlags) error {
 // a projected ServiceAccount token of the audience audit-seal.<project> on every call, verified against the cluster's key set before
 // the message is read, and the callers' ServiceAccounts as the guard. The health port, when set, answers the readiness probe.
 func serveNetwork(ctx context.Context, f serveFlags, path string, h http.Handler, recipient string) error {
-	cfg, err := f.network.Config(ctx)
-	if err != nil {
-		return fmt.Errorf("the network listener: %w", err)
+	var cfg atoomsocket.TLSConfig
+	if f.issuers.Given() {
+		// A list of issuers (record 0038): atoom's remote-JWKS verifier, one cache per issuer, kept warm in the background.
+		a, err := f.issuers.NewAuthenticator(ctx, f.audience, slog.Default())
+		if err != nil {
+			return fmt.Errorf("the list of issuers: %w", err)
+		}
+		a.Start(ctx)
+		cfg = atoomsocket.TLSConfig{Listen: f.listen, CertFile: f.tlsCert, KeyFile: f.tlsKey, Authenticator: a}
+		slog.Info("audit-seal verifies workload tokens", "audience", f.audience, "issuers", f.issuers.String())
+	} else {
+		var err error
+		if cfg, err = f.network.Config(ctx); err != nil {
+			return fmt.Errorf("the network listener: %w", err)
+		}
 	}
 	cfg.Allow = f.callers.Allow()
 	if f.healthListen != "" {
@@ -493,7 +608,7 @@ func openKeys(ctx context.Context, f serveFlags) (keyv1alpha1connect.KeyStoreSer
 	)
 	switch f.keyDriver {
 	case keySoftware:
-		s, err := software.New(software.Options{StateDir: f.keyDir, Purposes: seal.KeyPurposes(), Caller: callerName})
+		s, err := software.New(software.Options{StateDir: f.keyDir, Purposes: seal.KeyPurposes(), Caller: f.callers.Name})
 		if err != nil {
 			return nil, nil, fmt.Errorf("the software key driver: %w", err)
 		}
@@ -503,7 +618,7 @@ func openKeys(ctx context.Context, f serveFlags) (keyv1alpha1connect.KeyStoreSer
 		if err != nil {
 			return nil, nil, fmt.Errorf("aws kms: %w", err)
 		}
-		s, err := awskms.New(awskms.Options{KMS: api, Purposes: seal.KeyPurposes(), AliasPrefix: f.kmsAliasPrefix, KeyIDs: f.kmsKeys, Caller: callerName})
+		s, err := awskms.New(awskms.Options{KMS: api, Purposes: seal.KeyPurposes(), AliasPrefix: f.kmsAliasPrefix, KeyIDs: f.kmsKeys, Caller: f.callers.Name})
 		if err != nil {
 			return nil, nil, fmt.Errorf("the awskms key driver: %w", err)
 		}
@@ -522,7 +637,7 @@ func openStore(ctx context.Context, f serveFlags) (storev1alpha1connect.ItemServ
 	if err != nil {
 		return nil, nil, fmt.Errorf("aws dynamodb: %w", err)
 	}
-	s, err := storedyn.New(storedyn.Options{DynamoDB: api, Table: f.table, Caller: callerName})
+	s, err := storedyn.New(storedyn.Options{DynamoDB: api, Table: f.table, Caller: f.callers.Name})
 	if err != nil {
 		return nil, nil, fmt.Errorf("the dynamodb store driver: %w", err)
 	}
@@ -547,12 +662,14 @@ func strictStore(ctx context.Context, items storev1alpha1connect.ItemServiceClie
 	}
 }
 
-// callerName names the caller of a call for a driver's line of a refusal and for the block's facts: its uid, as the socket read it,
-// or its ServiceAccount, as the token proved it.
-func callerName(ctx context.Context) string { return seal.CallerName(ctx) }
+// observer logs the block's facts. They name no value and no key; the scope, a tenant, is left out too. The caller is named by
+// callers.Name, as the drivers name it: its uid, as the socket read it, its ServiceAccount, as one issuer's token proved it, or its
+// canonical name with the issuer that verified it, with a list of issuers (record 0038).
+func observer(callers seal.Callers) func(context.Context, atoomseal.Event) {
+	return func(ctx context.Context, e atoomseal.Event) { observe(ctx, e, callers) }
+}
 
-// observe logs the block's facts. They name no value and no key; the scope, a tenant, is left out too.
-func observe(ctx context.Context, e atoomseal.Event) {
+func observe(ctx context.Context, e atoomseal.Event, callers seal.Callers) {
 	attrs := []any{"action", e.Action, "purpose", e.Purpose}
 	if e.Op != "" {
 		attrs = append(attrs, "op", string(e.Op))
@@ -566,8 +683,11 @@ func observe(ctx context.Context, e atoomseal.Event) {
 	if e.Count != 0 {
 		attrs = append(attrs, "count", e.Count)
 	}
-	if c := callerName(ctx); c != "" {
+	if c := callers.Name(ctx); c != "" {
 		attrs = append(attrs, "caller", c)
+	}
+	if caller, ok := atoomsocket.CallerFromContext(ctx); ok && callers.Canonical() && caller.Kind == atoomsocket.CallerWorkload {
+		attrs = append(attrs, "issuer", caller.Workload.Issuer)
 	}
 	slog.InfoContext(ctx, "seal", attrs...)
 }

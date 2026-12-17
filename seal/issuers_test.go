@@ -1,0 +1,493 @@
+package seal_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	atoomsocket "github.com/truvity/atoom/socket"
+	"github.com/truvity/atoom/socket/jwks"
+	"github.com/truvity/atoom/socket/sockettest"
+
+	"github.com/truvity/audit/seal"
+)
+
+// The canonical names of the tests: the writer of example-a in cluster dev-1, an emitter in cluster dev-2, and the seal host itself.
+const (
+	writerName  = "spiffe://example.org/k8s/dev-1/ns/example-a/sa/audit-writer"
+	emitterName = "spiffe://example.org/k8s/dev-2/ns/example-c/sa/app"
+	selfName    = "spiffe://example.org/k8s/dev-1/ns/example-a/sa/audit-seal"
+	audience    = "audit-seal.example-a"
+)
+
+// refusal is one value a test gives and a part of the error it wants.
+type refusal struct{ in, want string }
+
+// TestIssuersAdd is the form of --issuer (record 0038, C1 amended, choices 1 and 3): the label, the exact issuer, a closed list of
+// algorithms with no default, the lifetime cap (300 s by default) and a skew of at most 5 minutes.
+func TestIssuersAdd(t *testing.T) {
+	var is seal.Issuers
+	for _, s := range []string{
+		"name=cluster,iss=https://oidc.cluster.example/id/a,alg=RS256,alg=ES256,max-lifetime=600s,jwks-ca=/etc/ca.pem,allow-private=true",
+		"name=cloud,iss=sts.example,jwks-url=https://keys.example/jwks,alg=ES384,typ=JWT,typ=at+jwt,skew=30s,jwks-bearer-file=/run/token",
+	} {
+		if err := is.Add(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	l := is.List()
+	if len(l) != 2 || is.Len() != 2 || !is.Given() {
+		t.Fatalf("the list: %+v", l)
+	}
+	c, o := l[0], l[1]
+	if c.Name != "cluster" || c.Issuer != "https://oidc.cluster.example/id/a" || c.MaxLifetime != 600*time.Second || !c.AllowPrivate ||
+		c.JWKSCAFile != "/etc/ca.pem" || len(c.Algorithms) != 2 || c.Algorithms[0] != jwks.RS256 || c.Algorithms[1] != jwks.ES256 {
+		t.Errorf("cluster: %+v", c)
+	}
+	if o.Issuer != "sts.example" || o.JWKSURL != "https://keys.example/jwks" || o.Skew != 30*time.Second || o.MaxLifetime != 0 ||
+		strings.Join(o.Types, ",") != "JWT,at+jwt" || o.JWKSBearerFile != "/run/token" {
+		t.Errorf("cloud: %+v", o)
+	}
+	if got := is.String(); !strings.Contains(got, "cluster=https://oidc.cluster.example/id/a (alg RS256+ES256, max-lifetime 10m0s") ||
+		!strings.Contains(got, "cloud=sts.example (alg ES384, max-lifetime 5m0s") {
+		t.Errorf("String %q", got)
+	}
+	const good = "name=x,iss=https://x.example,alg=RS256"
+	for _, tc := range []refusal{
+		{"", "not key=value"},
+		{"name=x", "iss= is required"},
+		{"iss=https://x.example,alg=RS256", "name= is required"},
+		{"name=x,iss=https://x.example", "alg= is required"},
+		{good + ",alg=HS256", "RS256, ES256 or ES384"},
+		{good + ",alg=none", "RS256, ES256 or ES384"},
+		{good + ",alg=RS256", "given twice"},
+		{good + ",typ=jwt", "one of none, JWT and at+jwt"},
+		{good + ",max-lifetime=0s", "positive duration"},
+		{good + ",max-lifetime=-5s", "positive duration"},
+		{good + ",max-lifetime=long", "positive duration"},
+		{good + ",skew=6m", "at most 5m0s"},
+		{good + ",skew=0s", "above 0"},
+		{good + ",jwks-url=http://x.example", "not an https URL"},
+		{good + ",allow-private=yes", "true or false"},
+		{good + ",colour=blue", "unknown key"},
+		{good + ",name=y", "given twice"},
+		{good + ",iss", "not key=value"},
+		{"name=X,iss=https://x.example,alg=RS256", "not a label"},
+		{"name=1x,iss=https://x.example,alg=RS256", "not a label"},
+		{"name=x,iss=x.example,alg=RS256", "an https URL"},
+		{"name=x,iss=https://a b,alg=RS256", "space"},
+		{"name=cluster,iss=https://x.example,alg=RS256", "name cluster is given twice"},
+		{"name=y,iss=sts.example,jwks-url=https://k.example,alg=ES256", "is given twice (as cloud and y)"},
+	} {
+		if err := is.Add(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v, want %q", tc.in, err, tc.want)
+		}
+	}
+	if is.Len() != 2 {
+		t.Fatalf("a refused entry changed the list: %d", is.Len())
+	}
+}
+
+// TestIssuersAddSubject is the form of --issuer-subject: LABEL:SUBJECT=CANONICAL, the subject from the first ":" to the last "=", the
+// canonical name by the emitter's rule, with no wildcard and no default ServiceAccount (record 0038, C3 amended).
+func TestIssuersAddSubject(t *testing.T) {
+	var is seal.Issuers
+	for _, s := range []string{
+		"cluster:system:serviceaccount:example-a:audit-writer=" + writerName,
+		// The same subject of another issuer: another identity.
+		"cloud:system:serviceaccount:example-a:audit-writer=" + writerName,
+		// A subject may hold ":" and "=".
+		"cloud:arn:aws:iam::role/name=with=equals=" + emitterName,
+	} {
+		if err := is.AddSubject(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	if got := strings.Join(is.Names(), ","); got != writerName+","+emitterName {
+		t.Fatalf("Names %q", got)
+	}
+	for _, tc := range []refusal{
+		{"cluster:a\tsub=" + writerName, "space"},
+		{"cluster:a sub=" + writerName, "space"},
+		{"cluster=" + writerName, "LABEL:SUBJECT=CANONICAL"},
+		{"Cluster:sub=" + writerName, "LABEL:SUBJECT=CANONICAL"},
+		{"cluster:=" + writerName, "LABEL:SUBJECT=CANONICAL"},
+		{"cluster:sub", "LABEL:SUBJECT=CANONICAL"},
+		{"cluster:sub=", "LABEL:SUBJECT=CANONICAL"},
+		{"cluster:sub=sa:example-a/audit-writer", "not a canonical workload name"},
+		{"cluster:sub=spiffe://example.org/ns/example-a/sa/w", "not a canonical workload name"},
+		{"cluster:sub=spiffe://example.org/k8s/dev-1/ns/a/sa/*", "wildcard"},
+		{"cluster:sub=spiffe://example.org/k8s/*/ns/a/sa/w", "wildcard"},
+		{"cluster:sub=spiffe://example.org/k8s/dev-1/ns/a/sa/default", "default ServiceAccount"},
+		{"cluster:system:serviceaccount:example-a:audit-writer=" + emitterName, "given twice"},
+	} {
+		if err := is.AddSubject(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v, want %q", tc.in, err, tc.want)
+		}
+	}
+}
+
+// TestCallersAddCanonical: a caller of a list of issuers is a canonical name; a canonical name beside a uid or a ServiceAccount, and a
+// name the emitter's rule refuses, are refused (record 0038, C3 amended).
+func TestCallersAddCanonical(t *testing.T) {
+	var c seal.Callers
+	for _, s := range []string{writerName + "=writer", emitterName + "=emitter"} {
+		if err := c.Add(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	if !c.Network() || !c.Canonical() || c.RoleOfName(writerName) != seal.RoleWriter || c.RoleOfName(selfName) != "" {
+		t.Fatalf("the map: %v", c)
+	}
+	if got := c.String(); got != writerName+"=writer,"+emitterName+"=emitter" {
+		t.Fatalf("String %q", got)
+	}
+	for _, tc := range []refusal{
+		{writerName + "=emitter", "named twice"},
+		{"spiffe://example.org/k8s/dev-1/ns/example-a/sa/default=writer", "default ServiceAccount"},
+		{"spiffe://example.org/k8s/dev-1/ns/*/sa/w=writer", "wildcard"},
+		{"spiffe://Example.org/k8s/dev-1/ns/a/sa/w=writer", "not a canonical workload name"},
+		{"spiffe://example.org/k8s/dev-1/ns/a/sa/w:443=writer", "not a canonical workload name"},
+		{"sa:example-a/w=writer", "beside a canonical name"},
+		{"10001=writer", "beside a canonical name"},
+		{emitterName + "=indexer", "planned"},
+	} {
+		if err := c.Add(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v, want %q", tc.in, err, tc.want)
+		}
+	}
+	var accounts seal.Callers
+	if err := accounts.Add("sa:example-a/w=writer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.Add(writerName + "=emitter"); err == nil || !strings.Contains(err.Error(), "beside a ServiceAccount") {
+		t.Errorf("a canonical name beside a ServiceAccount: %v", err)
+	}
+}
+
+// TestCheckNetworkCanonical: exactly one writer canonical name, whichever issuer vouches for it, and no role for the seal host's own.
+func TestCheckNetworkCanonical(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		callers []string
+		want    string
+	}{
+		{"one writer", []string{writerName + "=writer", emitterName + "=emitter"}, ""},
+		{"no writer", []string{emitterName + "=emitter"}, "no canonical name is the writer"},
+		{"two writers", []string{writerName + "=writer", emitterName + "=writer"}, "2 writers"},
+		{"self", []string{writerName + "=writer", selfName + "=emitter"}, "own canonical name"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var c seal.Callers
+			for _, s := range tc.callers {
+				if err := c.Add(s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := c.CheckNetwork(selfName)
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("%v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// listOf makes a list of issuers and callers from flag values.
+func listOf(t *testing.T, issuers, subjects, callers []string) (*seal.Issuers, *seal.Callers) {
+	t.Helper()
+	is, c := &seal.Issuers{}, &seal.Callers{}
+	for _, s := range issuers {
+		if err := is.Add(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range subjects {
+		if err := is.AddSubject(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range callers {
+		if err := c.Add(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return is, c
+}
+
+// workload is what the network listener hands on of a workload the authenticator of a list verified.
+func workload(issuer, cluster, namespace, sa string) atoomsocket.Workload {
+	return atoomsocket.Workload{Issuer: issuer, Cluster: cluster, Namespace: namespace, ServiceAccount: sa}
+}
+
+// TestBind: the callers and the subjects of the list are the same set of canonical names; a subject names an issuer of the list; an
+// issuer vouches for someone; and the name map is what decides a workload's role.
+func TestBind(t *testing.T) {
+	const (
+		clusterIss = "name=cluster,iss=https://cluster.example,alg=RS256,max-lifetime=600s"
+		cloudIss   = "name=cloud,iss=https://cloud.example,alg=ES256"
+		writerSub  = "cluster:system:serviceaccount:example-a:audit-writer=" + writerName
+		emitterSub = "cloud:0000-app=" + emitterName
+		cluster    = "https://cluster.example"
+		cloud      = "https://cloud.example"
+	)
+	is, c := listOf(t, []string{clusterIss, cloudIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer", emitterName + "=emitter"})
+	if err := c.Bind(is); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		w    atoomsocket.Workload
+		want string
+		role seal.Role
+	}{
+		{"the writer by the cluster", workload(cluster, "dev-1", "example-a", "audit-writer"), writerName, seal.RoleWriter},
+		{"the emitter by the cloud", workload(cloud, "dev-2", "example-c", "app"), emitterName, seal.RoleEmitter},
+		{"the writer's name by the cloud", workload(cloud, "dev-1", "example-a", "audit-writer"), "", ""},
+		{"an unlisted subject", workload(cloud, "", "", ""), "", ""},
+		{"another issuer", workload("https://other.example", "dev-1", "example-a", "audit-writer"), "", ""},
+	} {
+		if got := c.NameOf(tc.w); got != tc.want {
+			t.Errorf("%s: name %q, want %q", tc.name, got, tc.want)
+		}
+		if got := c.RoleOfWorkload(tc.w); got != tc.role {
+			t.Errorf("%s: role %q, want %q", tc.name, got, tc.role)
+		}
+	}
+
+	const otherDomain = "spiffe://example.net/k8s/dev-1/ns/example-a/sa/audit-writer"
+	for _, tc := range []struct {
+		name                       string
+		issuers, subjects, callers []string
+		want                       string
+	}{
+		{"a subject of no issuer", []string{clusterIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer", emitterName + "=emitter"},
+			"names the issuer cloud, which no --issuer names"},
+		{"an issuer that admits nobody", []string{clusterIss, cloudIss}, []string{writerSub}, []string{writerName + "=writer"},
+			"the issuer cloud has no --issuer-subject"},
+		{"a subject with no role", []string{clusterIss, cloudIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer"},
+			"which has no role"},
+		{"a caller no subject maps to", []string{clusterIss}, []string{writerSub}, []string{writerName + "=writer", emitterName + "=emitter"},
+			"no --issuer-subject maps a subject to it"},
+		{"two trust domains alike", []string{clusterIss}, []string{writerSub, "cluster:other=" + otherDomain},
+			[]string{writerName + "=writer", otherDomain + "=emitter"}, "differ only in the trust domain"},
+		{"no issuer", nil, []string{writerSub}, []string{writerName + "=writer"}, "no issuer is listed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			is, c := listOf(t, tc.issuers, tc.subjects, tc.callers)
+			if err := c.Bind(is); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%v, want %q", err, tc.want)
+			}
+			if c.RoleOfWorkload(workload(cluster, "dev-1", "example-a", "audit-writer")) != "" {
+				t.Fatal("a refused list admits a workload")
+			}
+		})
+	}
+	var accounts seal.Callers
+	if err := accounts.Add("sa:example-a/w=writer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := accounts.Bind(is); err == nil || !strings.Contains(err.Error(), "canonical names") {
+		t.Fatalf("ServiceAccounts bound to a list: %v", err)
+	}
+}
+
+// authEnv is two fake issuers on the loopback, each with its own key set: a cluster that signs RS256 and ES256 with a cap of 600 s, and
+// a cloud that signs ES256 only with the default cap of 300 s; and a third issuer that is on no list.
+type authEnv struct {
+	cluster, cloud, stranger *sockettest.Issuer
+	is                       *seal.Issuers
+	callers                  *seal.Callers
+}
+
+func newAuthEnv(t *testing.T) *authEnv {
+	t.Helper()
+	e := &authEnv{cluster: sockettest.NewIssuer(t), cloud: sockettest.NewIssuer(t), stranger: sockettest.NewIssuer(t)}
+	e.is, e.callers = listOf(t,
+		[]string{
+			"name=cluster,iss=" + e.cluster.URL + ",jwks-ca=" + e.cluster.CAFile + ",allow-private=true,alg=RS256,alg=ES256,max-lifetime=600s",
+			"name=cloud,iss=" + e.cloud.URL + ",jwks-url=" + e.cloud.JWKSURL() + ",jwks-ca=" + e.cloud.CAFile + ",allow-private=true,alg=ES256",
+		},
+		[]string{
+			"cluster:system:serviceaccount:example-a:audit-writer=" + writerName,
+			"cloud:0000-app=" + emitterName,
+		},
+		[]string{writerName + "=writer", emitterName + "=emitter"})
+	if err := e.callers.Bind(e.is); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// mint makes a token of the issuer for the subject, issued now and living life, after change edits its claims; kid "" is the issuer's
+// RSA key.
+func mint(t *testing.T, iss *sockettest.Issuer, kid, sub string, life time.Duration, change func(map[string]any)) string {
+	t.Helper()
+	now := time.Now()
+	claims := map[string]any{"iss": iss.URL, "aud": audience, "sub": sub, "iat": now.Unix(), "nbf": now.Unix(),
+		"exp": now.Add(life).Unix(), "jti": "jti-" + sub}
+	if change != nil {
+		change(claims)
+	}
+	return iss.Mint(t, sockettest.Token{Kid: kid, Claims: claims})
+}
+
+func bearer(token string) http.Header {
+	h := http.Header{}
+	if token != "" {
+		h.Set("Authorization", "Bearer "+token)
+	}
+	return h
+}
+
+// TestAuthenticator verifies tokens of a list of issuers with atoom's remote-JWKS verifier (record 0038): the token of each issuer is
+// accepted under its own algorithms and cap, and its issuer and subject map to the canonical name; the audience is exactly the seal
+// host's own; an issuer not on the list, a wrong or second audience, a token that lives longer than its issuer's cap, an expired one, a
+// bad signature and an algorithm the issuer's entry does not list are refused with a fixed word; a verified subject that the issuer does
+// not list has no name, so the guard refuses it with the reason caller.
+func TestAuthenticator(t *testing.T) {
+	e := newAuthEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a, err := e.is.NewAuthenticator(ctx, audience, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Start(ctx)
+	waitFor(t, func() bool { return a.IssuerReady(e.cluster.URL) && a.IssuerReady(e.cloud.URL) })
+
+	const writerSub, emitterSub = "system:serviceaccount:example-a:audit-writer", "0000-app"
+	listOfOurs := func(c map[string]any) { c["aud"] = []string{audience} }
+	for _, tc := range []struct {
+		name, token, want string
+		role              seal.Role
+	}{
+		{"the writer by the cluster, RS256, 600 s", mint(t, e.cluster, "", writerSub, 600*time.Second, nil), writerName, seal.RoleWriter},
+		{"the writer by the cluster, ES256", mint(t, e.cluster, "ec-1", writerSub, 60*time.Second, nil), writerName, seal.RoleWriter},
+		{"the emitter by the cloud, 300 s", mint(t, e.cloud, "ec-1", emitterSub, 300*time.Second, nil), emitterName, seal.RoleEmitter},
+		{"the cloud's subject by the cluster", mint(t, e.cluster, "", emitterSub, 60*time.Second, nil), "", ""},
+		{"the cluster's subject by the cloud", mint(t, e.cloud, "ec-1", writerSub, 60*time.Second, nil), "", ""},
+		{"an aud that is a list of ours", mint(t, e.cloud, "ec-1", emitterSub, 60*time.Second, listOfOurs), emitterName, seal.RoleEmitter},
+	} {
+		w, err := a.Authenticate(ctx, bearer(tc.token), nil)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if got := e.callers.NameOf(w); got != tc.want {
+			t.Errorf("%s: the name %q, want %q", tc.name, got, tc.want)
+		}
+		if got := e.callers.RoleOfWorkload(w); got != tc.role {
+			t.Errorf("%s: the role %q, want %q", tc.name, got, tc.role)
+		}
+		if w.Issuer == "" || w.TokenID == "" {
+			t.Errorf("%s: the workload %+v names no issuer or token id", tc.name, w)
+		}
+	}
+
+	e.cluster.AddKey(t, "rsa-unpublished", "RS256")
+	e.cluster.Unpublish("rsa-unpublished")
+	now := time.Now()
+	badSignature := e.cluster.Mint(t, sockettest.Token{Kid: "rsa-unpublished", Header: map[string]any{"kid": "rsa-1"},
+		Claims: map[string]any{"iss": e.cluster.URL, "aud": audience, "sub": writerSub, "iat": now.Unix(), "exp": now.Add(time.Minute).Unix()}})
+	expired := func(c map[string]any) {
+		old := time.Now().Add(-time.Hour)
+		c["iat"], c["nbf"], c["exp"] = old.Unix(), old.Unix(), old.Add(60*time.Second).Unix()
+	}
+	for _, tc := range []struct {
+		name, token string
+		want        jwks.Error
+	}{
+		{"no token", "", jwks.ErrNoToken},
+		{"another project's audience", mint(t, e.cluster, "", writerSub, time.Minute, func(c map[string]any) { c["aud"] = "audit-seal.example-b" }), jwks.ErrAudience},
+		{"a cloud's default audience", mint(t, e.cloud, "ec-1", emitterSub, time.Minute, func(c map[string]any) { c["aud"] = "sts.amazonaws.com" }), jwks.ErrAudience},
+		{"ours and another audience", mint(t, e.cloud, "ec-1", emitterSub, time.Minute, func(c map[string]any) { c["aud"] = []string{audience, "other"} }), jwks.ErrAudience},
+		{"an issuer not on the list", mint(t, e.stranger, "", writerSub, time.Minute, nil), jwks.ErrIssuer},
+		{"longer than the cloud's cap", mint(t, e.cloud, "ec-1", emitterSub, 301*time.Second, nil), jwks.ErrLifetime},
+		{"longer than the cluster's", mint(t, e.cluster, "", writerSub, 601*time.Second, nil), jwks.ErrLifetime},
+		{"expired", mint(t, e.cluster, "", writerSub, time.Minute, expired), jwks.ErrExpired},
+		{"not yet valid", mint(t, e.cluster, "", writerSub, time.Minute, func(c map[string]any) { c["nbf"] = time.Now().Add(time.Hour).Unix() }), jwks.ErrNotYetValid},
+		{"an algorithm the cloud does not list", mint(t, e.cloud, "", emitterSub, time.Minute, nil), jwks.ErrAlgorithm},
+		{"a bad signature", badSignature, jwks.ErrSignature},
+		{"an unknown key", mint(t, e.cluster, "rsa-unpublished", writerSub, time.Minute, nil), jwks.ErrKid},
+		{"an ID token", mint(t, e.cloud, "ec-1", emitterSub, time.Minute, func(c map[string]any) { c["nonce"] = "n" }), jwks.ErrIDToken},
+	} {
+		w, err := a.Authenticate(ctx, bearer(tc.token), nil)
+		if !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v (%+v), want %s", tc.name, err, w, tc.want)
+		}
+		if err != nil && err.Error() != string(tc.want) {
+			t.Errorf("%s: the refusal %q is not atoom's fixed word", tc.name, err.Error())
+		}
+	}
+	if !a.Ready() {
+		t.Fatal("not ready with both key sets in")
+	}
+}
+
+// TestAuthenticatorFailsClosed: while an issuer's key set cannot be fetched, its tokens are refused with the word keys (answered
+// unavailable), and the other issuer's are still accepted; the seal host stays ready while one issuer has its key set, and is not ready
+// while none has (record 0038, choice 2: each issuer has its own cache).
+func TestAuthenticatorFailsClosed(t *testing.T) {
+	e := newAuthEnv(t)
+	e.cloud.SetFailing(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a, err := e.is.NewAuthenticator(ctx, audience, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Start(ctx)
+	waitFor(t, func() bool { return a.IssuerReady(e.cluster.URL) })
+	if a.IssuerReady(e.cloud.URL) || !a.Ready() {
+		t.Fatalf("ready %v, the cloud ready %v", a.Ready(), a.IssuerReady(e.cloud.URL))
+	}
+	_, err = a.Authenticate(ctx, bearer(mint(t, e.cloud, "ec-1", "0000-app", time.Minute, nil)), nil)
+	if err == nil || err.Error() != atoomsocket.DetailKeys {
+		t.Fatalf("the cloud's token without its key set: %v, want %s", err, atoomsocket.DetailKeys)
+	}
+	w, err := a.Authenticate(ctx, bearer(mint(t, e.cluster, "", "system:serviceaccount:example-a:audit-writer", time.Minute, nil)), nil)
+	if err != nil || e.callers.NameOf(w) != writerName {
+		t.Fatalf("the cluster's token while the cloud is down: %v %+v", err, w)
+	}
+
+	none := newAuthEnv(t)
+	none.cluster.SetFailing(true)
+	none.cloud.SetFailing(true)
+	b, err := none.is.NewAuthenticator(ctx, audience, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Start(ctx)
+	time.Sleep(200 * time.Millisecond)
+	if b.Ready() {
+		t.Fatal("ready with no key set")
+	}
+}
+
+// TestNewAuthenticatorRefuses: an audience that is not audit-seal.<project>, and a list that does not pass Check.
+func TestNewAuthenticatorRefuses(t *testing.T) {
+	is, _ := listOf(t, []string{"name=x,iss=https://x.example,alg=RS256"}, []string{"x:sub=" + writerName}, nil)
+	for _, aud := range []string{"", "sts.amazonaws.com", "audit-seal"} {
+		if _, err := is.NewAuthenticator(context.Background(), aud, nil); err == nil {
+			t.Errorf("the audience %q was taken", aud)
+		}
+	}
+	empty := &seal.Issuers{}
+	if _, err := empty.NewAuthenticator(context.Background(), audience, nil); err == nil {
+		t.Error("an empty list was taken")
+	}
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

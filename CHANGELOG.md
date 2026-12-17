@@ -4,6 +4,38 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.27.0 - 2026-12-17
+
+One version for the whole repository: every library is tagged 0.27.0, changed or not.
+
+Libraries that changed since v0.26.0:
+- `config`
+- `emitter`
+- `writer`
+
+### Changed (breaking)
+
+- **Configuration documents are plain, not signed** ([0041](docs/decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md)). A document is one JSON object with the members `kind`, `seq` and `payload`, and no other; the payload is unchanged. The loader refuses a missing or malformed document, a kind other than the one asked for, a `seq` lower than the one in force, and the same `seq` with another payload; a failed reload keeps the last good set. The file source reads `<kind>.json`. A document is trusted because only the principals that may write its source can change it, after a review; an `AuditLog` is written by the owner alone. To move: write each document as `{"kind": …, "seq": …, "payload": …}` with `audit-config render --out`, and drop the signing step.
+- **`audit-config render`** checks a payload and, with `--out`, writes the plain document; with `--document`, `--in` is a plain document, which it checks and writes nothing.
+
+### Removed (breaking)
+
+- **`audit-writer --publisher-pins`** and the pins file, with its mode and owner checks.
+- **The publisher and co-signer checks** of the loader.
+- **`audit-config sign` and `audit-config verify`.**
+- REQ-AUDIT-209, 225, 226, 230, 269, 270 and 271 are withdrawn, replaced by REQ-AUDIT-278. The sealing of records is unchanged.
+
+### Added
+
+- **A verified workload caller as the actor** ([0038](docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). A caller that a gate or a seal host verified is written as the actor: `actor.user.uid` is its canonical workload name and `actor.user.type_id` is 4 (workload or client). The Go and Rust emitters take it as `Event.VerifiedCaller` / `verified_caller` and hold it to its strict form; the issuer is an optional member of the product object that the table declares.
+- **`audit-writer --workload-emitters`** (`<component>@<scope>`, the writer's own scope). The writer accepts a type 4 actor only from an emitter on this list; the default list is empty, which refuses every such record with the reason `emitter`.
+
+### Documentation
+
+- **[Record 0041](docs/decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md)** is accepted and built. It partly supersedes 0015, 0020 and 0032, and supersedes 0027; their Status lines say so. The threat model, the config kinds, the glossary, the plan and the READMEs describe the plain form.
+- **[Record 0037](docs/decisions/0037-one-shared-audit-installation-for-each-vendor-and-customer.md)** is accepted: one shared audit installation for each vendor and customer, with the PostgreSQL lease store as a prerequisite. No build yet.
+
+
 ## v0.26.0 - 2026-12-15
 
 One version for the whole repository: every library is tagged 0.26.0, changed or not.

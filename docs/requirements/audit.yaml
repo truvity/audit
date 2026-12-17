@@ -2117,6 +2117,90 @@ requirements:
   verification:
   - kind: integration-test
     ref: two writer identities, or none, are a usage error, and a writer of another project is refused with the reason caller end to end (TestNetworkUsage, TestCheckNetwork, TestServeOverTheNetwork)
+- id: REQ-AUDIT-279
+  area: AUDIT
+  statement: The `seal` host with a list of issuers MUST take for each issuer a closed list of algorithms from RS256, ES256 and ES384, with no default, accept no token signed with another, and refuse at the start an entry with no list, with `none` or with a symmetric algorithm.
+  rationale: An issuer that signs with one algorithm must not accept the others, which would widen what a leaked key could forge; the key set's own declarations must not widen the host's trust (record 0038, choice 1).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: an entry with no alg, with HS256 or with none is a usage error; a token whose algorithm the issuer's entry does not list is refused with atoom's reason algorithm, and an ES384 token of an ES384 entry is accepted (TestIssuersAdd, TestIssuerListUsage, TestAuthenticator, TestAuthenticatorES384)
+- id: REQ-AUDIT-280
+  area: AUDIT
+  statement: The `seal` host with a list of issuers MUST bound the tokens of each issuer by a lifetime cap of at most one hour (300 seconds when the entry names none) and a clock skew of at most five minutes (60 seconds when the entry names none), and refuse at the start an entry that names more.
+  rationale: The cap is the window in which a stolen token can be replayed, and it differs between issuers; a cap or a skew that an entry could raise without bound would turn a short-lived credential into a long-lived one (record 0038, choices 1 and 3).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: a max-lifetime above 1h, a skew above 5 minutes or a cap that is not positive is a usage error; a token that lives longer than its own issuer's cap is refused with atoom's reason lifetime, and the cap of one issuer is not the cap of another (TestIssuersAdd, TestIssuerListUsage, TestAuthenticator, TestServeWithAListOfIssuers)
+- id: REQ-AUDIT-281
+  area: AUDIT
+  statement: The `seal` host with a list of issuers MUST accept a token only with exactly one audience, `audit-seal.<project>`, the same for every issuer, and refuse a token of another audience, with a second audience beside it, or with a cloud's own audience.
+  rationale: A token minted for another receiver, or for a cloud service, must not be replayable here, whichever issuer signed it (record 0038, C1 amended).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: a token of another project's audience, of a cloud's default audience, or with ours and another audience is refused with atoom's reason audience, for the cluster's issuer and the cloud's (TestAuthenticator, TestServeWithAListOfIssuers)
+- id: REQ-AUDIT-282
+  area: AUDIT
+  statement: The `seal` host with a list of issuers MUST name a caller by the issuer that verified its token and the token's exact subject, so that the same subject of two issuers is two identities, and refuse a verified token whose subject its issuer's entry does not list with the reason `caller`.
+  rationale: A subject is only unique within its issuer; an issuer that vouches for a name must not vouch for another issuer's, and a verified token is not yet a permitted caller (record 0038, C1 and C3 amended).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: a subject is mapped per issuer, a subject given twice for one issuer is refused, the cloud's subject by the cluster's issuer and the cluster's subject by the cloud have no name, and a verified subject its issuer does not list is refused with the reason caller end to end (TestIssuersAddSubject, TestBind, TestAuthenticator, TestServeWithAListOfIssuers)
+- id: REQ-AUDIT-283
+  area: AUDIT
+  statement: The `seal` host with a list of issuers MUST fail closed for each issuer on its own key set, so that while an issuer holds no key set recent enough its tokens are refused with the reason `keys`, no other issuer's key set stands in for it, and the callers of the other issuers are still served.
+  rationale: One issuer's outage must stop only its own callers, and a token must never be checked against a key set that is not its issuer's (record 0038, choice 2).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: with the cloud's key set unreachable the cloud's token is answered unavailable with the reason keys while the cluster's token is served, and with no key set at all nothing is accepted (TestAuthenticatorFailsClosed, TestAListStaysReadyWhileOneIssuerIsDown)
+- id: REQ-AUDIT-284
+  area: AUDIT
+  statement: The `seal` host with a list of issuers MUST refuse at the start a caller named by a canonical workload name that holds a wildcard or the `default` ServiceAccount, a role for its own name, and any number of writers other than one, and a subject of the Kubernetes form `system:serviceaccount:<namespace>:<name>` that is malformed, is the `default` ServiceAccount, maps to another namespace or ServiceAccount than its own, maps to another trust domain or cluster than the issuer's other Kubernetes subjects, or maps to the seal host's own namespace and ServiceAccount in any cluster.
+  rationale: These refusals bind to the token's own identity and not to a label the operator chose; without the subject binding a pod with no account of its own could call as the writer, and the seal host's own account, which holds the cloud role of the keys, could be given a role. An issuer signs for the pods of one cluster, and no seal host calls another (records 0031 and 0038).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: each such --caller or --issuer-subject exits with a usage error and serves nothing; a subject of another form, such as a cloud's opaque one, is taken as it is, and two issuers may map to two clusters (TestCheckNetworkCanonical, TestIssuersAddSubjectBinding, TestIssuersOneClusterPerIssuer, TestIssuersCheckSelf, TestIssuerListUsage)
+- id: REQ-AUDIT-285
+  area: AUDIT
+  statement: The readiness of the `seal` host with a list of issuers MUST follow the issuers that vouch for the writer, ready while at least one of them holds a key set recent enough and not ready while none does, whatever the state of an issuer of emitters alone.
+  rationale: The host is of no use to its project without the writer, and an outage of an issuer of emitters alone must not take it out of its Service (record 0038, choice 2).
+  level: MUST
+  status: done
+  owner: audit
+  runtimes:
+  - kubernetes
+  verification:
+  - kind: integration-test
+    ref: GET /readyz stays 200 while an issuer of emitters alone is down and answers 503 while the writer's issuer is down, and any one of several issuers of the writer is enough (TestReadyForTheWriter, TestAListStaysReadyWhileOneIssuerIsDown, TestAListIsNotReadyWithoutTheWritersIssuer)
 - id: REQ-AUDIT-240
   area: AUDIT
   statement: The emitter MUST send a message that carries usage events as the envelope of record 0022, and a message without usage events as the bare record.

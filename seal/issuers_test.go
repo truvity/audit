@@ -27,7 +27,9 @@ const (
 type refusal struct{ in, want string }
 
 // TestIssuersAdd is the form of --issuer (record 0038, C1 amended, choices 1 and 3): the label, the exact issuer, a closed list of
-// algorithms with no default, the lifetime cap (300 s by default) and a skew of at most 5 minutes.
+// algorithms with no default, the lifetime cap (300 s by default, at most 1 h) and a skew of at most 5 minutes.
+//
+// verifies: REQ-AUDIT-279, REQ-AUDIT-280
 func TestIssuersAdd(t *testing.T) {
 	var is seal.Issuers
 	for _, s := range []string{
@@ -100,6 +102,8 @@ func TestIssuersAdd(t *testing.T) {
 
 // TestIssuersAddSubject is the form of --issuer-subject: LABEL:SUBJECT=CANONICAL, the subject from the first ":" to the last "=", the
 // canonical name by the emitter's rule, with no wildcard and no default ServiceAccount (record 0038, C3 amended).
+//
+// verifies: REQ-AUDIT-282, REQ-AUDIT-284
 func TestIssuersAddSubject(t *testing.T) {
 	var is seal.Issuers
 	for _, s := range []string{
@@ -141,7 +145,7 @@ func TestIssuersAddSubject(t *testing.T) {
 // namespace and ServiceAccount, and is never the default ServiceAccount, so the refusals of the default and of the seal host's own account
 // bind to the token's identity and not to a label (record 0031, C3). A subject of another form is unchanged.
 //
-// verifies: REQ-AUDIT-265
+// verifies: REQ-AUDIT-265, REQ-AUDIT-284
 func TestIssuersAddSubjectBinding(t *testing.T) {
 	const sub = "cluster:system:serviceaccount:example-a:"
 	for _, tc := range []struct{ name, in, want string }{
@@ -208,6 +212,8 @@ func TestIssuersAddSubjectBinding(t *testing.T) {
 
 // TestIssuersOneClusterPerIssuer: the Kubernetes subjects of one issuer map to canonical names of one trust domain and one cluster, the
 // first one said which; two issuers may map to two clusters; a subject of another form is not counted.
+//
+// verifies: REQ-AUDIT-284
 func TestIssuersOneClusterPerIssuer(t *testing.T) {
 	const (
 		w1    = "cluster:system:serviceaccount:example-a:audit-writer=" + writerName
@@ -242,7 +248,7 @@ func TestIssuersOneClusterPerIssuer(t *testing.T) {
 // TestIssuersCheckSelf: a Kubernetes subject whose canonical name has the namespace and ServiceAccount of the seal host is refused in any
 // cluster; the same account by an opaque subject, and another account, are not this rule's.
 //
-// verifies: REQ-AUDIT-265
+// verifies: REQ-AUDIT-265, REQ-AUDIT-284
 func TestIssuersCheckSelf(t *testing.T) {
 	for _, tc := range []struct{ name, sub, want string }{
 		{"its own name", "cluster:system:serviceaccount:example-a:audit-seal=" + selfName, "the seal host's own"},
@@ -305,7 +311,7 @@ func TestCallersAddCanonical(t *testing.T) {
 
 // TestCheckNetworkCanonical: exactly one writer canonical name, whichever issuer vouches for it, and no role for the seal host's own.
 //
-// verifies: REQ-AUDIT-265, REQ-AUDIT-266
+// verifies: REQ-AUDIT-265, REQ-AUDIT-266, REQ-AUDIT-284
 func TestCheckNetworkCanonical(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -361,6 +367,8 @@ func workload(issuer, cluster, namespace, sa string) atoomsocket.Workload {
 
 // TestBind: the callers and the subjects of the list are the same set of canonical names; a subject names an issuer of the list; an
 // issuer vouches for someone; and the name map is what decides a workload's role.
+//
+// verifies: REQ-AUDIT-282
 func TestBind(t *testing.T) {
 	const (
 		clusterIss = "name=cluster,iss=https://cluster.example,alg=RS256,max-lifetime=600s"
@@ -485,7 +493,7 @@ func bearer(token string) http.Header {
 // bad signature and an algorithm the issuer's entry does not list are refused with a fixed word; a verified subject that the issuer does
 // not list has no name, so the guard refuses it with the reason caller.
 //
-// verifies: REQ-AUDIT-263
+// verifies: REQ-AUDIT-263, REQ-AUDIT-279, REQ-AUDIT-280, REQ-AUDIT-281, REQ-AUDIT-282
 func TestAuthenticator(t *testing.T) {
 	e := newAuthEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -578,7 +586,7 @@ func TestAuthenticator(t *testing.T) {
 // unavailable), and the other issuer's are still accepted; the seal host stays ready while one issuer has its key set, and is not ready
 // while none has (record 0038, choice 2: each issuer has its own cache).
 //
-// verifies: REQ-AUDIT-263
+// verifies: REQ-AUDIT-263, REQ-AUDIT-283
 func TestAuthenticatorFailsClosed(t *testing.T) {
 	e := newAuthEnv(t)
 	e.cloud.SetFailing(true)
@@ -618,7 +626,10 @@ func TestAuthenticatorFailsClosed(t *testing.T) {
 
 // TestReadyForTheWriter: the seal host is ready while an issuer that vouches for the writer holds its key set. An issuer of emitters
 // alone being down does not make it unready; the writer's issuer being down does; when several issuers vouch for the writer, any one of
-// them is enough.
+// them is enough. The way back from unready to ready is not tested: it waits on atoom's retry timing of a failed key-set fetch, more than
+// 20 s, which is atoom's to test and too slow here.
+//
+// verifies: REQ-AUDIT-285
 func TestReadyForTheWriter(t *testing.T) {
 	// settle gives a failing issuer the time to try and fail its first fetch.
 	settle := func() { time.Sleep(300 * time.Millisecond) }

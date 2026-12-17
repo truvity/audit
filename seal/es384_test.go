@@ -24,6 +24,8 @@ import (
 // TestAuthenticatorES384: an issuer whose entry lists ES384 and whose key set holds a P-384 key has its token accepted, and the subject
 // maps to its canonical name (record 0038, choice 1: the algorithms of an entry are RS256, ES256 and ES384). sockettest signs only
 // RS256 and ES256, so this issuer is a key set of its own, served over TLS, and the token is signed here.
+//
+// verifies: REQ-AUDIT-279
 func TestAuthenticatorES384(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {

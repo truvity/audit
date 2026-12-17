@@ -9,6 +9,7 @@
 //	                   (--config-dir DIR | --source-appconfig APP/ENV)
 //	                   (--seal-socket PATH | --seal-url https://HOST:PORT --seal-ca FILE --seal-token-file FILE [--seal-tls-server-name NAME])
 //	                   [--lease-store dynamodb --lease-dynamodb-table NAME | --lease-store socket --lease-store-socket PATH
+//	                    | --lease-store postgres --lease-postgres-dsn-file FILE [--lease-postgres-password-file FILE] [--lease-postgres-schema NAME]
 //	                    [--lease-duration 30s] [--lease-renew 10s] [--lease-skew 5s]]
 //	audit-writer check  (the same flags: reads what a start reads, writes nothing)
 //	audit-writer version  (also --version)
@@ -36,6 +37,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	storepg "github.com/truvity/atoom/store/postgres"
 
 	"github.com/truvity/audit/writer/internal/writerd"
 )
@@ -140,13 +143,28 @@ type flags struct {
 
 	leaseStore, leaseTable, leaseSocket  string
 	leaseDuration, leaseRenew, leaseSkew time.Duration
+
+	// The lease's PostgreSQL store (--lease-store postgres): the file of the connection string, so that no password is on the command
+	// line, an optional file of the password, read again at each new connection, and the schema of the store's tables.
+	leasePostgresDSNFile, leasePostgresPasswordFile, leasePostgresSchema string
 }
 
-// The lease stores: store/dynamodb linked in the process, or a store driver on a socket beside it.
+// The lease stores: store/dynamodb or store/postgres linked in the process, or a store driver on a socket beside it.
 const (
 	leaseDynamoDB = "dynamodb"
 	leaseSocket   = "socket"
+	leasePostgres = "postgres"
 )
+
+// leaseStoreFlags are the flags of each lease store, in a fixed order; a flag of one store goes with that store only.
+var leaseStoreFlags = []struct {
+	store string
+	flags []string
+}{
+	{leaseDynamoDB, []string{"lease-dynamodb-table"}},
+	{leaseSocket, []string{"lease-store-socket"}},
+	{leasePostgres, []string{"lease-postgres-dsn-file", "lease-postgres-password-file", "lease-postgres-schema"}},
+}
 
 // parse reads and checks the flags of serve and check. An error is a usage error.
 func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
@@ -184,9 +202,12 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.sealCA, "seal-ca", "", "a PEM file of the CAs that sign the seal host's certificate, read again when it changes (with --seal-url)")
 	fs.StringVar(&f.sealTokenFile, "seal-token-file", "", "the file of the projected ServiceAccount token sent to the seal host, read at every call (with --seal-url)")
 	fs.StringVar(&f.sealServerName, "seal-tls-server-name", "", "the name the seal host's certificate must hold, when it is not the host of --seal-url")
-	fs.StringVar(&f.leaseStore, "lease-store", "", "run under a lease in this store: dynamodb (linked) or socket (a driver beside the process); none writes alone")
+	fs.StringVar(&f.leaseStore, "lease-store", "", "run under a lease in this store: dynamodb or postgres (linked) or socket (a driver beside the process); none writes alone")
 	fs.StringVar(&f.leaseTable, "lease-dynamodb-table", "", "the DynamoDB table of the lease (with --lease-store dynamodb)")
 	fs.StringVar(&f.leaseSocket, "lease-store-socket", "", "the socket of the lease's store driver (with --lease-store socket)")
+	fs.StringVar(&f.leasePostgresDSNFile, "lease-postgres-dsn-file", "", "a file holding the libpq connection string of the lease's PostgreSQL, read at the start (with --lease-store postgres)")
+	fs.StringVar(&f.leasePostgresPasswordFile, "lease-postgres-password-file", "", "a file holding the password, read at each new connection; it replaces the connection string's (with --lease-store postgres)")
+	fs.StringVar(&f.leasePostgresSchema, "lease-postgres-schema", storepg.DefaultSchema, "the PostgreSQL schema of the store's tables, which the deployment made (with --lease-store postgres)")
 	fs.DurationVar(&f.leaseDuration, "lease-duration", writerd.DefaultLeaseDuration, "how long the lease lasts after a renewal")
 	fs.DurationVar(&f.leaseRenew, "lease-renew", writerd.DefaultLeaseRenew, "how often the holder renews the lease: at most a third of it")
 	fs.DurationVar(&f.leaseSkew, "lease-skew", writerd.DefaultLeaseSkew, "the margin a standby waits past the lease on its own clock before it takes the lease over; more than zero")
@@ -313,29 +334,49 @@ func allTLS(urls string) bool {
 	return true
 }
 
-// checkLeaseFlags refuses a lease store without its table or socket, a lease flag without --lease-store, and figures of a lease that
-// cannot hold (writerd.CheckLease).
+// checkLeaseFlags refuses a lease store without its table, socket or connection string file, a flag of another store, a lease flag
+// without --lease-store, and figures of a lease that cannot hold (writerd.CheckLease).
 func checkLeaseFlags(fs *flag.FlagSet, f flags) error {
 	set := map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
-	switch f.leaseStore {
-	case "":
-		for _, name := range []string{"lease-dynamodb-table", "lease-store-socket", "lease-duration", "lease-renew", "lease-skew"} {
+	if f.leaseStore == "" {
+		names := []string{"lease-duration", "lease-renew", "lease-skew"}
+		for _, s := range leaseStoreFlags {
+			names = append(names, s.flags...)
+		}
+		for _, name := range names {
 			if set[name] {
 				return errors.New("the --lease-* flags go with --lease-store")
 			}
 		}
 		return nil
-	case leaseDynamoDB:
-		if f.leaseTable == "" || f.leaseSocket != "" {
-			return errors.New("--lease-store dynamodb takes --lease-dynamodb-table and not --lease-store-socket")
+	}
+	known := false
+	for _, s := range leaseStoreFlags {
+		if s.store == f.leaseStore {
+			known = true
+			continue
 		}
-	case leaseSocket:
-		if f.leaseSocket == "" || f.leaseTable != "" {
-			return errors.New("--lease-store socket takes --lease-store-socket and not --lease-dynamodb-table")
+		for _, name := range s.flags {
+			if set[name] {
+				return fmt.Errorf("--%s goes with --lease-store %s, not %s", name, s.store, f.leaseStore)
+			}
 		}
-	default:
-		return fmt.Errorf("unknown --lease-store %q: dynamodb or socket", f.leaseStore)
+	}
+	if !known {
+		return fmt.Errorf("unknown --lease-store %q: dynamodb, postgres or socket", f.leaseStore)
+	}
+	switch {
+	case f.leaseStore == leaseDynamoDB && f.leaseTable == "":
+		return errors.New("--lease-store dynamodb needs --lease-dynamodb-table")
+	case f.leaseStore == leaseSocket && f.leaseSocket == "":
+		return errors.New("--lease-store socket needs --lease-store-socket")
+	case f.leaseStore == leasePostgres && f.leasePostgresDSNFile == "":
+		return errors.New("--lease-store postgres needs --lease-postgres-dsn-file: the connection string is read from a file, never from the command line")
+	case f.leaseStore == leasePostgres:
+		if err := storepg.CheckSchemaName(f.leasePostgresSchema); err != nil {
+			return fmt.Errorf("--lease-postgres-schema: %w", err)
+		}
 	}
 	if err := writerd.CheckLease(f.leaseDuration, f.leaseRenew, f.leaseSkew); err != nil {
 		return fmt.Errorf("--lease-duration, --lease-renew, --lease-skew: %w", err)

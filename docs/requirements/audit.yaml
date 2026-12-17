@@ -2433,7 +2433,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: a lease store that declares lossy durability, none, or no capabilities stops the start and the check, with no stream, no write and no lease (TestALossyLeaseStoreIsRefusedAtTheStart); two replicas over one store make one takeover (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); audit-writer links store/dynamodb, which declares strict durability (TestTheDynamoDBLeaseStoreIsLinked)
+    ref: a lease store that declares lossy durability, none, or no capabilities stops the start and the check, with no stream, no write and no lease (TestALossyLeaseStoreIsRefusedAtTheStart); two replicas over one store make one takeover (TestTheStandbyTakesOverAfterTheExpiryAndNothingIsLostOrStoredTwice); audit-writer links store/dynamodb, which declares strict durability (TestTheDynamoDBLeaseStoreIsLinked); audit-writer links store/postgres and takes its strict durability only once the server confirms it (TestThePostgresLeaseStoreIsLinked); on a real PostgreSQL the version guard refuses a create over the lease and a stale renewal, and a standby takes over only after the lease and the margin (TestTheLeaseHoldsOnPostgreSQL, run when ATOOM_POSTGRES_DSN is set)
 - id: REQ-AUDIT-232
   area: AUDIT
   statement: The writer MUST refuse lease settings whose renewal period is more than a third of the lease, or whose lease, renewal period or margin is not more than zero; the defaults are a lease of 30 seconds, a renewal every 10 seconds and a margin of 5 seconds.

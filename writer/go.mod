@@ -24,6 +24,7 @@ require (
 	github.com/truvity/atoom/source/appconfig v0.13.0
 	github.com/truvity/atoom/store v0.13.0
 	github.com/truvity/atoom/store/dynamodb v0.13.0
+	github.com/truvity/atoom/store/postgres v0.13.0
 	github.com/truvity/atoom/transport v0.13.0
 	github.com/truvity/atoom/transport/nats v0.13.0
 	github.com/truvity/atoom/transport/sqs v0.13.0
@@ -52,11 +53,13 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.5 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.52.0 // indirect
 	github.com/aws/smithy-go v1.28.11 // indirect
-	github.com/cedar-policy/cedar-go v1.9.3 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
-	github.com/go-json-experiment/json v1.27.2 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/gowebpki/jcs v1.0.2 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/pgx/v5 v5.12.0 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/minio/highwayhash v1.0.4 // indirect
 	github.com/nats-io/jwt/v2 v2.8.2 // indirect
@@ -64,11 +67,8 @@ require (
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/truvity/atoom/key v0.13.0 // indirect
-	github.com/truvity/atoom/policy v0.13.0 // indirect
 	github.com/truvity/atoom/source v0.13.0 // indirect
-	github.com/truvity/atoom/source/file v0.13.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
-	golang.org/x/exp v0.0.0-20260603202125-055de637280b // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

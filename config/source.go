@@ -3,17 +3,17 @@ package config
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/truvity/atoom/socket"
 	"github.com/truvity/atoom/source/appconfig"
-	"github.com/truvity/atoom/source/file"
 	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
 )
 
 // SourceOptions choose where the documents come from: exactly one of ConfigDir and AppConfig (record 0020).
 type SourceOptions struct {
-	// ConfigDir is the directory of `--config-dir`: atoom's Go source/file, which serves `<name>.jws`.
+	// ConfigDir is the directory of `--config-dir`: the plain documents, each read from `<name>.json` (record 0041).
 	ConfigDir string
 	// AppConfig is `--source-appconfig APP/ENV`: atoom's Go source/appconfig over that application and environment, each document
 	// the configuration profile of its name.
@@ -36,18 +36,13 @@ func OpenSource(o SourceOptions) (sourcev1alpha1connect.SourceServiceClient, fun
 	}
 	switch {
 	case o.ConfigDir != "":
-		d, err := file.Open(o.ConfigDir)
+		root, err := os.OpenRoot(o.ConfigDir)
 		if err != nil {
 			return nil, nil, fmt.Errorf("config: the config directory: %w", err)
 		}
-		svc, err := file.New(file.Options{Dir: d})
-		if err != nil {
-			_ = d.Close()
-			return nil, nil, fmt.Errorf("config: the config directory: %w", err)
-		}
-		p, h := svc.Handler()
+		p, h := (&fileSource{root: root}).handler()
 		hc, stop := socket.InProcess(p, h)
-		return sourcev1alpha1connect.NewSourceServiceClient(hc, baseURL), func() { stop(); _ = d.Close() }, nil
+		return sourcev1alpha1connect.NewSourceServiceClient(hc, baseURL), func() { stop(); _ = root.Close() }, nil
 	default:
 		app, env, ok := strings.Cut(o.AppConfig, "/")
 		if !ok || app == "" || env == "" || strings.Contains(env, "/") {

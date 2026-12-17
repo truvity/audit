@@ -1,6 +1,6 @@
 # 0041. Configuration is trusted by who may write it, not by a signature
 
-Status: accepted, 2026-12-17 (the maintainer's decision). It partly supersedes [0015](0015-configuration-kinds.md) (the signing of the documents), [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) (the signed read path and the pins flag), [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) (the whole of its decision, the publisher pins file) and [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) (the config publisher, the owner co-signing key and `audit-config`), and their Status lines now say so. It changes configuration only: the sealing of records is as it was. The code that signs and verifies is still in the repository; this record is the decision, and the removal is [planned](#built-and-planned).
+Status: accepted, 2026-12-17 (the maintainer's decision). It partly supersedes [0015](0015-configuration-kinds.md) (the signing of the documents), [0020](0020-the-writer-moves-here-first-and-reads-nats-jetstream.md) (the signed read path and the pins flag), [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) (the whole of its decision, the publisher pins file) and [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) (the config publisher, the owner co-signing key and `audit-config`), and their Status lines now say so. It changes configuration only: the sealing of records is as it was. The code that signed and verified is removed; [Built and planned](#built-and-planned) says what is left.
 
 ## Context
 
@@ -34,12 +34,12 @@ Status: accepted, 2026-12-17 (the maintainer's decision). It partly supersedes [
 
 ## Built and planned
 
-- **Built:** the signed path that this record overtakes: the loader with `policy.VerifyDocument`, the pins file of `audit-writer`, and `audit-config` with `render`, `sign` and `verify` ([config/](../../config/README.md), [writer/](../../writer/README.md)).
+- **Built:**
+  - the loader reads a plain document and refuses a missing or malformed one; the signature check, the pins and the co-signer left it, and the file driver reads `<kind in kebab case>.json` ([config/](../../config/README.md));
+  - `--publisher-pins` and the pins file left `audit-writer`, and `audit-config sign` and `verify` left `audit-config`, whose `render` checks a payload or a plain document and writes the plain document ([writer/](../../writer/README.md));
+  - the reference pages ([config kinds](../reference/config-kinds.md), the glossary, the writer's page) describe the plain form.
 - **Planned, in their own changes:**
-  - the loader reads a plain document and refuses a missing or malformed one; the signature check, the pins and the co-signer leave it;
-  - `--publisher-pins` and the pins file leave `audit-writer`, and `audit-config sign` and `verify` leave `audit-config`;
   - [0027](0027-the-writers-publisher-pins-file-reuses-sluiss-publishers-block.md) moves to `archive/` with a pointer here when the flag it describes is gone, because nothing of its decision stands after this record;
-  - the reference pages ([config kinds](../reference/config-kinds.md), the writer's page) change with the code, and the requirement rows below are replaced by one.
 
 ## Consequences
 

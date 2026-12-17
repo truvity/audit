@@ -5,12 +5,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha512"
 	"crypto/x509"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,10 +25,9 @@ import (
 	"github.com/truvity/audit/writer/internal/published"
 )
 
-// docs is a directory of signed documents, as --config-dir reads it, and the file of the pins of the key that signed them.
+// docs is a directory of plain documents, as --config-dir reads it.
 type docs struct {
 	dir string // short, so that the sockets beside it fit a socket path
-	key *ecdsa.PrivateKey
 }
 
 func newDocs(t *testing.T) *docs {
@@ -45,50 +40,16 @@ func newDocs(t *testing.T) *docs {
 	if err := os.Mkdir(filepath.Join(dir, "c"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := &docs{dir: dir, key: k}
-	d.pins(t, "pins", &k.PublicKey)
-	return d
+	return &docs{dir: dir}
 }
 
-// pins writes a file of publisher pins with the one key, as publisher-1.
-func (d *docs) pins(t *testing.T, name string, pub *ecdsa.PublicKey) string {
-	t.Helper()
-	return d.pinsNamed(t, name, "publisher-1", pub)
-}
-
-// pinsAs replaces the pins with one key under the kid.
-func (d *docs) pinsAs(t *testing.T, kid string, pub *ecdsa.PublicKey) {
-	t.Helper()
-	d.pinsNamed(t, "pins", kid, pub)
-}
-
-// pinsNamed writes a file of publisher pins with one key under the kid.
-func (d *docs) pinsNamed(t *testing.T, name, kid string, pub *ecdsa.PublicKey) string {
-	t.Helper()
-	spki, err := x509.MarshalPKIXPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(map[string]any{"publishers": []any{pinEntry(kid, spki)}})
-	p := filepath.Join(d.dir, name)
-	if err := os.WriteFile(p, b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// put signs the item as the one item `default` of a document of the kind, as a publisher's pipeline does: a JWS in the general
-// serialisation whose protected header names the kind and the seq (atoom's policy loader).
+// put writes the item as the one item `default` of a plain document of the kind (record 0041).
 func (d *docs) put(t *testing.T, kind string, item map[string]any, seq uint64) {
 	t.Helper()
 	d.putItems(t, kind, map[string]any{"default": item}, seq)
 }
 
-// putMeters signs a Meter document of the items, by name; none is the document of a project with no meter.
+// putMeters writes a Meter document of the items, by name; none is the document of a project with no meter.
 func (d *docs) putMeters(t *testing.T, items map[string]any, seq uint64) {
 	t.Helper()
 	if items == nil {
@@ -97,24 +58,21 @@ func (d *docs) putMeters(t *testing.T, items map[string]any, seq uint64) {
 	d.putItems(t, "Meter", items, seq)
 }
 
-// putItems signs a document of the kind whose payload maps each item's id to the item.
+// putItems writes a plain document of the kind whose payload maps each item's id to the item.
 func (d *docs) putItems(t *testing.T, kind string, items map[string]any, seq uint64) {
 	t.Helper()
-	b64 := base64.RawURLEncoding
-	h, _ := json.Marshal(map[string]any{"alg": "ES384", "kid": "publisher-1", "seq": seq, "kind": kind})
-	payload, _ := json.Marshal(items)
-	protected, p64 := b64.EncodeToString(h), b64.EncodeToString(payload)
-	sum := sha512.Sum384([]byte(protected + "." + p64))
-	r, s, err := ecdsa.Sign(rand.Reader, d.key, sum[:])
+	d.raw(t, kind, map[string]any{"kind": kind, "seq": seq, "payload": items})
+}
+
+// raw writes the members as the document that the writer reads for the kind, whatever they are.
+func (d *docs) raw(t *testing.T, kind string, members map[string]any) {
+	t.Helper()
+	doc, err := json.Marshal(members)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig := make([]byte, 96)
-	r.FillBytes(sig[:48])
-	s.FillBytes(sig[48:])
-	doc, _ := json.Marshal(map[string]any{"payload": p64, "signatures": []map[string]string{{"protected": protected, "signature": b64.EncodeToString(sig)}}})
 	name := map[string]string{"AuditLog": "audit-log", "AuditCatalogue": "audit-catalogue", "Meter": "meter"}[kind]
-	if err := os.WriteFile(filepath.Join(d.dir, "c", name+".jws"), doc, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(d.dir, "c", name+".json"), doc, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -124,8 +82,7 @@ func (d *docs) flags(t *testing.T) []string {
 	t.Helper()
 	return []string{"--project", "example", "--scope", "dev", "--instance", "writer-0",
 		"--transport-socket", filepath.Join(d.dir, "t.sock"), "--blob-socket", filepath.Join(d.dir, "b.sock"),
-		"--config-dir", filepath.Join(d.dir, "c"), "--seal-socket", filepath.Join(d.dir, "s.sock"),
-		"--publisher-pins", filepath.Join(d.dir, "pins")}
+		"--config-dir", filepath.Join(d.dir, "c"), "--seal-socket", filepath.Join(d.dir, "s.sock")}
 }
 
 // auditLogItem is a valid AuditLog item of the project example in the scope dev.
@@ -210,9 +167,12 @@ func (d *docs) check(t *testing.T, args []string) (int, string) {
 	return runArgs(t, append([]string{"check"}, args...)...)
 }
 
-// A writer starts on the documents of its source when they verify under its pins, name its project and scope, and hold a catalogue it
-// can compile: check reads them through audit's loader, asks the seal host for the log key and reads the state, and passes.
-func TestCheckPassesOnSignedDocumentsOfItsProject(t *testing.T) {
+// A writer starts on the plain documents of its source when they fit their form, name its project and scope, and hold a catalogue it
+// can compile: check reads them through audit's loader, asks the seal host for the log key and reads the state, and passes. It takes
+// no flag of pins.
+//
+// verifies: REQ-AUDIT-278
+func TestCheckPassesOnPlainDocumentsOfItsProject(t *testing.T) {
 	d := newDocs(t)
 	d.put(t, "AuditLog", auditLogItem(), 1)
 	d.put(t, "AuditCatalogue", catalogueItem(), 1)
@@ -222,20 +182,12 @@ func TestCheckPassesOnSignedDocumentsOfItsProject(t *testing.T) {
 	}
 }
 
-// No writer starts on documents it cannot take: signed by a key the pins do not name, of another project or scope, with a catalogue
-// that does not compile, or with a bucket that is not the one of the blob switch. The loader refuses the set, says at which step and
+// No writer starts on documents it cannot take: not a plain document, of another kind, of another project or scope, with a catalogue
+// that does not compile, or with a bucket that is not the one of the blob switch. The loader refuses the set, says which rule and
 // which field, and the writer does not start.
 //
-// verifies: REQ-AUDIT-221, REQ-AUDIT-229
+// verifies: REQ-AUDIT-221, REQ-AUDIT-229, REQ-AUDIT-278
 func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
-	otherKey := func(t *testing.T) *ecdsa.PublicKey {
-		t.Helper()
-		k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return &k.PublicKey
-	}
 	withLog := func(edit func(al map[string]any)) func(t *testing.T, d *docs) {
 		return func(t *testing.T, d *docs) {
 			al := auditLogItem()
@@ -248,10 +200,12 @@ func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
 		flags func(args []string) []string
 		want  string
 	}{
-		"the pinned kid with another key": {edit: func(t *testing.T, d *docs) { d.pinsAs(t, "publisher-1", otherKey(t)) },
-			want: "AuditLog: policy: signed document: step 4: a signature does not verify"},
-		"a kid that is not pinned": {edit: func(t *testing.T, d *docs) { d.pinsAs(t, "publisher-2", otherKey(t)) },
-			want: "AuditLog: policy: signed document: step 3: a kid is not pinned"},
+		"a member besides kind, seq and payload": {edit: func(t *testing.T, d *docs) {
+			d.raw(t, "AuditLog", map[string]any{"kind": "AuditLog", "seq": 1, "payload": map[string]any{"default": auditLogItem()}, "signatures": []any{}})
+		}, want: "AuditLog: document: the document has the members kind, seq and payload, and no other"},
+		"a document of another kind": {edit: func(t *testing.T, d *docs) {
+			d.raw(t, "AuditLog", map[string]any{"kind": "AuditCatalogue", "seq": 1, "payload": map[string]any{"default": auditLogItem()}})
+		}, want: "AuditLog: document: kind is not the kind asked for"},
 		"another project": {edit: withLog(func(al map[string]any) {
 			al["project"] = "billing"
 			al["logs"] = []any{map[string]any{"kind": "audit", "id": "main", "origin": "audit.example.com/dev/billing/audit/main", "retention_days": 400}}
@@ -297,32 +251,15 @@ func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
 	}
 }
 
-// pinEntry is one entry of sluis's publishers block for a key: its kid, its PEM PUBLIC KEY and its pin.
-func pinEntry(kid string, spki []byte) map[string]any {
-	sum := sha512.Sum384(spki)
-	return map[string]any{
-		"kid":         kid,
-		"public_key":  string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})),
-		"spki_sha384": hex.EncodeToString(sum[:]),
-	}
-}
-
-// A file of pins that is not one is a usage error.
-func TestAPinsFileThatIsNotOneIsAUsageError(t *testing.T) {
-	for name, content := range map[string]string{
-		"not JSON":     "pins",
-		"no publisher": `{"publishers":[]}`,
-		"no kid":       `{"publishers":[{"public_key":"x","spki_sha384":"x"}]}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := newDocs(t)
-			if err := os.WriteFile(filepath.Join(d.dir, "pins"), []byte(content), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if code, out := d.check(t, d.flags(t)); code != exitUsage {
-				t.Fatalf("exit %d, want %d: %s", code, exitUsage, out)
-			}
-		})
+// The flag of the publisher pins is gone: a writer that is given it is a usage error, and nothing of a pins file is read.
+//
+// verifies: REQ-AUDIT-278
+func TestThePublisherPinsFlagIsGone(t *testing.T) {
+	d := newDocs(t)
+	d.put(t, "AuditLog", auditLogItem(), 1)
+	d.put(t, "AuditCatalogue", catalogueItem(), 1)
+	if code, out := d.check(t, append(d.flags(t), "--publisher-pins", filepath.Join(d.dir, "pins"))); code != exitUsage {
+		t.Fatalf("exit %d, want %d: %s", code, exitUsage, out)
 	}
 }
 
@@ -359,7 +296,7 @@ func TestTheDocumentsCarryTheMetersOfEachAction(t *testing.T) {
 	}
 
 	// Without a Meter document, a project with no usage log starts, and one with a usage log does not.
-	if err := os.Remove(filepath.Join(d.dir, "c", "meter.jws")); err != nil {
+	if err := os.Remove(filepath.Join(d.dir, "c", "meter.json")); err != nil {
 		t.Fatal(err)
 	}
 	if code, out := d.check(t, d.flags(t)); code != exitOK {

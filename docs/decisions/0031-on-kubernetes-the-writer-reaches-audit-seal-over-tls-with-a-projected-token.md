@@ -175,6 +175,8 @@ The rest of 0020 stands.
 
 ## Built and planned
 
+Status note, 2026-12-18: the seal host's one-issuer mode of C1 and C3 is built in `seal` and `audit-seal serve`, on the shared verifier of atoom's socket v0.18.0: REQ-AUDIT-263 to 266 are done and REQ-AUDIT-262 is partial. C1 and C3 are partly superseded by [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md), whose list of issuers is built beside this mode. The text below is as written when the record was accepted.
+
 Nothing of this record is built. The build waits for atoom's B16 (C5), which is planned. After that step, in order:
 
 1. `seal` and `audit-seal`.

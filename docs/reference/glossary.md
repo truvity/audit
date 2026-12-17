@@ -12,7 +12,6 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Catalogue** | The action table of a release with its generated schemas, published as configuration ([0004](../decisions/0004-the-record-format.md)). |
 | **Checkpoint** | A signed note that names a log, its size and its root hash. |
 | **Component** | A part of a product that emits: an actor, a service. |
-| **Config publisher** | The key that signs every config document of an installation, audit's and other products'. A KMS P-384 key for each cloud environment, or an owner publisher card on a board. It is pinned with no `co_signs` ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
 | **Cosignature** | A witness's signature on a checkpoint. |
 | **Emitter** | The library in an emitting process. It builds one message from one call. |
 | **Envelope** | The clear part of an entry: the id, time, tenant, class, outcome and actor type, and the writer's stamps. |
@@ -30,7 +29,7 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Message id** | The `metadata.uid` of a record and the id of its message. A UUIDv7 in the lower-case form, made when the message is built, by the emitter or by the product that supplies it ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). |
 | **Meter** | A named, fixed measure of use, with a unit and a kind ([0007](../decisions/0007-meters.md)). |
 | **Operation id** | The id a product gives quota `Admit` for one operation. It is not the message id. When it differs from the message id it travels in a usage event as `data.request_id` ([0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). |
-| **Owner co-signing key** | A pinned key that only the owner may use. Its `co_signs` names the kinds whose documents need its signature as well as the config publisher's. In the writer's pins it co-signs `AuditLog` ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
+| **Plain document** | A configuration document: one JSON object with the members `kind`, `seq` and `payload`, and no signature. Trust in it is who may write its source, and the review of the change in git ([0041](../decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md), [config kinds](config-kinds.md#the-document)). |
 | **Product** | The software that emits. Its name is `metadata.product.name`. |
 | **Product object** | `unmapped.<product>`: a product's own facts that OCSF has no attribute for. |
 | **Profile** (compliance) | A floor that a standard sets, as a data file ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)). |
@@ -44,7 +43,7 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Seal entry** | The entry that ends a batch, in clear, with its counts and the clock check. |
 | **Security class** | The class of records for what happened. Loss is counted ([0005](../decisions/0005-the-security-class.md)). |
 | **Split view** | Different readers shown different histories of one log. Only a witness exposes it. |
-| **`state` block** | atoom's block for signed configuration: addresses, kinds, layered reads. audit declares its kinds to it. |
+| **`state` block** | atoom's block for configuration: addresses, kinds, layered reads. audit declares its kinds to it. |
 | **Tenant** | The party whose records and keys they are. |
 | **Tile** | A static object of a `tlog-tiles` log: an entry bundle or a hash tile. |
 | **Transport** | The queue that carries messages from emitters to the writer, through atoom's transport port. |

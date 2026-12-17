@@ -1,8 +1,8 @@
-// The four configuration kinds of audit (records 0015, 0020 and 0023; docs/reference/config-kinds.md).
+// The four configuration kinds of audit (records 0015, 0020, 0023 and 0041; docs/reference/config-kinds.md).
 //
-// A document of a kind is the signed config format that atoom's policy loader verifies: a JWS whose payload is a JSON object
-// that maps the id of each item to the item. The item is the JSON form of the message below, with the field names as they are
-// written here (snake_case). A closed set of words is a string, so that the JSON carries the word the records use.
+// A document of a kind is a plain document, one JSON object with the members kind, seq and payload, and no signature. Its payload is
+// a JSON object that maps the id of each item to the item. The item is the JSON form of the message below, with the field names as
+// they are written here (snake_case). A closed set of words is a string, so that the JSON carries the word the records use.
 // github.com/truvity/audit/config loads and checks them; the words and bounds that it checks are written on each field.
 syntax = "proto3";
 

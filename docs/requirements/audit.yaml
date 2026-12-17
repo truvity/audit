@@ -2150,7 +2150,7 @@ requirements:
 - id: REQ-AUDIT-208
   area: AUDIT
   statement: A piece that runs without the `state` block MUST read its configuration documents through exactly one source of atoom's source port, a directory (`--config-dir`) or AppConfig (`--source-appconfig`), and refuse to start with neither or both.
-  rationale: One source keeps one view of the signed documents (record 0020).
+  rationale: One source keeps one view of the documents (records 0020 and 0041).
   level: MUST
   status: done
   owner: audit
@@ -2182,7 +2182,7 @@ requirements:
 - id: REQ-AUDIT-210
   area: AUDIT
   statement: The loader MUST refuse a configuration document whose seq is lower than the one in force, or equal to it with another payload.
-  rationale: An older document must not come back, and two documents must not share a number (record 0020).
+  rationale: An older document must not come back, and two documents must not share a number (record 0020; the seq is read from the plain document, record 0041).
   level: MUST
   status: done
   owner: audit
@@ -2754,10 +2754,10 @@ requirements:
   statement: The loader MUST read each configuration document as a plain document from its source, refuse one that is missing or whose payload does not fit its kind, and ask for no signature.
   rationale: Trust in a document is who may write its source and the review of the change in git, not a signature (record 0041).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: manual
     ref: architecture review
   - kind: integration-test
-    ref: planned with the removal of the signing path; a document with no signature is read, a missing one stops the start, and a payload that does not fit its kind is refused
+    ref: a plain document of kind, seq and payload is read and applied (config TestAValidSetIsLoadedAndTyped, TestParseDocumentReadsThePlainForm); a missing document stops the start, and so does one that is not a plain document of its kind (config TestColdStartRefusesWithoutAValidSet); a member besides the three, another kind and a malformed payload are refused on a reload and keep the set in force (config TestADocumentWithAnUnknownMemberIsRefused, TestADocumentOfTheWrongKindIsRefused, TestAMalformedPayloadIsRefused, TestParseDocumentRefusesWhatIsNotThePlainForm); the file source reads `<kind>.json` and nothing of the signed format (config TestTheFileSourceReadsTheJSONOfAKind); a failed reload keeps the last good set (config TestAFailedReloadKeepsTheLastGoodSet); the writer starts with no pins flag (audit-writer TestCheckPassesOnPlainDocumentsOfItsProject, TestThePublisherPinsFlagIsGone), refuses a document that is not plain (TestNoWriterStartsOnDocumentsItCannotTake), and audit-config has no sign and no verify and writes the plain document (audit-config TestARenderedDocumentLoadsInTheWritersLoader, TestSignAndVerifyAreGone)

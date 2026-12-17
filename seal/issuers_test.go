@@ -68,6 +68,8 @@ func TestIssuersAdd(t *testing.T) {
 		{good + ",max-lifetime=0s", "positive duration"},
 		{good + ",max-lifetime=-5s", "positive duration"},
 		{good + ",max-lifetime=long", "positive duration"},
+		{good + ",max-lifetime=1h0m1s", "is above 1h0m0s"},
+		{good + ",max-lifetime=24h", "is above 1h0m0s"},
 		{good + ",skew=6m", "at most 5m0s"},
 		{good + ",skew=0s", "above 0"},
 		{good + ",jwks-url=http://x.example", "not an https URL"},
@@ -81,6 +83,7 @@ func TestIssuersAdd(t *testing.T) {
 		{"name=x,iss=https://a b,alg=RS256", "space"},
 		{"name=cluster,iss=https://x.example,alg=RS256", "name cluster is given twice"},
 		{"name=y,iss=sts.example,jwks-url=https://k.example,alg=ES256", "is given twice (as cloud and y)"},
+		{"name=y,iss=other.example,jwks-url=https://keys.example/jwks,alg=ES256", "jwks-url https://keys.example/jwks is given twice (by cloud and y)"},
 	} {
 		if err := is.Add(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q: %v, want %q", tc.in, err, tc.want)
@@ -88,6 +91,10 @@ func TestIssuersAdd(t *testing.T) {
 	}
 	if is.Len() != 2 {
 		t.Fatalf("a refused entry changed the list: %d", is.Len())
+	}
+	// An hour is the ceiling and is taken.
+	if err := is.Add("name=hour,iss=https://hour.example,alg=ES256,max-lifetime=1h"); err != nil {
+		t.Errorf("max-lifetime=1h: %v", err)
 	}
 }
 
@@ -199,6 +206,65 @@ func TestIssuersAddSubjectBinding(t *testing.T) {
 	})
 }
 
+// TestIssuersOneClusterPerIssuer: the Kubernetes subjects of one issuer map to canonical names of one trust domain and one cluster, the
+// first one said which; two issuers may map to two clusters; a subject of another form is not counted.
+func TestIssuersOneClusterPerIssuer(t *testing.T) {
+	const (
+		w1    = "cluster:system:serviceaccount:example-a:audit-writer=" + writerName
+		other = "spiffe://example.org/k8s/dev-2/ns/example-b/sa/app"
+		td    = "spiffe://example.net/k8s/dev-1/ns/example-b/sa/app"
+	)
+	var is seal.Issuers
+	if err := is.AddSubject(w1); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []refusal{
+		{"cluster:system:serviceaccount:example-b:app=" + other, "the issuer cluster vouches for the cluster dev-1 of example.org; the subject " +
+			"system:serviceaccount:example-b:app maps to the cluster dev-2 of example.org"},
+		{"cluster:system:serviceaccount:example-b:app=" + td, "the issuer cluster vouches for the cluster dev-1 of example.org; the subject " +
+			"system:serviceaccount:example-b:app maps to the cluster dev-1 of example.net"},
+	} {
+		if err := is.AddSubject(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v, want %q", tc.in, err, tc.want)
+		}
+	}
+	for name, in := range map[string]string{
+		"the same cluster":                "cluster:system:serviceaccount:example-b:app=spiffe://example.org/k8s/dev-1/ns/example-b/sa/app",
+		"another issuer, another cluster": "cloud:system:serviceaccount:example-b:app=" + other,
+		"a subject of another form":       "cluster:0000-app=" + emitterName,
+	} {
+		if err := is.AddSubject(in); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestIssuersCheckSelf: a Kubernetes subject whose canonical name has the namespace and ServiceAccount of the seal host is refused in any
+// cluster; the same account by an opaque subject, and another account, are not this rule's.
+//
+// verifies: REQ-AUDIT-265
+func TestIssuersCheckSelf(t *testing.T) {
+	for _, tc := range []struct{ name, sub, want string }{
+		{"its own name", "cluster:system:serviceaccount:example-a:audit-seal=" + selfName, "the seal host's own"},
+		{"in another cluster", "cloud:system:serviceaccount:example-a:audit-seal=spiffe://example.org/k8s/dev-2/ns/example-a/sa/audit-seal", "the seal host's own"},
+		{"in another trust domain", "cloud:system:serviceaccount:example-a:audit-seal=spiffe://example.net/k8s/dev-2/ns/example-a/sa/audit-seal", "the seal host's own"},
+		{"another account", "cloud:system:serviceaccount:example-a:audit-writer=spiffe://example.org/k8s/dev-2/ns/example-a/sa/audit-writer", ""},
+		{"another namespace", "cloud:system:serviceaccount:example-b:audit-seal=spiffe://example.org/k8s/dev-2/ns/example-b/sa/audit-seal", ""},
+		{"an opaque subject", "cloud:0000-seal=spiffe://example.org/k8s/dev-2/ns/example-a/sa/audit-seal", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var is seal.Issuers
+			if err := is.AddSubject(tc.sub); err != nil {
+				t.Fatal(err)
+			}
+			err := is.CheckSelf(selfName)
+			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("%v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestCallersAddCanonical: a caller of a list of issuers is a canonical name; a canonical name beside a uid or a ServiceAccount, and a
 // name the emitter's rule refuses, are refused (record 0038, C3 amended).
 func TestCallersAddCanonical(t *testing.T) {
@@ -238,6 +304,8 @@ func TestCallersAddCanonical(t *testing.T) {
 }
 
 // TestCheckNetworkCanonical: exactly one writer canonical name, whichever issuer vouches for it, and no role for the seal host's own.
+//
+// verifies: REQ-AUDIT-265, REQ-AUDIT-266
 func TestCheckNetworkCanonical(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -416,6 +484,8 @@ func bearer(token string) http.Header {
 // host's own; an issuer not on the list, a wrong or second audience, a token that lives longer than its issuer's cap, an expired one, a
 // bad signature and an algorithm the issuer's entry does not list are refused with a fixed word; a verified subject that the issuer does
 // not list has no name, so the guard refuses it with the reason caller.
+//
+// verifies: REQ-AUDIT-263
 func TestAuthenticator(t *testing.T) {
 	e := newAuthEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -465,10 +535,18 @@ func TestAuthenticator(t *testing.T) {
 		old := time.Now().Add(-time.Hour)
 		c["iat"], c["nbf"], c["exp"] = old.Unix(), old.Unix(), old.Add(60*time.Second).Unix()
 	}
+	// A typ the cloud's entry does not list (it lists none and JWT), under a key that the cloud does publish.
+	atJWT := e.cloud.Mint(t, sockettest.Token{Kid: "ec-1", Header: map[string]any{"typ": "at+jwt"},
+		Claims: map[string]any{"iss": e.cloud.URL, "aud": audience, "sub": emitterSub, "iat": now.Unix(), "nbf": now.Unix(),
+			"exp": now.Add(time.Minute).Unix(), "jti": "jti-typ"}})
 	for _, tc := range []struct {
 		name, token string
 		want        jwks.Error
 	}{
+		// Every sockettest issuer names its keys alike (ec-1), so only the key itself tells them apart: a token that claims the cloud
+		// as its issuer, signed by the cluster's ec-1, must fail the cloud's ec-1.
+		{"the cloud's iss signed by the cluster's key", mint(t, e.cluster, "ec-1", emitterSub, time.Minute, func(c map[string]any) { c["iss"] = e.cloud.URL }), jwks.ErrSignature},
+		{"a typ the cloud's entry does not list", atJWT, jwks.ErrType},
 		{"no token", "", jwks.ErrNoToken},
 		{"another project's audience", mint(t, e.cluster, "", writerSub, time.Minute, func(c map[string]any) { c["aud"] = "audit-seal.example-b" }), jwks.ErrAudience},
 		{"a cloud's default audience", mint(t, e.cloud, "ec-1", emitterSub, time.Minute, func(c map[string]any) { c["aud"] = "sts.amazonaws.com" }), jwks.ErrAudience},
@@ -499,6 +577,8 @@ func TestAuthenticator(t *testing.T) {
 // TestAuthenticatorFailsClosed: while an issuer's key set cannot be fetched, its tokens are refused with the word keys (answered
 // unavailable), and the other issuer's are still accepted; the seal host stays ready while one issuer has its key set, and is not ready
 // while none has (record 0038, choice 2: each issuer has its own cache).
+//
+// verifies: REQ-AUDIT-263
 func TestAuthenticatorFailsClosed(t *testing.T) {
 	e := newAuthEnv(t)
 	e.cloud.SetFailing(true)
@@ -534,6 +614,79 @@ func TestAuthenticatorFailsClosed(t *testing.T) {
 	if b.Ready() {
 		t.Fatal("ready with no key set")
 	}
+}
+
+// TestReadyForTheWriter: the seal host is ready while an issuer that vouches for the writer holds its key set. An issuer of emitters
+// alone being down does not make it unready; the writer's issuer being down does; when several issuers vouch for the writer, any one of
+// them is enough.
+func TestReadyForTheWriter(t *testing.T) {
+	// settle gives a failing issuer the time to try and fail its first fetch.
+	settle := func() { time.Sleep(300 * time.Millisecond) }
+	start := func(t *testing.T, e *authEnv) *seal.Authenticator {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		a, err := e.is.NewAuthenticator(ctx, audience, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.RequireWriter(e.callers.WriterIssuers(e.is))
+		a.Start(ctx)
+		return a
+	}
+
+	t.Run("the writer's issuers", func(t *testing.T) {
+		e := newAuthEnv(t)
+		if got := e.callers.WriterIssuers(e.is); len(got) != 1 || got[0] != e.cluster.URL {
+			t.Fatalf("the issuers of the writer: %v, want only the cluster's %s", got, e.cluster.URL)
+		}
+	})
+	t.Run("an issuer of emitters alone is down", func(t *testing.T) {
+		e := newAuthEnv(t)
+		e.cloud.SetFailing(true)
+		a := start(t, e)
+		waitFor(t, a.Ready)
+		settle()
+		if a.IssuerReady(e.cloud.URL) || !a.Ready() {
+			t.Fatalf("ready %v, the cloud ready %v", a.Ready(), a.IssuerReady(e.cloud.URL))
+		}
+	})
+	t.Run("the writer's issuer is down", func(t *testing.T) {
+		e := newAuthEnv(t)
+		e.cluster.SetFailing(true)
+		a := start(t, e)
+		waitFor(t, func() bool { return a.IssuerReady(e.cloud.URL) })
+		settle()
+		if a.IssuerReady(e.cluster.URL) || a.Ready() {
+			t.Fatalf("ready %v with the writer's issuer down, the cluster ready %v", a.Ready(), a.IssuerReady(e.cluster.URL))
+		}
+	})
+	t.Run("several issuers vouch for the writer", func(t *testing.T) {
+		cluster, cloud := sockettest.NewIssuer(t), sockettest.NewIssuer(t)
+		is, c := listOf(t,
+			[]string{
+				"name=cluster,iss=" + cluster.URL + ",jwks-ca=" + cluster.CAFile + ",allow-private=true,alg=ES256",
+				"name=cloud,iss=" + cloud.URL + ",jwks-url=" + cloud.JWKSURL() + ",jwks-ca=" + cloud.CAFile + ",allow-private=true,alg=ES256",
+			},
+			[]string{"cluster:system:serviceaccount:example-a:audit-writer=" + writerName, "cloud:0000-writer=" + writerName},
+			[]string{writerName + "=writer"})
+		if got := c.WriterIssuers(is); len(got) != 2 {
+			t.Fatalf("the issuers of the writer: %v", got)
+		}
+		cluster.SetFailing(true)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		a, err := is.NewAuthenticator(ctx, audience, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.RequireWriter(c.WriterIssuers(is))
+		a.Start(ctx)
+		waitFor(t, a.Ready)
+		if a.IssuerReady(cluster.URL) {
+			t.Fatal("the failing issuer is ready")
+		}
+	})
 }
 
 // TestNewAuthenticatorRefuses: an audience that is not audit-seal.<project>, and a list that does not pass Check.

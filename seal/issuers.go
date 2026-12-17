@@ -32,6 +32,8 @@ const (
 	// DefaultSkew is the clock skew allowed on exp, iat and nbf when an entry names none; MaxSkew is the most an entry may name.
 	DefaultSkew = jwks.DefaultSkew
 	MaxSkew     = jwks.MaxSkew
+	// MaxLifetimeCeiling is the most an entry's max-lifetime may name: 1 h. A cap above it is a token that is a credential for a day.
+	MaxLifetimeCeiling = time.Hour
 )
 
 // The values of an entry's typ: the typ headers its tokens may carry.
@@ -89,8 +91,8 @@ var issuerKeys = []string{"name", "iss", "jwks-url", "jwks-ca", "jwks-bearer-fil
 //
 // A value holds no comma. The name, the issuer and at least one algorithm are required; an unknown key, a key given twice (but alg and
 // typ), an algorithm outside RS256, ES256 and ES384, a typ outside none, JWT and at+jwt, a lifetime that is not positive, a skew above 5
-// minutes, an issuer that is no https URL without jwks-url, a jwks-url that is no https URL, and a name or an issuer named twice are
-// refused.
+// minutes, a lifetime above an hour, an issuer that is no https URL without jwks-url, a jwks-url that is no https URL, and a name, an
+// issuer or a jwks-url named twice are refused.
 func (is *Issuers) Add(spec string) error {
 	e := Issuer{}
 	seen := map[string]bool{}
@@ -127,6 +129,8 @@ func (is *Issuers) Add(spec string) error {
 			return fmt.Errorf("the issuer name %s is given twice", e.Name)
 		case o.Issuer == e.Issuer:
 			return fmt.Errorf("the issuer %s is given twice (as %s and %s)", e.Issuer, o.Name, e.Name)
+		case e.JWKSURL != "" && o.JWKSURL == e.JWKSURL:
+			return fmt.Errorf("the jwks-url %s is given twice (by %s and %s): one key set vouches for one issuer", e.JWKSURL, o.Name, e.Name)
 		}
 	}
 	is.list = append(is.list, e)
@@ -183,6 +187,9 @@ func (e *Issuer) set(key, value string) error {
 		if err != nil || d <= 0 {
 			return fmt.Errorf("max-lifetime=%q is not a positive duration, such as 300s", value)
 		}
+		if d > MaxLifetimeCeiling {
+			return fmt.Errorf("max-lifetime=%q is above %s, the most an issuer's cap may be", value, MaxLifetimeCeiling)
+		}
 		e.MaxLifetime = d
 	case "skew":
 		d, err := time.ParseDuration(value)
@@ -223,6 +230,9 @@ func (is *Issuers) AddSubject(spec string) error {
 			return fmt.Errorf("the subject %s of the issuer %s is given twice", sub, lbl)
 		}
 	}
+	if err := is.checkOneCluster(lbl, sub, canonical); err != nil {
+		return err
+	}
 	is.subjects = append(is.subjects, subjectEntry{label: lbl, subject: sub, name: canonical})
 	return nil
 }
@@ -251,6 +261,43 @@ func checkSubjectBinding(subject, canonical string) error {
 	if _, _, cns, csa := canonicalParts(canonical); cns != ns || csa != sa {
 		return fmt.Errorf("the subject %q maps to %s, which is the ServiceAccount %s of the namespace %s: a Kubernetes subject maps only "+
 			"to its own namespace and ServiceAccount", subject, canonical, csa, cns)
+	}
+	return nil
+}
+
+// checkOneCluster holds that the Kubernetes subjects of one issuer map to canonical names of one trust domain and one cluster: an issuer
+// signs for the pods of one cluster, so the first such subject says which, and a second that maps elsewhere is refused. A subject of
+// another form is not counted.
+func (is *Issuers) checkOneCluster(lbl, subject, canonical string) error {
+	if !strings.HasPrefix(subject, k8sSubjectPrefix) {
+		return nil
+	}
+	td, cluster, _, _ := canonicalParts(canonical)
+	for _, o := range is.subjects {
+		if o.label != lbl || !strings.HasPrefix(o.subject, k8sSubjectPrefix) {
+			continue
+		}
+		if otd, ocluster, _, _ := canonicalParts(o.name); otd != td || ocluster != cluster {
+			return fmt.Errorf("the issuer %s vouches for the cluster %s of %s; the subject %s maps to the cluster %s of %s: the Kubernetes "+
+				"subjects of one issuer are the pods of one cluster", lbl, ocluster, otd, subject, cluster, td)
+		}
+	}
+	return nil
+}
+
+// CheckSelf refuses a Kubernetes subject that maps to the namespace and ServiceAccount of the seal host itself, self (its canonical
+// name), in any cluster: no seal host calls another seal host, and its own account holds the cloud role of the keys. A subject of another
+// form is not counted.
+func (is *Issuers) CheckSelf(self string) error {
+	_, _, ns, sa := canonicalParts(self)
+	for _, s := range is.subjects {
+		if !strings.HasPrefix(s.subject, k8sSubjectPrefix) {
+			continue
+		}
+		if _, _, sns, ssa := canonicalParts(s.name); sns == ns && ssa == sa {
+			return fmt.Errorf("--issuer-subject %s:%s maps to %s, whose namespace and ServiceAccount are the seal host's own (--self %s): "+
+				"no seal host calls another, and its own account holds the cloud role of the keys", s.label, s.subject, s.name, self)
+		}
 	}
 	return nil
 }
@@ -363,7 +410,10 @@ type Authenticator struct {
 	v      *jwks.Verifier
 	names  map[issuerSubject]string
 	issuer []string
-	log    *slog.Logger
+	// writer is the issuers that vouch for the writer, set by RequireWriter before Start; until then any issuer counts.
+	writer        []string
+	requireWriter bool
+	log           *slog.Logger
 }
 
 // NewAuthenticator makes the authenticator of the list for the seal host's audience, audit-seal.<project>. It makes no request: Start
@@ -425,7 +475,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, h http.Header, _ *tls.
 	if !ok {
 		// The token verified, so its subject is no text of the caller's choosing; it is logged so that an operator can see whom the
 		// list is missing. The guard refuses the call with the reason caller.
-		a.log.InfoContext(ctx, "a verified token of a subject its issuer's entry does not list", "issuer", res.Issuer,
+		a.log.DebugContext(ctx, "a verified token of a subject its issuer's entry does not list", "issuer", res.Issuer,
 			"subject", res.Claims.Subject)
 		return w, nil
 	}
@@ -433,9 +483,34 @@ func (a *Authenticator) Authenticate(ctx context.Context, h http.Header, _ *tls.
 	return w, nil
 }
 
-// Ready reports whether at least one issuer holds a key set recent enough to verify with, for the readiness of the seal host: one
-// issuer's outage stops only that issuer's callers (record 0038, choice 2), so it does not take the seal host out of its Service.
+// WriterIssuers is the issuers (their iss) that vouch for the writer: the issuers of the subjects that map to the writer's canonical name,
+// each once, in the order of the list. It is empty while no caller has the writer role.
+func (c Callers) WriterIssuers(is *Issuers) []string {
+	var out []string
+	for _, s := range is.subjects {
+		if c.names[s.name] != RoleWriter {
+			continue
+		}
+		if iss := is.issuerOf(s.label); !slices.Contains(out, iss) {
+			out = append(out, iss)
+		}
+	}
+	return out
+}
+
+// RequireWriter says which issuers vouch for the writer (see [Callers.WriterIssuers]), for [Authenticator.Ready]. Call it before Start.
+func (a *Authenticator) RequireWriter(issuers []string) {
+	a.writer, a.requireWriter = slices.Clone(issuers), true
+}
+
+// Ready reports whether the seal host can serve its writer, for its readiness: at least one issuer that vouches for the writer holds a
+// key set recent enough to verify with, whichever of them. An outage of an issuer that vouches only for emitters stops only those
+// callers (record 0038, choice 2), so it does not take the seal host out of its Service; without the writer the host is of no use there.
+// Before RequireWriter is called, any issuer's key set counts.
 func (a *Authenticator) Ready() bool {
+	if a.requireWriter {
+		return slices.ContainsFunc(a.writer, a.v.IssuerReady)
+	}
 	return slices.ContainsFunc(a.issuer, a.v.IssuerReady)
 }
 

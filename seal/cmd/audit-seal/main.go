@@ -485,6 +485,9 @@ func issuerListProblems(f *serveFlags, set map[string]bool) []string {
 			if err := f.callers.CheckNetwork(f.self); err != nil {
 				add(err.Error())
 			}
+			if err := f.issuers.CheckSelf(f.self); err != nil {
+				add(err.Error())
+			}
 		}
 		if len(problems) == 0 {
 			if err := f.callers.Bind(&f.issuers); err != nil {
@@ -552,6 +555,9 @@ func serveNetwork(ctx context.Context, f serveFlags, path string, h http.Handler
 		if err != nil {
 			return fmt.Errorf("the list of issuers: %w", err)
 		}
+		// Ready while an issuer that vouches for the writer has its key set: an issuer of emitters alone being down must not take the
+		// host out of its Service, and the writer's being down must.
+		a.RequireWriter(f.callers.WriterIssuers(&f.issuers))
 		a.Start(ctx)
 		cfg = atoomsocket.TLSConfig{Listen: f.listen, CertFile: f.tlsCert, KeyFile: f.tlsKey, Authenticator: a}
 		slog.Info("audit-seal verifies workload tokens", "audience", f.audience, "issuers", f.issuers.String())

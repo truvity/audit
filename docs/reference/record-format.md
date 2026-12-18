@@ -100,6 +100,7 @@ A **seal entry** ends each batch of each log; the usage log's counts its usage e
 | Usage event id | `<metadata.uid>/<n>`, `n` from 0 |
 | Process id in `lost` | 16 lower-case hex digits, random for the life of one emitter |
 | Quarantined object | `quarantine/<sha384 of the message, lower-case hex>` |
+| Part of a quarantined message over 1 MiB | `quarantine/parts/<sha384 of the message>/<n>`, `n` from 0; sealed at the message's address id followed by `/<n>` |
 
 ## Versions
 

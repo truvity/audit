@@ -300,6 +300,7 @@ func TestEveryPathTheWriterBuildsFitsTheBlobDepth(t *testing.T) {
 	}
 	for _, p := range []string{
 		prefix + "checkpoint", prefix + "checkpoints/9223372036854775807", statePath, "quarantine/" + strings.Repeat("f", 96),
+		quarantinePartPath(strings.Repeat("f", 96), math.MaxInt),
 		seenDir + "9223372036854775807-" + strings.Repeat("f", 32),
 	} {
 		deepest = max(deepest, depth(p))

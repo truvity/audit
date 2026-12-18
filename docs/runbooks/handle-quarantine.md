@@ -13,6 +13,7 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 ## Before you start
 
 - **A quarantined message is kept whole,** once, as `quarantine/<sha384>` in the project's bucket. Delivering it again keeps it once. Nothing is lost, and nothing is in the log.
+- **A message of more than 1 MiB is kept in parts.** One seal holds at most 1 MiB, so the writer seals such a message in parts of 1 MiB and writes each part's envelope to `quarantine/parts/<sha384>/<n>`. Its report at `quarantine/<sha384>` has no `sealed` member: its `parts` member lists the parts in order, each with `n`, `size` and `sha384`. Part `n` opens at the address of the message followed by `/<n>`. Joined in order, the parts are the message, and their size and SHA-384 are the report's `size` and `sha384`.
 - **A refusal never blocks the log.** The writer acknowledges the message and carries on. The seal entry of the batch says how many it refused and why (`refused_by`).
 - **No tool re-emits a quarantined message yet.** This runbook finds, keeps and explains. It does not release.
 - **A batch that refused messages is sealed even when it took none,** so the seal entry is the signed trace that the refusal happened.
@@ -33,12 +34,12 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 2. **List the quarantine.**
 
    ```
-   aws s3api list-objects-v2 --bucket BUCKET --prefix quarantine/
+   aws s3api list-objects-v2 --bucket BUCKET --prefix quarantine/ --delimiter /
    ```
 
-   Expected: one object per distinct message. Verify: the count is the number of distinct refused messages.
+   Expected: one object per distinct message, and `quarantine/parts/` as a common prefix if any message was over 1 MiB. Verify: the count of objects is the number of distinct refused messages.
 
-3. **Open a message** through the reader's `Get` with a grant that covers the tenant. Read its product, release and action, and the reason. Verify: you can name the emitter and the release.
+3. **Open a message** through the reader's `Get` with a grant that covers the tenant. For a report with `parts`, open each part object at its own address, join them in order, and check that the SHA-384 of the result is the report's `sha384`. Read its product, release and action, and the reason. Verify: you can name the emitter and the release.
 
 4. **Fix the cause** in the table above. For a `catalogue` refusal, publish the catalogue and confirm that new messages of that release are accepted.
 

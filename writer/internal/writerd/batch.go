@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -287,6 +288,10 @@ type refusedMessage struct {
 // <project>/quarantine/<log>/<SHA-384 of the message>.
 const quarantineKind = "audit-quarantine"
 
+// quarantinePart is the most of a refused message that one seal holds: the seal block's limit on a plaintext (atoom's
+// seal.MaxValue, 1 MiB; a test holds the two equal). A larger message is sealed in parts of this size.
+const quarantinePart = 1 << 20
+
 // quarantine keeps a refused message until an operator releases it (0029, "Sealing": quarantined and reported; 0030:
 // not lost). The whole message, as the transport delivered it, is sealed under the evidence key of the tenant its
 // record names (the scope's own when the record names none or cannot be read), and written once to
@@ -294,6 +299,14 @@ const quarantineKind = "audit-quarantine"
 // tenant (none for the scope's own) and the digest in clear, and no value of the record: a record that fails its
 // checks may hold what 0030 keeps out of a record. The caller acknowledges only after this returns. The object is
 // named by the digest, so a message delivered again is kept once.
+//
+// A message of at most quarantinePart bytes is one seal, in the report's member "sealed", at the address id
+// <project>/quarantine/<log>/<SHA-384>. A larger one is cut into parts of quarantinePart bytes, the last one shorter. Part n
+// (from 0) is sealed at the address id of the message followed by /<n>, and its envelope is written once, as it is, to
+// quarantine/parts/<SHA-384>/<n>: every object stays near one seal's size, whatever the size of the message, so no blob
+// driver's request limit can refuse it. The report is written last and lists the parts in order, each with its size and
+// its own SHA-384, in the member "parts", with no "sealed". The parts joined in order are the message, whose size and
+// SHA-384 the report holds. A report is there only when all its parts are; a part that a delivery before wrote is kept.
 func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) error {
 	m := r.d.GetMessage()
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
@@ -303,14 +316,23 @@ func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) 
 	sum := sha512.Sum384(raw)
 	name := hexOf(sum[:])
 	tenant := recordTenant(payloadRecord(m.GetPayload()))
-	envelope, err := s.seal(ctx, tenant, quarantineKind, SealID(s.project, "quarantine", s.audit.id, name), raw)
-	if err != nil {
-		return fmt.Errorf("seal a refused message: %w", err)
-	}
+	id := SealID(s.project, "quarantine", s.audit.id, name)
 	report := map[string]any{
 		"at": nowMS, "emitter": bounded(r.d.GetEmitter()), "path": r.rej.Path, "reason": r.rej.Reason,
-		"sealed": base64.StdEncoding.EncodeToString(envelope),
 		"sha384": name, "size": int64(len(raw)), "uid": bounded(m.GetId()),
+	}
+	if len(raw) <= quarantinePart {
+		envelope, err := s.seal(ctx, tenant, quarantineKind, id, raw)
+		if err != nil {
+			return fmt.Errorf("seal a refused message: %w", err)
+		}
+		report["sealed"] = base64.StdEncoding.EncodeToString(envelope)
+	} else {
+		parts, err := s.quarantineParts(ctx, tenant, id, name, raw)
+		if err != nil {
+			return err
+		}
+		report["parts"] = parts
 	}
 	if tenant != "" {
 		report["tenant"] = tenant
@@ -320,12 +342,42 @@ func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) 
 		return err
 	}
 	slog.Error("an audit message was refused and quarantined", "reason", r.rej.Reason, "path", r.rej.Path,
-		"emitter", bounded(r.d.GetEmitter()), "uid", bounded(m.GetId()), "sha384", name)
+		"emitter", bounded(r.d.GetEmitter()), "uid", bounded(m.GetId()), "sha384", name, "size", len(raw))
 	err = s.blob.create(ctx, "quarantine/"+name, body)
 	if errors.Is(err, errExists) {
 		return nil
 	}
 	return err
+}
+
+// quarantineParts seals each part of a refused message larger than one seal and writes its envelope to its own object
+// (quarantinePartPath), and returns the list of the report: n, size and SHA-384 of each part, in order. A part object that
+// exists already was written by an earlier delivery of the same message, whose digest names it: it is the same part, and
+// it is kept.
+func (s *Server) quarantineParts(ctx context.Context, tenant, id, name string, raw []byte) ([]any, error) {
+	parts := make([]any, 0, (len(raw)+quarantinePart-1)/quarantinePart)
+	for n, off := 0, 0; off < len(raw); n, off = n+1, off+quarantinePart {
+		part := raw[off:min(off+quarantinePart, len(raw))]
+		envelope, err := s.seal(ctx, tenant, quarantineKind, quarantinePartID(id, n), part)
+		if err != nil {
+			return nil, fmt.Errorf("seal part %d of a refused message of %d bytes: %w", n, len(raw), err)
+		}
+		if err := s.blob.create(ctx, quarantinePartPath(name, n), envelope); err != nil && !errors.Is(err, errExists) {
+			return nil, fmt.Errorf("write part %d of a refused message of %d bytes: %w", n, len(raw), err)
+		}
+		psum := sha512.Sum384(part)
+		parts = append(parts, map[string]any{"n": n, "sha384": hexOf(psum[:]), "size": int64(len(part))})
+	}
+	return parts, nil
+}
+
+// quarantinePartID is the seal address id of part n of a refused message whose own id is id: id/<n>.
+func quarantinePartID(id string, n int) string { return id + "/" + strconv.Itoa(n) }
+
+// quarantinePartPath is the object of part n of the refused message named by its SHA-384: quarantine/parts/<SHA-384>/<n>,
+// beside the reports at quarantine/<SHA-384>, which a list of quarantine/ with the delimiter / gives alone.
+func quarantinePartPath(name string, n int) string {
+	return "quarantine/parts/" + name + "/" + strconv.Itoa(n)
 }
 
 // recordTenant reads metadata.tenant_uid from a record that parses, or "".

@@ -13,7 +13,8 @@ One bucket for each project, one prefix for each log kind.
 | `billing/` | The product's billing log, if it keeps one there | The product. No audit piece writes it. |
 | `state/writer-state` | The writer's state: a pointer, replaced by a conditional put. It registers the positions of both logs in one put ([writer state](writer-state.md)). | The writer |
 | `state/seen/<hour>-<digest>` | Write-once segments of remembered record ids ([writer state](writer-state.md)) | The writer |
-| `quarantine/<sha384>` | A message the writer refused, kept whole, sealed under the evidence key of its tenant (the scope's own when its record names none or cannot be read, and then the report names no tenant, [0025](../decisions/0025-a-record-with-no-tenant.md)) | The writer |
+| `quarantine/<sha384>` | A message the writer refused, kept whole, sealed under the evidence key of its tenant (the scope's own when its record names none or cannot be read, and then the report names no tenant, [0025](../decisions/0025-a-record-with-no-tenant.md)). A message of more than 1 MiB, one seal's limit, is sealed in parts: the report lists them in order and holds no envelope. | The writer |
+| `quarantine/parts/<sha384>/<n>` | The envelope of part `n` (from 0) of a refused message of more than 1 MiB, sealed at the address of the message followed by `/<n>`. The parts joined in order are the message. | The writer |
 
 `<log>` names one log. A writer without a lease, such as one per node on a board, keeps one log per instance. Under a lease the replicas of a project write one log, one at a time ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#one-active-replica-by-lease)), and the paths do not change.
 

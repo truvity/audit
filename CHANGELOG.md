@@ -4,6 +4,15 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## Unreleased
+
+Libraries that changed since v0.29.0:
+- `writer`
+
+### Fixed
+
+- **A refused message larger than one seal is quarantined whole, in parts.** The seal block seals at most 1 MiB in one call, so the writer could not seal a refused message over 1 MiB: the seal host refused it, the batch was given back and delivered again, and the log stopped. The writer now cuts such a message into parts of 1 MiB, the last one shorter, and seals part `n` at the address of the message followed by `/<n>`. Each part's envelope is written once to `quarantine/parts/<sha384>/<n>`, and the report at `quarantine/<sha384>`, written last, lists the parts in order with the size and the SHA-384 of each. Joined in order, the parts are the message, whose size and SHA-384 the report holds. A message of 1 MiB or less is quarantined as before, in the report's member `sealed`. Every object stays near one seal's size, so no blob driver's request limit refuses it.
+
 ## v0.29.0 - 2026-12-18
 
 One version for the whole repository: every library is tagged 0.29.0, changed or not.

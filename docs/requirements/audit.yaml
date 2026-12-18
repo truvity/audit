@@ -2845,3 +2845,13 @@ requirements:
     ref: architecture review
   - kind: integration-test
     ref: a plain document of kind, seq and payload is read and applied (config TestAValidSetIsLoadedAndTyped, TestParseDocumentReadsThePlainForm); a missing document stops the start, and so does one that is not a plain document of its kind (config TestColdStartRefusesWithoutAValidSet); a member besides the three, another kind and a malformed payload are refused on a reload and keep the set in force (config TestADocumentWithAnUnknownMemberIsRefused, TestADocumentOfTheWrongKindIsRefused, TestAMalformedPayloadIsRefused, TestParseDocumentRefusesWhatIsNotThePlainForm); the file source reads `<kind>.json` and nothing of the signed format (config TestTheFileSourceReadsTheJSONOfAKind); a failed reload keeps the last good set (config TestAFailedReloadKeepsTheLastGoodSet); the writer starts with no pins flag (audit-writer TestCheckPassesOnPlainDocumentsOfItsProject, TestThePublisherPinsFlagIsGone), refuses a document that is not plain (TestNoWriterStartsOnDocumentsItCannotTake), and audit-config has no sign and no verify and writes the plain document (audit-config TestARenderedDocumentLoadsInTheWritersLoader, TestSignAndVerifyAreGone)
+- id: REQ-AUDIT-286
+  area: AUDIT
+  statement: The writer MUST quarantine a refused message larger than one seal whole, in parts of at most one seal that are sealed at their own addresses, written as objects of their own and listed in order by a report written after them.
+  rationale: A refused message is quarantined, not lost (records 0029 and 0030), and the seal block seals at most 1 MiB in one call; one object for the whole message would outgrow a blob driver's request limit and stop the log.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: messages of exactly 1 MiB, 1 MiB and one byte, and over 3 MiB are quarantined in one seal, in two parts and in four, each part at <id>/<n> and in its own object, listed in order, and joined they are the delivered message with the report's size and SHA-384 (TestARefusedMessageLargerThanASealIsQuarantinedInParts); a stop before the last part writes no report, and the message delivered again keeps the written parts and is whole (TestARefusedMessageInPartsSurvivesAStopBeforeItsReport); the part is the seal block's limit (TestQuarantinePartIsTheSealLimit)

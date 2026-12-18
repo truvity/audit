@@ -17,7 +17,7 @@ require (
 	github.com/truvity/atoom/socket v0.21.0
 	github.com/truvity/atoom/store v0.21.0
 	github.com/truvity/atoom/store/dynamodb v0.21.0
-	github.com/truvity/audit/emitter v0.28.0
+	github.com/truvity/audit/emitter v0.29.0
 )
 
 require (

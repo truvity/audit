@@ -4,7 +4,11 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
-## Unreleased
+## v0.29.0 - 2026-12-18
+
+One version for the whole repository: every library is tagged 0.29.0, changed or not.
+
+A minor release that moves every Go module to atoom v0.21.0, a breaking minor of atoom. Read the first item before upgrading a deployment: a blob driver beside the writer needs a read limit that fits an entry bundle.
 
 Libraries that changed since v0.28.0:
 - `config`

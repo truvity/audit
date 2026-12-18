@@ -2855,3 +2855,23 @@ requirements:
   verification:
   - kind: integration-test
     ref: messages of exactly 1 MiB, 1 MiB and one byte, and over 3 MiB are quarantined in one seal, in two parts and in four, each part at <id>/<n> and in its own object, listed in order, and joined they are the delivered message with the report's size and SHA-384 (TestARefusedMessageLargerThanASealIsQuarantinedInParts); a stop before the last part writes no report, and the message delivered again keeps the written parts and is whole (TestARefusedMessageInPartsSurvivesAStopBeforeItsReport); the part is the seal block's limit (TestQuarantinePartIsTheSealLimit)
+- id: REQ-AUDIT-287
+  area: AUDIT
+  statement: The writer MUST refuse a lease connection string to PostgreSQL that does not verify the server's certificate and name on every host it names.
+  rationale: The lease decides which replica writes, so it must reach the server it names and no other.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: only sslmode=verify-full on every host is accepted, in the keyword/value and the URL form, and the refusal does not quote the string (TestTheLeaseConnectionStringMustVerifyTheServer); the writer's start refuses a string without sslmode as a usage error even with PGSSLMODE=verify-full set (TestTheLeaseRefusesAConnectionStringBelowVerifyFull)
+- id: REQ-AUDIT-288
+  area: AUDIT
+  statement: The writer MUST remove every PG* environment variable before it connects to the lease's PostgreSQL.
+  rationale: The writer's settings come from its flags and their files alone (record 0020); a stray variable must not move the lease to another server, user or TLS mode.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: every PG* variable is removed, other variables stay, and only their names are returned (TestThePGEnvironmentIsClearedBeforeTheLeaseConnects); PGSSLMODE is gone after the lease is built (TestTheLeaseRefusesAConnectionStringBelowVerifyFull)

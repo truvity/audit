@@ -125,7 +125,7 @@ func TestThePostgresLeaseStoreIsLinked(t *testing.T) {
 	dir := t.TempDir()
 	dsnFile := filepath.Join(dir, "dsn")
 	// Port 1 on the loopback: nothing listens, so a call that reaches for the server is refused at once.
-	if err := os.WriteFile(dsnFile, []byte("host=127.0.0.1 port=1 dbname=example user=example sslmode=disable connect_timeout=5\n"), 0o600); err != nil {
+	if err := os.WriteFile(dsnFile, []byte("host=127.0.0.1 port=1 dbname=example user=example sslmode=verify-full connect_timeout=5\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := append(base(t), "--lease-store", "postgres", "--lease-postgres-dsn-file", dsnFile, "--lease-postgres-schema", "audit_lease", "--lease-duration", "45s")

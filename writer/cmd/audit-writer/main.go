@@ -205,7 +205,7 @@ func parse(cmd string, args []string, stderr io.Writer) (flags, error) {
 	fs.StringVar(&f.leaseStore, "lease-store", "", "run under a lease in this store: dynamodb or postgres (linked) or socket (a driver beside the process); none writes alone")
 	fs.StringVar(&f.leaseTable, "lease-dynamodb-table", "", "the DynamoDB table of the lease (with --lease-store dynamodb)")
 	fs.StringVar(&f.leaseSocket, "lease-store-socket", "", "the socket of the lease's store driver (with --lease-store socket)")
-	fs.StringVar(&f.leasePostgresDSNFile, "lease-postgres-dsn-file", "", "a file holding the libpq connection string of the lease's PostgreSQL, read at the start (with --lease-store postgres)")
+	fs.StringVar(&f.leasePostgresDSNFile, "lease-postgres-dsn-file", "", "a file holding the libpq connection string of the lease's PostgreSQL, read at the start; it must say sslmode=verify-full, and PG* environment variables are ignored (with --lease-store postgres)")
 	fs.StringVar(&f.leasePostgresPasswordFile, "lease-postgres-password-file", "", "a file holding the password, read at each new connection; it replaces the connection string's (with --lease-store postgres)")
 	fs.StringVar(&f.leasePostgresSchema, "lease-postgres-schema", storepg.DefaultSchema, "the PostgreSQL schema of the store's tables, which the deployment made (with --lease-store postgres)")
 	fs.DurationVar(&f.leaseDuration, "lease-duration", writerd.DefaultLeaseDuration, "how long the lease lasts after a renewal")

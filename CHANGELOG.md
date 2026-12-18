@@ -4,6 +4,25 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## Unreleased
+
+Libraries that changed since v0.28.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+### Changed
+
+- **atoom v0.21.0 in every Go module** (was v0.13.0 to v0.18.0). It is a breaking minor of atoom that hardens its sockets and its blob and store drivers; what reaches an operator of audit is below. The `signed` module of atoom is gone, and nothing here required it.
+  - **The seal host reads at most 4 MiB of a request** on its socket and on its network listener, and answers a larger one `resource_exhausted`. The limit is named in the host now (`seal.RequestMax`), so a later default of atoom does not move it. A record or a usage event is at most 16 KiB.
+  - **The network listener closes a connection that has had no request in flight for 2 minutes, and one that sends nothing within 10 seconds of its handshake.** The writer's client dials again at its next call.
+  - **A blob driver beside the writer (`--blob-socket`) needs a read limit of its own that fits an entry bundle.** atoom's servers read 4 MiB of a request unless told otherwise, and a full bundle of 256 entries can be larger (up to 16 MiB when every entry is at its largest). `blob/s3`'s thin main sets 64 MiB; give any other driver at least 17 MiB. The driver in the writer's process (`--blob-s3`) has no such limit.
+  - **A blob path has at most 32 segments.** The deepest path the writer makes has 12, which leaves 20 for `--blob-s3-prefix`.
+  - **A missing bucket is an unavailable store, not an empty one.** The writer used to see it as a store with no log; it now stops with the failure and starts no log on it.
+- **The writer reads an object back when a blob write has an unknown outcome.** atoom's S3 driver makes one attempt at a conditional write, and any failure that is not S3's own refusal of the condition is `unavailable`. The writer reads the object back: it holds the bytes that were sent, so the write was made and the batch goes on; it holds another writer's bytes or another entity tag, so it is the fence; it is as it was, so the failure stands. Before, a write that was made and whose answer was lost stopped the writer, which started again and read its own state.
+- **The lease holder does not take a refused renewal for another replica's write when it cannot read the lease item.** It tries again at the next renewal, and ends its hold only when another owner's item is read, or when no renewal has been confirmed for two thirds of the lease. With atoom's DynamoDB store, a write whose outcome is unknown is `unavailable`, never `aborted`, so a refusal is another writer's.
+
 ## v0.28.0 - 2026-12-18
 
 One version for the whole repository: every library is tagged 0.28.0, changed or not.

@@ -39,6 +39,11 @@ const LogAlgorithm = purpose.ES256
 // EvidenceCode names the evidence purpose in its envelopes: 2, sluis's code for evidence.
 const EvidenceCode byte = 2
 
+// RequestMax is the most bytes of one request message that audit-seal reads, on both listeners. It is the limit of atoom's socket
+// (socket.DefaultReadMaxBytes, 4 MiB, 0.21.0), given by name so that a later default of atoom does not move it. A record or a usage
+// event is at most 16 KiB.
+const RequestMax = 4 << 20
+
 // Purposes is audit's declaration to the block.
 func Purposes() []atoomseal.Purpose {
 	return []atoomseal.Purpose{

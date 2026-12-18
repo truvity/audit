@@ -143,6 +143,7 @@ func (s *leaseStore) takeoverList() []takeover {
 type cutStore struct {
 	Store
 	cut       atomic.Bool
+	cutGet    atomic.Bool // only the reads fail
 	loseReply atomic.Int32
 }
 
@@ -158,7 +159,7 @@ func (c *cutStore) Capabilities(ctx context.Context, r *connect.Request[storev1a
 }
 
 func (c *cutStore) Get(ctx context.Context, r *connect.Request[storev1alpha1.ItemGetRequest]) (*connect.Response[storev1alpha1.ItemGetResponse], error) {
-	if c.cut.Load() {
+	if c.cut.Load() || c.cutGet.Load() {
 		return nil, storeDown()
 	}
 	return c.Store.Get(ctx, r)

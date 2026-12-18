@@ -273,6 +273,42 @@ func TestALostReplyOfTheHoldersOwnWriteDoesNotLoseTheLease(t *testing.T) {
 	}
 }
 
+// A renewal whose write landed with its reply lost, followed by renewals that the store refuses (the version moved) while the item
+// cannot be read: nobody can say whose write moved it, and the holder does not take it for another replica's. It keeps its stream and
+// its lease, takes its own version when the item can be read again, and renews on it. (A store that makes a write and answers
+// unavailable is what store/dynamodb does, atoom 0.21.0, for a write whose outcome it does not know.)
+//
+// verifies: REQ-AUDIT-253
+func TestARefusedRenewalWhoseItemCannotBeReadDoesNotLoseTheLease(t *testing.T) {
+	e := newEnv(t)
+	st := newLeaseStore(storev1alpha1.Durability_DURABILITY_STRICT)
+	a := e.replica("replica-a", st, Lease{Duration: 3 * time.Second, Renew: 100 * time.Millisecond, Skew: 100 * time.Millisecond})
+	a.start(t)
+	wait(t, "A to hold the lease", func() bool { o, _ := a.tr.times(); return len(o) == 1 })
+	// A first batch, so that the stream is open and its close is seen.
+	e.push(newMessage(t, emitterOf(t, e), "key.sign", "acme"))
+	wait(t, "the first batch", func() bool { return e.tr.ackedCount() == 1 })
+	_, v0 := st.lease(t)
+
+	a.store.cutGet.Store(true)
+	a.store.loseReply.Store(1) // the next renewal lands and answers unavailable; the ones after it are refused, the version having moved
+	wait(t, "the renewal that lands", func() bool { _, v := st.lease(t); return v > v0 })
+	time.Sleep(600 * time.Millisecond) // several renewals are refused while the item cannot be read
+	if _, c := a.tr.times(); len(c) != 0 {
+		t.Fatal("A closed its stream: it took a refused renewal for another replica's write")
+	}
+
+	a.store.cutGet.Store(false)
+	_, v1 := st.lease(t)
+	wait(t, "A to take its own version and renew on it", func() bool { _, v := st.lease(t); return v >= v1+2 })
+	if _, c := a.tr.times(); len(c) != 0 {
+		t.Fatal("A closed its stream")
+	}
+	if tk := st.takeoverList(); len(tk) != 0 {
+		t.Fatalf("takeovers %+v", tk)
+	}
+}
+
 // The standby decides by its own clock that does not step: a holder whose wall clock is an hour ahead (an expiry far in the
 // future) is taken over once its version has not changed for the lease and the margin, and one whose clock is an hour behind (an
 // expiry already past) is not taken over while it renews.

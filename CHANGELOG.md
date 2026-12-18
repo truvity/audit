@@ -4,6 +4,37 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.28.0 - 2026-12-18
+
+One version for the whole repository: every library is tagged 0.28.0, changed or not.
+
+Libraries that changed since v0.27.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+### Added
+
+- **A seal host accepts workload tokens from a configured list of issuers** ([0038](docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). `audit-seal serve --listen` takes `--issuer` (repeatable) in place of `--token-issuer`: each entry names its label, its `iss`, the algorithms it signs with (`RS256`, `ES256`, `ES384`; no default), and optionally the token types, a maximum lifetime (at most 1h), the clock skew and its key set (`jwks-url`, with its CA and bearer file). `--issuer-subject LABEL:SUBJECT=CANONICAL` maps a token's `sub` to the caller's canonical workload name, and `--self` names the seal host's own. The key sets are read through atoom's shared remote-JWKS verifier (`socket` v0.18.0).
+  - A Kubernetes subject must be `system:serviceaccount:<namespace>:<name>`, not the `default` ServiceAccount, and its namespace and name must be the ones of its canonical name. The cluster part of the name binds to the token's issuer.
+  - A subject whose namespace and ServiceAccount are the seal host's own is refused in any cluster: no seal host calls another.
+  - One `jwks-url` serves one issuer; the same key set given twice is refused.
+  - `/readyz` is ready while an issuer that vouches for the writer has keys. An issuer of emitters alone being down does not make a replica unready.
+  - A verified token of an unlisted subject is logged at Debug.
+- **A gate's refusal of a caller it could not verify** ([0039](docs/decisions/0039-the-receiving-gate-records-the-verified-caller.md), [0042](docs/decisions/0042-a-gate-refusal-has-nine-closed-reasons-and-names-a-caller-that-verified.md)). The Go and Rust emitters write it with the actor `unknown`, type 0, from `Event.UnverifiedCaller` / `unverified_caller`. They refuse it with a verified caller, off class 6003 API Activity, or with any status but Failure. The writer accepts it only from an emitter on `--workload-emitters`, on that class and status; every other unknown actor is still rejected with the reason `emitter`.
+
+### Changed
+
+- **The Rust `Event` has a new public field, `unverified_caller`.** A struct literal that names every field needs `..Default::default()`. The zero value changes nothing.
+- **atoom `common` and `socket` v0.18.0** in `config`, `emitter` and `writer`.
+
+### Documentation
+
+- **[Record 0042](docs/decisions/0042-a-gate-refusal-has-nine-closed-reasons-and-names-a-caller-that-verified.md)** is accepted: a gate refusal has nine closed reasons, "the gate could not check" is one of them, and a refusal after the caller verified names it as type 4. It partly supersedes 0039.
+- **Record 0038** is built. Its requirements are REQ-AUDIT-279 to 285; the plan, the seal README and the configuration reference describe the issuer list. Record 0031 has a status note on its build.
+
+
 ## v0.27.0 - 2026-12-17
 
 One version for the whole repository: every library is tagged 0.27.0, changed or not.

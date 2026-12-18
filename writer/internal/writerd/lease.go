@@ -318,22 +318,29 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 			return
 		case connect.CodeOf(err) == connect.CodeAborted:
 			// The version moved. When the item still names this replica, a renewal of its own landed earlier and its reply was
-			// lost: its version is taken, and a renewal follows at once, since that write's time is not known.
-			if v, _, ok := l.own(ctx); ok {
+			// lost: its version is taken, and a renewal follows at once, since that write's time is not known. When the item
+			// names another owner, another replica wrote it. When it cannot be read, nobody knows whose write moved it: the
+			// lease is not taken for lost on a guess, the next renewal asks again, and no confirmation for two thirds of the
+			// lease ends the hold as it does for any failed renewal.
+			v, _, ok, rerr := l.own(ctx)
+			switch {
+			case ok:
 				l.mu.Lock()
 				l.version = v
 				l.mu.Unlock()
 				slog.Warn("a renewal of the lease landed but its reply was lost; its version is taken")
 				now = true
-				continue
+			case rerr != nil:
+				slog.Warn("a renewal of the lease was refused and the item cannot be read to say whose write moved it", "err", rerr)
+			default:
+				lose("another replica wrote the lease")
+				return
 			}
-			lose("another replica wrote the lease")
-			return
 		default:
 			// The reply did not come. When the item holds the very bytes this write sent, at the next version, this write landed:
 			// it was sent at sent, so it confirms the lease from then. When it holds other bytes of this replica's, an earlier
 			// write landed late: its version is taken, nothing is confirmed, and a renewal follows at once.
-			if v, have, ok := l.own(ctx); ok && v > ver {
+			if v, have, ok, _ := l.own(ctx); ok && v > ver {
 				mine := v == ver+1 && bytes.Equal(have, sentValue)
 				l.mu.Lock()
 				l.version = v
@@ -350,19 +357,23 @@ func (l *lease) keep(ctx context.Context, hold context.CancelCauseFunc) {
 	}
 }
 
-// own reads the item and returns its version and its bytes when it names this replica's owner id.
-func (l *lease) own(ctx context.Context) (uint64, []byte, bool) {
+// own reads the item and returns its version and its bytes when it names this replica's owner id. A failed read is the error, and
+// says nothing of whose the item is: ok is false for it, as it is for an item of another owner (nil error).
+func (l *lease) own(ctx context.Context) (uint64, []byte, bool, error) {
 	left := l.left()
 	if left <= 0 {
-		return 0, nil, false
+		return 0, nil, false, errLeaseLost
 	}
 	rctx, cancel := context.WithTimeout(ctx, left)
 	defer cancel()
 	res, err := l.store.Get(rctx, connect.NewRequest(&storev1alpha1.ItemGetRequest{Key: []byte(l.key), Linearizable: true}))
-	if err != nil || !l.ownedBy(res.Msg.GetItem()) {
-		return 0, nil, false
+	if err != nil {
+		return 0, nil, false, err
 	}
-	return res.Msg.GetItem().GetVersion(), res.Msg.GetItem().GetValue(), true
+	if !l.ownedBy(res.Msg.GetItem()) {
+		return 0, nil, false, nil
+	}
+	return res.Msg.GetItem().GetVersion(), res.Msg.GetItem().GetValue(), true, nil
 }
 
 // stop is the time after which this replica sends nothing to the blob: its stop point, two thirds of the lease after the last

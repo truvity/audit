@@ -541,6 +541,7 @@ func serve(ctx context.Context, f serveFlags) error {
 	}
 	slog.Info("audit-seal serves", "socket", f.socket.Socket, "key_driver", f.keyDriver, "store_driver", f.storeDriver,
 		"callers", f.callers.String(), "recipient", b.Recipient())
+	f.socket.ReadMaxBytes = seal.RequestMax
 	return atoomsocket.Serve(ctx, f.socket, path, h)
 }
 
@@ -568,6 +569,7 @@ func serveNetwork(ctx context.Context, f serveFlags, path string, h http.Handler
 		}
 	}
 	cfg.Allow = f.callers.Allow()
+	cfg.ReadMaxBytes = seal.RequestMax
 	if f.healthListen != "" {
 		stop, err := serveHealth(ctx, f.healthListen, cfg.Ready)
 		if err != nil {

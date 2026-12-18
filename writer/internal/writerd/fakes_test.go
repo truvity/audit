@@ -32,6 +32,7 @@ import (
 	"connectrpc.com/connect"
 
 	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
+	atoomseal "github.com/truvity/atoom/blocks/seal"
 	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
 	"github.com/truvity/atoom/common/call"
 	"github.com/truvity/atoom/common/refusal"
@@ -126,6 +127,8 @@ type fakeKey struct {
 	seals    int
 	// asked is every Seal request, accepted or not, in order.
 	asked []sealCall
+	// maxPlain is the longest plaintext of a Seal request.
+	maxPlain int
 }
 
 var _ Keys = (*fakeKey)(nil)
@@ -225,6 +228,7 @@ func (f *fakeKey) Seal(_ context.Context, req *connect.Request[sealv1alpha1.Seal
 	}
 	f.mu.Lock()
 	f.asked = append(f.asked, c)
+	f.maxPlain = max(f.maxPlain, len(m.GetPlaintext()))
 	failSeal := f.failSeal
 	f.mu.Unlock()
 	if m.GetPurpose() != "evidence" || len(c.address) != 4 || c.address[0] != testScope {
@@ -232,6 +236,9 @@ func (f *fakeKey) Seal(_ context.Context, req *connect.Request[sealv1alpha1.Seal
 	}
 	if failSeal != nil {
 		return nil, failSeal
+	}
+	if len(m.GetPlaintext()) > atoomseal.MaxValue { // as the seal block refuses it
+		return nil, refusal.New(connect.CodeInvalidArgument, atoomseal.ReasonSize, "plaintext")
 	}
 	f.mu.Lock()
 	f.seals++

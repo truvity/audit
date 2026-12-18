@@ -16,17 +16,17 @@ require (
 	github.com/nats-io/nats-server/v2 v2.15.2
 	github.com/nats-io/nats.go v1.55.0
 	github.com/transparency-dev/formats v0.1.1
-	github.com/truvity/atoom/blob v0.13.0
-	github.com/truvity/atoom/blob/s3 v0.13.0
-	github.com/truvity/atoom/blocks/seal v0.13.0
-	github.com/truvity/atoom/common v0.18.0
-	github.com/truvity/atoom/socket v0.18.0
-	github.com/truvity/atoom/source/appconfig v0.13.0
-	github.com/truvity/atoom/store v0.13.0
-	github.com/truvity/atoom/store/dynamodb v0.13.0
-	github.com/truvity/atoom/transport v0.13.0
-	github.com/truvity/atoom/transport/nats v0.13.0
-	github.com/truvity/atoom/transport/sqs v0.13.0
+	github.com/truvity/atoom/blob v0.21.0
+	github.com/truvity/atoom/blob/s3 v0.21.0
+	github.com/truvity/atoom/blocks/seal v0.21.0
+	github.com/truvity/atoom/common v0.21.0
+	github.com/truvity/atoom/socket v0.21.0
+	github.com/truvity/atoom/source/appconfig v0.21.0
+	github.com/truvity/atoom/store v0.21.0
+	github.com/truvity/atoom/store/dynamodb v0.21.0
+	github.com/truvity/atoom/transport v0.21.0
+	github.com/truvity/atoom/transport/nats v0.21.0
+	github.com/truvity/atoom/transport/sqs v0.21.0
 	github.com/truvity/audit/config v0.28.0
 	github.com/truvity/audit/emitter v0.28.0
 	golang.org/x/mod v0.42.0
@@ -61,8 +61,9 @@ require (
 	github.com/nats-io/nkeys v0.4.16 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
-	github.com/truvity/atoom/key v0.13.0 // indirect
-	github.com/truvity/atoom/source v0.13.0 // indirect
+	github.com/truvity/atoom/driver v0.21.0 // indirect
+	github.com/truvity/atoom/key v0.21.0 // indirect
+	github.com/truvity/atoom/source v0.21.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect

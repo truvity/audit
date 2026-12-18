@@ -11,10 +11,10 @@ use (
 	./writer
 )
 
-replace github.com/truvity/audit/config v0.27.0 => ./config
+replace github.com/truvity/audit/config v0.28.0 => ./config
 
-replace github.com/truvity/audit/emitter v0.27.0 => ./emitter
+replace github.com/truvity/audit/emitter v0.28.0 => ./emitter
 
-replace github.com/truvity/audit/seal v0.27.0 => ./seal
+replace github.com/truvity/audit/seal v0.28.0 => ./seal
 
-replace github.com/truvity/audit/writer v0.27.0 => ./writer
+replace github.com/truvity/audit/writer v0.28.0 => ./writer

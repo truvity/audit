@@ -355,7 +355,7 @@ func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) 
 // exists already was written by an earlier delivery of the same message, whose digest names it: it is the same part, and
 // it is kept.
 func (s *Server) quarantineParts(ctx context.Context, tenant, id, name string, raw []byte) ([]any, error) {
-	parts := make([]any, 0, (len(raw)+quarantinePart-1)/quarantinePart)
+	parts := make([]any, 0, len(raw)/quarantinePart+1)
 	for n, off := 0, 0; off < len(raw); n, off = n+1, off+quarantinePart {
 		part := raw[off:min(off+quarantinePart, len(raw))]
 		envelope, err := s.seal(ctx, tenant, quarantineKind, quarantinePartID(id, n), part)

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -325,7 +326,9 @@ func (h *host) lease(ctx context.Context, f flags) (*writerd.Lease, error) {
 }
 
 // postgresLease links store/postgres in the process on the tables that the deployment made in the schema of the flags. The connection
-// string is read from its file here, once, and never printed; the password file, when named, is read again at each new connection. The
+// string is read from its file here, once, and never printed; the password file, when named, is read again at each new connection.
+// Every PG* environment variable is removed first, so only the flags and their files configure the lease (record 0020), and a
+// connection string that does not verify the server (sslmode=verify-full on every host it may try) is refused as a usage error. The
 // pool connects lazily, so building reaches nothing. The writer makes no table, as it makes no stream or consumer: the deployment makes
 // them (atoom's `postgres create-schema`, or the SQL of `postgres schema`). The lease item has no expiry and writes no change log, so
 // the driver's sweeper is not run.
@@ -337,6 +340,12 @@ func (h *host) postgresLease(ctx context.Context, f flags) (writerd.Store, error
 	dsn := strings.TrimSpace(string(b))
 	if dsn == "" {
 		return nil, fmt.Errorf("the lease's connection string: the file %s is empty", f.leasePostgresDSNFile)
+	}
+	if names := clearPGEnv(); len(names) > 0 {
+		slog.Warn("the PG* environment variables are ignored: the lease takes its settings from its flags and their files", "names", names)
+	}
+	if err := requireVerifyFull(dsn); err != nil {
+		return nil, fmt.Errorf("%w: %w", errUsage, err)
 	}
 	pool, err := storepg.Open(ctx, storepg.Settings{DSN: dsn, PasswordFile: f.leasePostgresPasswordFile})
 	if err != nil {

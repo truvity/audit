@@ -9,6 +9,12 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 Libraries that changed since v0.29.0:
 - `writer`
 
+### Added
+
+- **A PostgreSQL lease store, `--lease-store postgres`.** The writer's lease can live in a product's own PostgreSQL, through atoom's `store/postgres` linked in the process. `--lease-postgres-dsn-file` names the file of the libpq connection string (read once, never printed), `--lease-postgres-password-file` a password file read again at each new connection, and `--lease-postgres-schema` the schema (`atoom_store` by default). The deployment makes the tables with atoom's `postgres create-schema`; the writer checks at the start and at `check` that fsync is on, the server is a primary and the tables are of the driver's version, and does not start otherwise.
+  - **The connection string must say `sslmode=verify-full`** on every host it names. Anything that does not verify the server's certificate and name is refused at the start as a usage error.
+  - **`PG*` environment variables are ignored.** The writer removes them before it connects and logs their names, so only the flags and their files configure the lease.
+
 ### Fixed
 
 - **A refused message larger than one seal is quarantined whole, in parts.** The seal block seals at most 1 MiB in one call, so the writer could not seal a refused message over 1 MiB: the seal host refused it, the batch was given back and delivered again, and the log stopped. The writer now cuts such a message into parts of 1 MiB, the last one shorter, and seals part `n` at the address of the message followed by `/<n>`. Each part's envelope is written once to `quarantine/parts/<sha384>/<n>`, and the report at `quarantine/<sha384>`, written last, lists the parts in order with the size and the SHA-384 of each. Joined in order, the parts are the message, whose size and SHA-384 the report holds. A message of 1 MiB or less is quarantined as before, in the report's member `sealed`. Every object stays near one seal's size, so no blob driver's request limit refuses it.

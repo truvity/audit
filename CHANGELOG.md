@@ -4,7 +4,9 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
-## Unreleased
+## v0.30.0 - 2026-12-24
+
+One version for the whole repository: every library is tagged 0.30.0, changed or not.
 
 Libraries that changed since v0.29.0:
 - `config`

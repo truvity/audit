@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
-	"github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
-	"github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/socket/satoken"
-	"github.com/truvity/atoom/socket/sockettest"
+	"atoom.id/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
+	"atoom.id/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
+	"atoom.id/socket"
+	"atoom.id/socket/satoken"
+	"atoom.id/socket/sockettest"
 )
 
 // The seal host of the tests' project on the network (record 0031): its Service's name, the audience of its tokens, and the writer's

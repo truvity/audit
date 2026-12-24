@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	atoomsocket "github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/socket/jwks"
-	"github.com/truvity/atoom/socket/sockettest"
+	atoomsocket "atoom.id/socket"
+	"atoom.id/socket/jwks"
+	"atoom.id/socket/sockettest"
 
 	"github.com/truvity/audit/seal"
 )

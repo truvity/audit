@@ -15,11 +15,11 @@ import (
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/socket"
-	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
-	atoomnats "github.com/truvity/atoom/transport/nats"
+	"atoom.id/common/call"
+	"atoom.id/socket"
+	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
+	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+	atoomnats "atoom.id/transport/nats"
 )
 
 // The consumption stream (record 0033): the writer republishes each usage event of a message it stored, in clear, before it acknowledges

@@ -17,8 +17,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	sourcev1alpha1 "github.com/truvity/atoom/source/gen/atoom/source/v1alpha1"
-	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
+	sourcev1alpha1 "atoom.id/source/gen/atoom/source/v1alpha1"
+	"atoom.id/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
 )
 
 // The file source: the source port over a directory of plain documents (record 0041). Atoom's file driver reads `<name>.jws`, the

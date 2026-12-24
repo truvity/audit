@@ -13,8 +13,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	sealv1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
-	"github.com/truvity/atoom/socket/sockettest"
+	sealv1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	"atoom.id/socket/sockettest"
 
 	"github.com/truvity/audit/seal"
 )

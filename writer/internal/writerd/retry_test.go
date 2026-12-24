@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 )
 
 // retrySim replaces the wait of Run between two streams with a simulated one: it returns at once, moves the clock

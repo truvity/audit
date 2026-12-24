@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 )
 
 // An Activity is one OCSF activity that an action may have; Name is activity_name, empty when the record carries none.

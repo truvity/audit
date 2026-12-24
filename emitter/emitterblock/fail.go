@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 )
 
 // The reasons of the block's own refusals, beside the reasons of the emitter, which pass through as they are (proto header, "How a call

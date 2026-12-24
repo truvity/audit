@@ -16,9 +16,9 @@ import (
 	"strconv"
 	"strings"
 
-	atoomseal "github.com/truvity/atoom/blocks/seal"
-	"github.com/truvity/atoom/key/purpose"
-	atoomsocket "github.com/truvity/atoom/socket"
+	atoomseal "atoom.id/blocks/seal"
+	"atoom.id/key/purpose"
+	atoomsocket "atoom.id/socket"
 )
 
 // The purposes audit declares to the block (record 0011). The witness's purpose comes with the witness (plan step 5).

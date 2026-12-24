@@ -11,7 +11,7 @@ import (
 	"filippo.io/torchwood"
 	"golang.org/x/mod/sumdb/note"
 
-	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
+	sealv1alpha1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
 )
 
 // A writer writes two logs, the audit log and the usage log (record 0008, "Tiled log"). Each has its own prefix, origin, checkpoints and

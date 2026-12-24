@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 )
 
 // The split of a batch over a stale holder's partial bundle when the usage log is the one that holds it, and when the first group

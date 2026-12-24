@@ -19,9 +19,9 @@ import (
 	tdnote "github.com/transparency-dev/formats/note"
 	"golang.org/x/mod/sumdb/note"
 
-	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	"github.com/truvity/atoom/common/refusal"
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	blobv1alpha1 "atoom.id/blob/gen/atoom/blob/v1alpha1"
+	"atoom.id/common/refusal"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 )
 
 // The tests of the lease (audit's record 0020, "One active replica by lease"): two replicas of one project over one store, one

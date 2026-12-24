@@ -19,12 +19,12 @@ import (
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/socket"
-	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
-	atoomnats "github.com/truvity/atoom/transport/nats"
-	atoomsqs "github.com/truvity/atoom/transport/sqs"
+	"atoom.id/common/call"
+	"atoom.id/socket"
+	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
+	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+	atoomnats "atoom.id/transport/nats"
+	atoomsqs "atoom.id/transport/sqs"
 )
 
 // Delivery is at least once (REQ-AUDIT-014). For each at-least-once transport, a message that carries usage is delivered again after

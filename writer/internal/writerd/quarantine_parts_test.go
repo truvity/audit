@@ -15,8 +15,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	atoomseal "github.com/truvity/atoom/blocks/seal"
-	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
+	atoomseal "atoom.id/blocks/seal"
+	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
 )
 
 // The writer cuts a refused message at the seal block's own limit, so a part is never refused for its size.

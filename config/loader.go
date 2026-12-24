@@ -13,8 +13,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	sourcev1alpha1 "github.com/truvity/atoom/source/gen/atoom/source/v1alpha1"
-	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
+	sourcev1alpha1 "atoom.id/source/gen/atoom/source/v1alpha1"
+	"atoom.id/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
 
 	configv1alpha1 "github.com/truvity/audit/config/gen/audit/config/v1alpha1"
 )

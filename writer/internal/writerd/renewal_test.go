@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 )
 
 // The renewals of a holder, driven through keep against a store that answers by a script: replies that are lost, writes that land

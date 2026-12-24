@@ -9,9 +9,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	atoomseal "github.com/truvity/atoom/blocks/seal"
-	sealv1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	atoomseal "atoom.id/blocks/seal"
+	sealv1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 
 	"github.com/truvity/audit/seal"
 )

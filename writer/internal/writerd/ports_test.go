@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
-	"github.com/truvity/atoom/blob/s3"
-	"github.com/truvity/atoom/blocks/seal"
-	"github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
+	"atoom.id/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
+	"atoom.id/blob/s3"
+	"atoom.id/blocks/seal"
+	"atoom.id/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
 
 	audit "github.com/truvity/audit/emitter"
 )

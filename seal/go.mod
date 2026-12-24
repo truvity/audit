@@ -5,22 +5,26 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
+	atoom.id/blocks/seal v0.24.0
+	atoom.id/common v0.24.0
+	atoom.id/key v0.24.0
+	atoom.id/key/awskms v0.24.0
+	atoom.id/key/software v0.24.0
+	atoom.id/socket v0.24.0
+	atoom.id/store v0.24.0
+	atoom.id/store/dynamodb v0.24.0
 	connectrpc.com/connect v1.21.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.0
-	github.com/truvity/atoom/blocks/seal v0.21.0
-	github.com/truvity/atoom/common v0.21.0
-	github.com/truvity/atoom/key v0.21.0
-	github.com/truvity/atoom/key/awskms v0.21.0
-	github.com/truvity/atoom/key/software v0.21.0
-	github.com/truvity/atoom/socket v0.21.0
-	github.com/truvity/atoom/store v0.21.0
-	github.com/truvity/atoom/store/dynamodb v0.21.0
 	github.com/truvity/audit/emitter v0.29.0
 )
 
 require (
+	atoom.id/driver v0.24.0 // indirect
+	atoom.id/source v0.24.0 // indirect
+	atoom.id/strictjson v0.24.0 // indirect
+	atoom.id/transport v0.24.0 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.48.0 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9 // indirect
@@ -38,9 +42,6 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
 	github.com/gowebpki/jcs v1.0.2 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
-	github.com/truvity/atoom/driver v0.21.0 // indirect
-	github.com/truvity/atoom/source v0.21.0 // indirect
-	github.com/truvity/atoom/transport v0.21.0 // indirect
 	golang.org/x/sys v0.43.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect

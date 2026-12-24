@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	atoomsocket "github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/socket/jwks"
+	atoomsocket "atoom.id/socket"
+	"atoom.id/socket/jwks"
 
 	"github.com/truvity/audit/emitter"
 )

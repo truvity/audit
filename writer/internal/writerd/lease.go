@@ -14,7 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 )
 
 // The lease of audit's record 0020, "One active replica by lease". The writer of a project may run as several replicas of which

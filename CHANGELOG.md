@@ -7,7 +7,23 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 ## Unreleased
 
 Libraries that changed since v0.29.0:
+- `config`
+- `emitter`
+- `seal`
 - `writer`
+
+**Breaking: every library takes atoom v0.24.0 under its new names, and the Rust crates need rustc 1.100.1.** A program that also uses atoom itself moves both in one step. See the Upgrade below.
+
+### Upgrade (breaking)
+
+- **Go.** atoom's modules are `atoom.id/<dir>` (they were `github.com/truvity/atoom/<dir>`); audit's own module paths do not change. A program that uses audit and atoom itself replaces `github.com/truvity/atoom/` with `atoom.id/` in its `go.mod` and imports, and moves to atoom v0.24.0 or later, in the same change that takes this release: a program that holds atoom under both paths stops at start because a proto file is already registered. So does every other library in that program that uses atoom.
+- **Rust.** The atoom crates come from `https://atoom.id/git` at v0.24.0. A consumer that names an atoom crate itself takes that address and tag too, or it holds two copies whose types do not match.
+- **Rust toolchain.** The minimum is rustc 1.100.1 (it was 1.99.1), as atoom's is.
+- **The Rust emitter links a TLS stack.** `atoom-socket` now depends on `rustls` over `aws-lc-rs`, so a build of `audit-emitter` compiles C code (`aws-lc-sys`) and needs a C compiler.
+
+### Changed
+
+- **atoom v0.24.0 in every Go module** (was v0.21.0) **and in the Rust emitter** (was v0.13.0). What a release of atoom between these changes for an operator is in [atoom's changelog](https://github.com/truvity/atoom/blob/master/CHANGELOG.md): among others, both strict JSON readers now refuse a number too large for a 64-bit float.
 
 ### Added
 

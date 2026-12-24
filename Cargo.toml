@@ -13,13 +13,13 @@ version = "0.29.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/truvity/audit"
-rust-version = "1.99.1"
+rust-version = "1.100.1"
 
 # atoom, pinned by release tag. Cargo.lock records the commit the tag names.
 [workspace.dependencies]
-atoom-common = { git = "https://github.com/truvity/atoom", tag = "v0.13.0" }
-atoom-socket = { git = "https://github.com/truvity/atoom", tag = "v0.13.0" }
-atoom-transport = { git = "https://github.com/truvity/atoom", tag = "v0.13.0" }
+atoom-common = { git = "https://atoom.id/git", tag = "v0.24.0" }
+atoom-socket = { git = "https://atoom.id/git", tag = "v0.24.0" }
+atoom-transport = { git = "https://atoom.id/git", tag = "v0.24.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

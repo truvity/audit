@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 
 	"github.com/truvity/audit/emitter"
 	pb "github.com/truvity/audit/emitter/gen/audit/emitter/v1alpha1"

@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/truvity/atoom/socket"
-	"github.com/truvity/atoom/source/appconfig"
-	"github.com/truvity/atoom/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
+	"atoom.id/socket"
+	"atoom.id/source/appconfig"
+	"atoom.id/source/gen/atoom/source/v1alpha1/sourcev1alpha1connect"
 )
 
 // SourceOptions choose where the documents come from: exactly one of ConfigDir and AppConfig (record 0020).

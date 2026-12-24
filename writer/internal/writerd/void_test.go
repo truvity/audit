@@ -14,8 +14,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
-	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
+	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
 
 	audit "github.com/truvity/audit/emitter"
 )

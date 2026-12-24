@@ -31,14 +31,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	atoomseal "github.com/truvity/atoom/blocks/seal"
-	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/common/refusal"
-	"github.com/truvity/atoom/socket"
-	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+	blobv1alpha1 "atoom.id/blob/gen/atoom/blob/v1alpha1"
+	atoomseal "atoom.id/blocks/seal"
+	sealv1alpha1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	"atoom.id/common/call"
+	"atoom.id/common/refusal"
+	"atoom.id/socket"
+	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
+	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 )
 
 // events is an ordered log of what the fakes saw, shared by all of them.

@@ -11,9 +11,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	"github.com/truvity/atoom/blob/s3"
-	"github.com/truvity/atoom/common/refusal"
+	blobv1alpha1 "atoom.id/blob/gen/atoom/blob/v1alpha1"
+	"atoom.id/blob/s3"
+	"atoom.id/common/refusal"
 )
 
 // The blob driver of atoom 0.21.0 makes one attempt at a conditional write, and reports any failure but S3's own refusal of the

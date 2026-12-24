@@ -15,11 +15,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	"github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
-	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
-	"github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
-	"github.com/truvity/atoom/socket"
+	blobv1alpha1 "atoom.id/blob/gen/atoom/blob/v1alpha1"
+	"atoom.id/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
+	sealv1alpha1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	"atoom.id/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
+	"atoom.id/socket"
 
 	configv1alpha1 "github.com/truvity/audit/config/gen/audit/config/v1alpha1"
 	"github.com/truvity/audit/writer/internal/published"

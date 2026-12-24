@@ -6,11 +6,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	blobv1alpha1 "github.com/truvity/atoom/blob/gen/atoom/blob/v1alpha1"
-	sealv1alpha1 "github.com/truvity/atoom/blocks/seal/gen/atoom/seal/v1alpha1"
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
-	transportv1alpha1 "github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+	blobv1alpha1 "atoom.id/blob/gen/atoom/blob/v1alpha1"
+	sealv1alpha1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
+	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
+	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 )
 
 // The writer's side facing its host (record 0020, "What changes in it"): four small interfaces that the host fills, and a fifth,

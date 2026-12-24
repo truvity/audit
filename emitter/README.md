@@ -42,8 +42,8 @@ The module is tagged `emitter/vX.Y.Z`, with the one version of the repository; t
 
 ```go
 import (
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
+	"atoom.id/common/call"
+	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 	"github.com/truvity/audit/emitter"
 )
 

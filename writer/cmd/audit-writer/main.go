@@ -38,7 +38,7 @@ import (
 	"syscall"
 	"time"
 
-	storepg "github.com/truvity/atoom/store/postgres"
+	storepg "atoom.id/store/postgres"
 
 	"github.com/truvity/audit/writer/internal/writerd"
 )

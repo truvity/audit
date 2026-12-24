@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	atoomseal "github.com/truvity/atoom/blocks/seal"
-	"github.com/truvity/atoom/key/purpose"
+	atoomseal "atoom.id/blocks/seal"
+	"atoom.id/key/purpose"
 
 	"github.com/truvity/audit/seal"
 )

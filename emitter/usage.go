@@ -10,7 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 )
 
 // The usage part of a message (records 0006, 0007, 0017 and 0021; docs/reference/usage-event.md). One call builds the

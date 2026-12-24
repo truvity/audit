@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/truvity/atoom/blob/s3"
+	"atoom.id/blob/s3"
 
 	"github.com/truvity/audit/writer/internal/writerd"
 )

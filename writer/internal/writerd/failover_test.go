@@ -11,7 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 )
 
 // The failover of the lease when a stale holder is slow: a write it began before the takeover that lands after it, the reply of a

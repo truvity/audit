@@ -12,7 +12,7 @@ import (
 
 	"github.com/gowebpki/jcs"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 )
 
 // The corpus of the RFC 8785 author (see vectors/jcs-corpus/README.md) and the differential golden

@@ -5,12 +5,12 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
+	atoom.id/common v0.24.0
+	atoom.id/socket v0.24.0
+	atoom.id/transport v0.24.0
 	connectrpc.com/connect v1.21.1
 	github.com/gowebpki/jcs v1.0.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/truvity/atoom/common v0.21.0
-	github.com/truvity/atoom/socket v0.21.0
-	github.com/truvity/atoom/transport v0.21.0
 	google.golang.org/protobuf v1.36.12
 )
 

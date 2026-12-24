@@ -11,8 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	storedyn "github.com/truvity/atoom/store/dynamodb"
-	storev1alpha1 "github.com/truvity/atoom/store/gen/atoom/store/v1alpha1"
+	storedyn "atoom.id/store/dynamodb"
+	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 
 	"github.com/truvity/audit/writer/internal/writerd"
 )

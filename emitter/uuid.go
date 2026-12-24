@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/truvity/atoom/common/refusal"
+	"atoom.id/common/refusal"
 )
 
 // UUIDv7 follows RFC 9562 section 5.7, with the fixed-length dedicated counter of section 6.2 (method 1) so that

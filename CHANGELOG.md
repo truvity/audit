@@ -4,6 +4,28 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.30.1 - 2026-12-25
+
+One version for the whole repository: every library is tagged 0.30.1, changed or not.
+
+Libraries that changed since v0.30.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+Not breaking. A deployment of `audit-seal` whose callers send JSON should take this release for the first fix below.
+
+### Fixed
+
+- **A JSON request that cannot be read is no longer repeated in the answer.** `audit-seal` and the handler of `emitter/emitterblock` returned the value they could not read, which may be personal data, in the error to the caller that sent it. The error now holds no value of the request. Binary Protobuf requests were never affected. A caller that logs such errors should check its own logs.
+
+### Changed
+
+- **atoom v0.27.1 in every Go module and in the Rust emitter** (was v0.24.0).
+- **Every write to S3 carries a SHA-256 checksum**, which a bucket with a default Object Lock retention needs. This was not run against a real bucket with Object Lock. A writer with an external blob driver (`--blob-socket`) needs that driver at atoom v0.27.0 or later too.
+- **A denial by AWS KMS is reported by atoom's key driver as `permission_denied`** (was `internal`), with its own log line.
+
 ## v0.30.0 - 2026-12-24
 
 One version for the whole repository: every library is tagged 0.30.0, changed or not.

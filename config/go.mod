@@ -5,15 +5,15 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/socket v0.24.0
-	atoom.id/source v0.24.0
-	atoom.id/source/appconfig v0.24.0
+	atoom.id/socket v0.27.1
+	atoom.id/source v0.27.1
+	atoom.id/source/appconfig v0.27.1
 	connectrpc.com/connect v1.21.1
 	google.golang.org/protobuf v1.36.12
 )
 
 require (
-	atoom.id/common v0.24.0 // indirect
+	atoom.id/common v0.27.1 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.48.0 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.12 // indirect

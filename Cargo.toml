@@ -17,9 +17,9 @@ rust-version = "1.100.1"
 
 # atoom, pinned by release tag. Cargo.lock records the commit the tag names.
 [workspace.dependencies]
-atoom-common = { git = "https://atoom.id/git", tag = "v0.24.0" }
-atoom-socket = { git = "https://atoom.id/git", tag = "v0.24.0" }
-atoom-transport = { git = "https://atoom.id/git", tag = "v0.24.0" }
+atoom-common = { git = "https://atoom.id/git", tag = "v0.27.1" }
+atoom-socket = { git = "https://atoom.id/git", tag = "v0.27.1" }
+atoom-transport = { git = "https://atoom.id/git", tag = "v0.27.1" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

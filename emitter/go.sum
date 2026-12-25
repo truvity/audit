@@ -1,9 +1,15 @@
 atoom.id/common v0.24.0 h1:o9Bt8lQVNVoB4zpRxjX1x4OMJ2hnTCaT1S9nCB94jSE=
 atoom.id/common v0.24.0/go.mod h1:g4LK48BK3Q064YRARd/vP0qdzuokLIq7svcb6wWsx20=
+atoom.id/common v0.27.1 h1:53wzptMAT07PJU0A+2PdY2cMQH46ywgsHjKBW4YAKpM=
+atoom.id/common v0.27.1/go.mod h1:g4LK48BK3Q064YRARd/vP0qdzuokLIq7svcb6wWsx20=
 atoom.id/socket v0.24.0 h1:vcBWgPXyKDbbrgUtP6YUV7l3BJ2l5KOlXWy7lNXKlMg=
 atoom.id/socket v0.24.0/go.mod h1:5tuqmkwmeRmaQ/uUEWSrY3vNUuXlGQ6LMh+3wy/mGQs=
+atoom.id/socket v0.27.1 h1:DOKSvnHj183b07H9e00Zqim8VsQvyMCcO9cYUlQI+KA=
+atoom.id/socket v0.27.1/go.mod h1:Xf9RQdSkepCzVzAxvODK1LUVEglQ9tqwVg8DrapZNfo=
 atoom.id/transport v0.24.0 h1:RFaH/0u85MFDAhmr7bV+Acz/s7q4zDDOHopuWYXt3P4=
 atoom.id/transport v0.24.0/go.mod h1:U1OE44lXJpmG0yzxVOvfyQgjzVzCb77mQ3m3RXPN3Uk=
+atoom.id/transport v0.27.1 h1:wcRxCSIuG8YzWD/1y872NiJNJFsK+ShVksuHkBOkiec=
+atoom.id/transport v0.27.1/go.mod h1:B7NgHuENHO7Re/U0mrGjLYoNfI1d+I5OzZ24Q6YeAgQ=
 connectrpc.com/connect v1.21.1 h1:h2kacdlzXpZU2OQFSv98xkjYXNUSr/ptxmGVbS/+CRM=
 connectrpc.com/connect v1.21.1/go.mod h1:fhMcVJ5w6r/yTYhnkEbW6+sIF7OZ5Ay7KYgmfebh2ek=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=

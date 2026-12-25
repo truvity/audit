@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 
 	"atoom.id/common/call"
+	"atoom.id/common/codec"
 	"atoom.id/common/refusal"
 	"atoom.id/socket"
 
@@ -207,6 +208,27 @@ func TestAHostLoadedTableServesTheBlock(t *testing.T) {
 	_, err = client.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: ev}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("a retired meter: %v, want invalid_argument", err)
+	}
+}
+
+// TestAMalformedRequestIsNotEchoed: a JSON request the handler cannot read is refused without its values, with the block's own options
+// and with a host's options after them.
+func TestAMalformedRequestIsNotEchoed(t *testing.T) {
+	b, sink := kitBlock(t, emitterblock.AllowAll())
+	for name, opts := range map[string][]connect.HandlerOption{
+		"the block's options": nil,
+		"a host's options":    {connect.WithReadMaxBytes(1 << 20)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hc, stop := socket.InProcess(b.Handler(opts...))
+			defer stop()
+			if err := codec.CheckNoEcho(context.Background(), hc, "http://audit-emitter", emitterv1alpha1connect.EmitterServiceSendMessageProcedure); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if n := len(sink.Take()); n != 0 {
+		t.Fatalf("%d messages were sent", n)
 	}
 }
 

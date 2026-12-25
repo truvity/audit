@@ -61,7 +61,7 @@ jobs:
     permissions:
       contents: read
     # The PostgreSQL of the writer's lease tests (writer/internal/writerd/lease_postgres_test.go). The image is the multi-arch index of
-    # postgres 18.4-alpine pinned by digest, the one atoom's own store/postgres tests use (tools/scripts/conformance-store.sh at v0.24.0),
+    # postgres 18.4-alpine pinned by digest, the one atoom's own store/postgres tests use (tools/scripts/conformance-store.sh at v0.27.1),
     # from the same public.ecr.aws mirror of Docker's library, not Docker Hub; the password is a throw-away one of this job.
     services:
       postgres:

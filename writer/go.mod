@@ -5,18 +5,18 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/blob v0.24.0
-	atoom.id/blob/s3 v0.24.0
-	atoom.id/blocks/seal v0.24.0
-	atoom.id/common v0.24.0
-	atoom.id/socket v0.24.0
-	atoom.id/source/appconfig v0.24.0
-	atoom.id/store v0.24.0
-	atoom.id/store/dynamodb v0.24.0
-	atoom.id/store/postgres v0.24.0
-	atoom.id/transport v0.24.0
-	atoom.id/transport/nats v0.24.0
-	atoom.id/transport/sqs v0.24.0
+	atoom.id/blob v0.27.1
+	atoom.id/blob/s3 v0.27.1
+	atoom.id/blocks/seal v0.27.1
+	atoom.id/common v0.27.1
+	atoom.id/socket v0.27.1
+	atoom.id/source/appconfig v0.27.1
+	atoom.id/store v0.27.1
+	atoom.id/store/dynamodb v0.27.1
+	atoom.id/store/postgres v0.27.1
+	atoom.id/transport v0.27.1
+	atoom.id/transport/nats v0.27.1
+	atoom.id/transport/sqs v0.27.1
 	connectrpc.com/connect v1.21.1
 	filippo.io/torchwood v0.10.0
 	github.com/aws/aws-sdk-go-v2 v1.48.2
@@ -36,10 +36,10 @@ require (
 )
 
 require (
-	atoom.id/driver v0.24.0 // indirect
-	atoom.id/key v0.24.0 // indirect
-	atoom.id/source v0.24.0 // indirect
-	atoom.id/strictjson v0.24.0 // indirect
+	atoom.id/driver v0.27.1 // indirect
+	atoom.id/key v0.27.1 // indirect
+	atoom.id/source v0.27.1 // indirect
+	atoom.id/strictjson v0.27.1 // indirect
 	filippo.io/mldsa v0.0.0-20260215214346-43d0283efc3e // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect

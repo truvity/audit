@@ -5,14 +5,14 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/blocks/seal v0.24.0
-	atoom.id/common v0.24.0
-	atoom.id/key v0.24.0
-	atoom.id/key/awskms v0.24.0
-	atoom.id/key/software v0.24.0
-	atoom.id/socket v0.24.0
-	atoom.id/store v0.24.0
-	atoom.id/store/dynamodb v0.24.0
+	atoom.id/blocks/seal v0.27.1
+	atoom.id/common v0.27.1
+	atoom.id/key v0.27.1
+	atoom.id/key/awskms v0.27.1
+	atoom.id/key/software v0.27.1
+	atoom.id/socket v0.27.1
+	atoom.id/store v0.27.1
+	atoom.id/store/dynamodb v0.27.1
 	connectrpc.com/connect v1.21.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
@@ -21,10 +21,10 @@ require (
 )
 
 require (
-	atoom.id/driver v0.24.0 // indirect
-	atoom.id/source v0.24.0 // indirect
-	atoom.id/strictjson v0.24.0 // indirect
-	atoom.id/transport v0.24.0 // indirect
+	atoom.id/driver v0.27.1 // indirect
+	atoom.id/source v0.27.1 // indirect
+	atoom.id/strictjson v0.27.1 // indirect
+	atoom.id/transport v0.27.1 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.48.0 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9 // indirect

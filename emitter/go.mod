@@ -5,9 +5,9 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/common v0.24.0
-	atoom.id/socket v0.24.0
-	atoom.id/transport v0.24.0
+	atoom.id/common v0.27.1
+	atoom.id/socket v0.27.1
+	atoom.id/transport v0.27.1
 	connectrpc.com/connect v1.21.1
 	github.com/gowebpki/jcs v1.0.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3

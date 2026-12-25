@@ -14,4 +14,4 @@ The Go module `github.com/truvity/audit/config`: audit's four configuration kind
 
 Options.Kinds defaults to `AuditLog` and `AuditCatalogue`. A kind in `Options.Optional` may be absent: one that is not served and was never in force is left out of the set, and one in force that goes missing makes the pass `Unavailable`. `audit-writer` reads `Meter` as optional and requires it when its `AuditLog` declares a usage log. The writer compiles the catalogue's schemas in its `Check`, so a catalogue that does not compile is refused like any other document.
 
-Dependencies: atoom's `source`, `source/appconfig` and `socket` (v0.24.0), `connectrpc.com/connect` and `google.golang.org/protobuf`.
+Dependencies: atoom's `source`, `source/appconfig` and `socket` (v0.27.1), `connectrpc.com/connect` and `google.golang.org/protobuf`.

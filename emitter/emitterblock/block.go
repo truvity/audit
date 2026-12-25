@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"atoom.id/common/call"
+	"atoom.id/common/codec"
 	"atoom.id/common/refusal"
 	"atoom.id/socket"
 
@@ -55,8 +56,12 @@ func New(opts Options) (*Block, error) {
 // Handler returns the path and the handler of EmitterService, to mount on a socket's mux or on an in-memory transport. A host adds its
 // interceptors here (who is calling goes into the context that Rules sees). The options come after the block's own, which reads at most
 // MaxRequestBytes: connect.WithReadMaxBytes replaces it.
+//
+// The handler reads JSON with atoom's codec (codec.HandlerOptions), so that the refusal of a request it cannot read holds no value of
+// the request: an event can hold personal data, and callers log errors.
 func (b *Block) Handler(opts ...connect.HandlerOption) (string, http.Handler) {
-	return emitterv1alpha1connect.NewEmitterServiceHandler(b, append([]connect.HandlerOption{connect.WithReadMaxBytes(MaxRequestBytes)}, opts...)...)
+	own := append([]connect.HandlerOption{connect.WithReadMaxBytes(MaxRequestBytes)}, opts...)
+	return emitterv1alpha1connect.NewEmitterServiceHandler(b, codec.HandlerOptions(own...)...)
 }
 
 // InProcess serves the block on an in-memory transport (socket.InProcess, atoom's record 0009) and returns the generated client that

@@ -39,6 +39,8 @@ Planned: the setting of the seal host for recovery keys, the metric, the way to 
 
 Open: the form of the file with the wraps, and which commands write and read it. It should come from the `seal` block, because every host of the block needs the same.
 
+Open: how a restore keeps out what was erased. An old backup of the wraps still holds the data keys of a tenant that has left ([0011](0011-evidence-encryption-and-pseudonyms.md)), and the recovery key opens them. Proposed: a reviewed list of erased keys outside the store of wraps, which the seal host checks at every call, and a fixed end for each backup. It is decided before the first production record, and the tried restore covers it.
+
 ## Consequences
 
 - A lost wrapping key no longer means lost evidence.

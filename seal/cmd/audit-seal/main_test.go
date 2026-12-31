@@ -203,6 +203,14 @@ func calls(c sealv1alpha1connect.SealServiceClient, evidence []byte) map[string]
 			_, err := c.Erase(ctx, connect.NewRequest(&sealv1.EraseRequest{Scope: "example-a", Purposes: []string{seal.PurposeEvidence}}))
 			return err
 		},
+		"erase/no purpose": func(ctx context.Context) error { // the block takes it as every purpose
+			_, err := c.Erase(ctx, connect.NewRequest(&sealv1.EraseRequest{Scope: "example-a"}))
+			return err
+		},
+		"erase/no tenant": func(ctx context.Context) error { // the block takes it as the installation's own keys
+			_, err := c.Erase(ctx, connect.NewRequest(&sealv1.EraseRequest{Purposes: []string{seal.PurposePseudonym}}))
+			return err
+		},
 		"erase/pseudonym": func(ctx context.Context) error {
 			_, err := c.Erase(ctx, connect.NewRequest(&sealv1.EraseRequest{Scope: "example-a", Purposes: []string{seal.PurposePseudonym}}))
 			return err
@@ -249,7 +257,7 @@ func TestServeOverASocket(t *testing.T) {
 	storeSock := filepath.Join(dir, "store.sock")
 	serveStore(t, store, storeSock)
 	base := []string{"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "socket", "--store-socket", storeSock}
+		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1)}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
@@ -321,6 +329,7 @@ func TestServeOverASocket(t *testing.T) {
 		"sign/log": "permission_denied/caller", "public_key/log": "permission_denied/caller", "seal/evidence": "permission_denied/caller",
 		"open/evidence": "permission_denied/caller", "mac/pseudonym": "permission_denied/caller", "rotate/evidence": "permission_denied/caller",
 		"erase/evidence": "permission_denied/caller", "erase/pseudonym": "permission_denied/caller",
+		"erase/no purpose": "permission_denied/caller", "erase/no tenant": "permission_denied/caller",
 		"mark_compromised/evidence": "permission_denied/caller", "rewrap": "permission_denied/caller",
 	})
 	o.stop()
@@ -385,7 +394,7 @@ func TestTheMemoryIsProtectedBeforeAKeyIsOpened(t *testing.T) {
 	storeSock, sock := filepath.Join(dir, "store.sock"), filepath.Join(dir, "seal.sock")
 	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), storeSock)
 	args := []string{"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "socket", "--store-socket", storeSock, "--caller", ownUID() + "=writer:project-a"}
+		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1), "--caller", ownUID() + "=writer:project-a"}
 
 	hardenProcess = func() (harden.Report, error) {
 		return harden.Report{}, &harden.StepError{Step: harden.StepMemoryLock, Err: errors.New("this host has swap")}
@@ -441,7 +450,7 @@ func TestRulesRefuseAPeerWithNoRole(t *testing.T) {
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys:     keyv1alpha1connect.NewKeyStoreServiceClient(khc, "http://key", call.ClientOptions()...),
 		Items:    storev1alpha1connect.NewItemServiceClient(atoomsocket.Client(storeSock), "http://store", call.ClientOptions()...),
-		Purposes: seal.Purposes(), Rules: callers.Rules(seal.Installation{Scope: testScope}, nil), Installation: "example-a",
+		Purposes: seal.Purposes(), Rules: callers.Rules(seal.Installation{Scope: testScope}, nil, nil), Installation: "example-a",
 		Wraps: atoomseal.WrapsProven,
 	})
 	if err != nil {
@@ -489,7 +498,7 @@ func TestALossyStoreIsRefused(t *testing.T) {
 			sock := filepath.Join(dir, "seal.sock")
 			var stderr bytes.Buffer
 			code := run(context.Background(), []string{"serve", "--socket", sock, "--installation", "example-a", "--scope", testScope, "--caller", "10001=writer:project-a",
-				"--key-driver", "software", "--key-dir", keyDir, "--store-driver", "socket", "--store-socket", storeSock}, io.Discard, &stderr)
+				"--key-driver", "software", "--key-dir", keyDir, "--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1)}, io.Discard, &stderr)
 			if code != 1 || !strings.Contains(stderr.String(), tc.want) {
 				t.Fatalf("exit %d, %q; want 1 and %q", code, stderr.String(), tc.want)
 			}
@@ -520,7 +529,7 @@ func TestDynamoDBIsLinked(t *testing.T) {
 	}
 	sock := filepath.Join(dir, "seal.sock")
 	s := startSeal(t, sock, "--installation", "example-a", "--scope", testScope, "--caller", ownUID()+"=writer:project-a", "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "dynamodb", "--dynamodb-table", "example-wraps")
+		"--store-driver", "dynamodb", "--dynamodb-table", "example-wraps", "--config-dir", erasedDir(t, 1))
 	res, err := sealClient(sock).Capabilities(context.Background(), connect.NewRequest(&sealv1.CapabilitiesRequest{}))
 	if err != nil || len(res.Msg.GetPurposes()) != 3 {
 		t.Fatalf("capabilities: %v", err)
@@ -536,7 +545,7 @@ func TestAWSKMSIsLinked(t *testing.T) {
 	var stderr bytes.Buffer
 	code := run(context.Background(), []string{"serve", "--socket", filepath.Join(dir, "seal.sock"), "--installation", "example-a", "--scope", testScope,
 		"--caller", "10001=writer:project-a", "--key-driver", "awskms", "--kms-alias-prefix", "example/audit", "--kms-key", "log=alias/example-log",
-		"--store-driver", "socket", "--store-socket", filepath.Join(dir, "store.sock")}, io.Discard, &stderr)
+		"--store-driver", "socket", "--store-socket", filepath.Join(dir, "store.sock"), "--config-dir", erasedDir(t, 1)}, io.Discard, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "aws kms: no AWS in the tests") {
 		t.Fatalf("exit %d, %q", code, stderr.String())
 	}
@@ -544,7 +553,7 @@ func TestAWSKMSIsLinked(t *testing.T) {
 
 func TestUsage(t *testing.T) {
 	good := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--caller", "10001=writer:project-a", "--key-driver", "software",
-		"--key-dir", "/tmp/keys", "--store-driver", "socket", "--store-socket", "/tmp/store.sock"}
+		"--key-dir", "/tmp/keys", "--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--config-dir", "/tmp/config"}
 	with := func(drop []string, add ...string) []string {
 		var out []string
 		for i := 0; i < len(good); i += 2 {
@@ -581,6 +590,9 @@ func TestUsage(t *testing.T) {
 		"a planned role":          {with(nil, "--caller", "10002=indexer"), "planned"},
 		"an unknown role":         {with(nil, "--caller", "10002=admin"), "unknown role"},
 		"a uid twice":             {with(nil, "--caller", "10001=emitter:project-a"), "named twice"},
+		"no list of the erased":   {with([]string{"--config-dir"}), "exactly one of --config-dir"},
+		"two sources of it":       {with(nil, "--source-appconfig", "example/devel"), "exactly one of --config-dir"},
+		"a source of one part":    {with([]string{"--config-dir"}, "--source-appconfig", "example"), "APP/ENV"},
 		"no key driver":           {with([]string{"--key-driver"}), "--key-driver is required"},
 		"an unknown key driver":   {with([]string{"--key-driver"}, "--key-driver", "yubikey"), "unknown --key-driver"},
 		"software without a dir":  {with([]string{"--key-dir"}), "--key-dir is required"},

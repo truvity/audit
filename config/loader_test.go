@@ -52,13 +52,14 @@ func TestAValidSetIsLoadedAndTyped(t *testing.T) {
 	}
 }
 
-func TestAllFourKinds(t *testing.T) {
+func TestAllKinds(t *testing.T) {
 	c := newConfigDir(t)
 	c.writerSet()
 	c.put(KindAuditWitnesses, 1, map[string]any{"audit/main": witnessesItem()})
 	gauge := meterItem("example.storage.bytes")
 	gauge["unit"], gauge["kind"], gauge["combine"] = "bytes", "gauge", "max"
 	c.put(KindMeter, 1, map[string]any{"example.api.requests": meterItem("example.api.requests"), "example.storage.bytes": gauge})
+	c.put(KindAuditErasure, 1, one(erasureItem()))
 	opts := c.options()
 	opts.Kinds = Kinds
 	s := c.load(opts).Current()
@@ -71,6 +72,9 @@ func TestAllFourKinds(t *testing.T) {
 	}
 	if m["example.storage.bytes"].GetCombine() != "max" {
 		t.Fatalf("the gauge: %v", m["example.storage.bytes"])
+	}
+	if e := s.AuditErasure(); len(e.GetTenants()) != 2 || e.GetTenants()[1].GetEvidence() != "2034-03-01" {
+		t.Fatalf("AuditErasure: %v", e)
 	}
 }
 
@@ -485,5 +489,59 @@ func TestAnOptionalKindMayBeAbsent(t *testing.T) {
 	o2.Kinds = opts.Kinds
 	if l, err := New(context.Background(), o2); l != nil || err == nil {
 		t.Fatal("a required kind that is not served started")
+	}
+}
+
+// A line of an AuditErasure is never taken back: a newer document that lacks a tenant or a purpose of the one in force is refused, and
+// the one in force stays. A tenant or a purpose more, and a corrected day, are taken.
+//
+// verifies: REQ-AUDIT-293
+func TestAnErasureIsNeverTakenBack(t *testing.T) {
+	c := newConfigDir(t)
+	c.put(KindAuditErasure, 1, one(erasureItem()))
+	opts := c.options()
+	opts.Kinds, opts.Project = []Kind{KindAuditErasure}, ""
+	l := c.load(opts)
+	for name, tenants := range map[string][]any{
+		"no tenant":      {},
+		"a tenant less":  {map[string]any{"tenant": "tenant-1", "pseudonym": "2027-02-01"}},
+		"a purpose less": {map[string]any{"tenant": "tenant-1", "pseudonym": "2027-02-01"}, map[string]any{"tenant": "tenant-2", "pseudonym": "2027-03-01"}},
+		"another tenant in its place": {map[string]any{"tenant": "tenant-3", "pseudonym": "2027-02-01"},
+			map[string]any{"tenant": "tenant-2", "pseudonym": "2027-03-01", "evidence": "2034-03-01"}},
+	} {
+		c.put(KindAuditErasure, 2, one(map[string]any{"scope": testScope, "tenants": tenants}))
+		out := l.Reload(context.Background())
+		var inv *Invalid
+		if out.Result != Rejected || !errors.As(out.Err, &inv) || inv.Field != "tenants" {
+			t.Errorf("%s: %+v", name, out)
+		}
+		if n := len(l.Current().AuditErasure().GetTenants()); n != 2 {
+			t.Fatalf("%s: %d tenants in force, want the 2 of before", name, n)
+		}
+	}
+	c.put(KindAuditErasure, 2, one(map[string]any{"scope": testScope, "tenants": []any{
+		map[string]any{"tenant": "tenant-3", "pseudonym": "2028-01-01"},
+		map[string]any{"tenant": "tenant-2", "pseudonym": "2027-03-02", "evidence": "2034-03-01"},
+		map[string]any{"tenant": "tenant-1", "pseudonym": "2027-02-01", "evidence": "2034-02-01"},
+	}}))
+	if out := l.Reload(context.Background()); out.Result != Applied || len(l.Current().AuditErasure().GetTenants()) != 3 {
+		t.Fatalf("a longer list: %+v", out)
+	}
+}
+
+// verifies: REQ-AUDIT-293
+func TestAnErasureIsOfTheHostsScope(t *testing.T) {
+	c := newConfigDir(t)
+	c.put(KindAuditErasure, 1, one(erasureItem()))
+	opts := c.options()
+	opts.Kinds = []Kind{KindAuditErasure}
+	opts.Scope = "other"
+	var inv *Invalid
+	if _, err := New(context.Background(), opts); !errors.As(err, &inv) || inv.Field != "scope" {
+		t.Fatalf("the list of another scope: %v", err)
+	}
+	opts.Scope = ""
+	if _, err := New(context.Background(), opts); err == nil {
+		t.Fatal("a host with no scope reads a list")
 	}
 }

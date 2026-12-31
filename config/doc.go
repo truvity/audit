@@ -1,5 +1,5 @@
-// Package config loads audit's configuration kinds (records 0015, 0020, 0023 and 0041): AuditLog, AuditCatalogue, AuditWitnesses and
-// Meter, as the protobuf messages of audit.config.v1alpha1 (package configv1alpha1 under gen/).
+// Package config loads audit's configuration kinds (records 0015, 0020, 0023, 0041 and 0048): AuditLog, AuditCatalogue, AuditWitnesses,
+// Meter and AuditErasure, as the protobuf messages of audit.config.v1alpha1 (package configv1alpha1 under gen/).
 //
 // A host reads the documents through atoom's source port, from a directory (`--config-dir`, which serves `<kind in kebab case>.json`) or
 // from AWS AppConfig (source/appconfig, `--source-appconfig APP/ENV`), exactly one (OpenSource). Each document is a plain document: one

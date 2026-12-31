@@ -34,6 +34,7 @@ const (
 	reasonTenant    = "tenant"    // metadata.tenant_uid is not a tenant id
 	reasonUsage     = "usage"     // a usage part that fails its checks (usage.go), or that no usage log of the AuditLog can take
 	reasonStale     = "stale"     // older than the writer remembers ids for
+	reasonErased    = "erased"    // the evidence keys of the record's tenant are erased (record 0048)
 	reasonFuture    = "future"    // more than the allowed skew ahead of the writer's clock
 	// reasonRetry is not a reason of a refusal and never reaches the quarantine or a seal entry: the validation of the
 	// record did not finish in time, so the batch is delivered again (see validate and processBatch).

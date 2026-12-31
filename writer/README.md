@@ -45,13 +45,14 @@ The tests read the shared vectors of `../emitter/vectors/`. They verify every lo
 `audit-config` checks audit's configuration documents (records 0032 and [0041](../docs/decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md), [config kinds](../docs/reference/config-kinds.md)). It signs nothing: a document is a plain document, and trust in it is who may write its source. It is in this module because it makes the writer's own checks: the same check of a catalogue.
 
 ```text
-audit-config render --kind KIND --in PAYLOAD --seq N [--out FILE] [--project NAME --scope NAME]
-audit-config render --kind KIND --in DOCUMENT --document [--project NAME --scope NAME]
+audit-config render --kind KIND --in PAYLOAD --seq N [--out FILE] [--project NAME --scope NAME] [--previous DOCUMENT]
+audit-config render --kind KIND --in DOCUMENT --document [--project NAME --scope NAME] [--previous DOCUMENT]
 audit-config version
 ```
 
 - **`render`** checks a payload by the loader's rules of its kind (`config.Decode`), an `AuditLog`'s project and scope when they are given, and a catalogue as a start of the writer reads it. It prints the kind, the `seq` and the SHA-384 of the payload in compact form, the digest the loader keeps. With `--out` it writes the plain document `{kind, seq, payload}` through a rename, with mode 0644, to be published to the source; a payload that is refused writes nothing.
 - **`render --document`** checks a plain document that already exists: its form (the members `kind`, `seq` and `payload` and no other, the kind asked for, a `seq` that is a positive integer below 2^53) and then its payload, as the loader does. It writes nothing.
+- **`render --previous DOCUMENT`** also checks that the document may take the place of the one named: its `seq` is higher, and an `AuditErasure` has every line of it ([0048](../docs/decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)). A host that starts holds no earlier document, so run it in the review of every change of an `AuditErasure`.
 - **There is no `sign` and no `verify`.** They went with the signature ([0041](../docs/decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md)); a pipeline that called them calls `render --out` and publishes the file.
 - **The settings are flags.** The exit status is 0 on success, 1 on a failure, 2 on a usage error and 3 when a document or a payload is refused. An error names a path and a rule, never a value of the document.
-- **Tests** never reach a network: a document that `render --out` writes loads in the writer's loader; a payload that does not fit its kind, another project or scope, a document with a member besides the three, a document of another kind and a `seq` of zero are refused; and `sign` and `verify` are unknown commands.
+- **Tests** never reach a network: a document that `render --out` writes loads in the writer's loader; a payload that does not fit its kind, another project or scope, a document with a member besides the three, a document of another kind and a `seq` of zero are refused; a `seq` that is not higher than the one of `--previous`, and a list of erased tenants that lacks a line of it, are refused; and `sign` and `verify` are unknown commands.

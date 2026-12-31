@@ -18,6 +18,8 @@ atoom.id/socket v0.43.1 h1:uNFPkEOamiAkgeJJxwQc25TtFCjdql9K6V8I6D85kV8=
 atoom.id/socket v0.43.1/go.mod h1:Pf12iix7UZFzp8eDcxTwm04ahPLnaodU7qEk1Ug7boo=
 atoom.id/source v0.43.1 h1:nQ2FMcFJdUmaLdctUxZ/B5CdCM+qp71e1ui5bTZsjzA=
 atoom.id/source v0.43.1/go.mod h1:BtQGCdYAlqSJ5i2iVaQIPs+/QQTJuY/3kyfBHTZCS0Q=
+atoom.id/source/appconfig v0.43.1 h1:q4iMVvJVkKVn2FxS7IbSRIvtM7wFG7/stiJM9mj9CIs=
+atoom.id/source/appconfig v0.43.1/go.mod h1:tsdxCM3sVlEom+l0v2LM+IaJnssjxTbnBsXfRlix1O8=
 atoom.id/store v0.43.1 h1:2HQSJGzn0C2QLg2t+9/bk95We05wDml87lACbxEqVyc=
 atoom.id/store v0.43.1/go.mod h1:slXJt48pUp0kOGHHzSpOdcZb7LkbZPgW6Mf78bS+3W4=
 atoom.id/store/dynamodb v0.43.1 h1:i4p9VA1bqKdMKoIU4Xfq2RMvs4dpQCeOSRJ+rHKObtY=
@@ -44,6 +46,8 @@ github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.12 h1:lqSi8qvAnKC1vfosIm
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.12/go.mod h1:rqPQE2vqkW9YHx5+Gp55sx1wsTM4xtGQLl+TKMjxxrs=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.12 h1:uvX2yaL+aMjkmnrLPPlR/zwjoKFRMoNhhJfeGjfk6qc=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.12/go.mod h1:dicT+2eNhHHqGkxHO7LoXw3QghIUGuzgdmFqaSTopgI=
+github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11 h1:4gQRB0NixzXE/2b/OWU4Odmr8WJCkRe7TzJJFiEPtCA=
+github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11/go.mod h1:Jz/qglImaXxEFZhZ3ndGPvnda6BX71blPpYyab1w838=
 github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1 h1:oXvMRjj+k1m83sdxBmjyWJKFXZMPU7U8xb1mCnDg9QY=
 github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1/go.mod h1:tzOEVcpLdi8aqyYUKQkuOVVAOfOgfLA0xEomIUTHIFY=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.25 h1:rKwkY3Z+fvt2W0msjdNs6uNewPmXzPayQ961oyuWhes=
@@ -76,6 +80,8 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
+github.com/truvity/audit/config v0.30.1 h1:S85s4sugycOOsEFGz+mACtveybUbG9+CoC8VetiBTTE=
+github.com/truvity/audit/config v0.30.1/go.mod h1:qOgM5tE5VrPYrGXoEIrr8cpjKwZj3Fd04tgVke4ZHi0=
 github.com/truvity/audit/emitter v0.30.1 h1:Wd11aUPFAg+kI+E0eoaCBT1sn2rjj2yLKH4YrJFjQQk=
 github.com/truvity/audit/emitter v0.30.1/go.mod h1:Mrb/1C5UvBhXcoAaovg/H0FxzHqASnLcu/j5tBxByS0=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=

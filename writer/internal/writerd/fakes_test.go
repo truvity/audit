@@ -129,6 +129,7 @@ type fakeKey struct {
 	asked []sealCall
 	// maxPlain is the longest plaintext of a Seal request.
 	maxPlain int
+	erased   map[string]bool // the tenants whose evidence keys are erased
 }
 
 var _ Keys = (*fakeKey)(nil)
@@ -152,6 +153,16 @@ func (f *fakeKey) setFailSeal(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failSeal = err
+}
+
+// erase marks the evidence keys of the tenant as erased.
+func (f *fakeKey) erase(tenant string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.erased == nil {
+		f.erased = map[string]bool{}
+	}
+	f.erased[tenant] = true
 }
 
 func newFakeKey(t *testing.T, ev *events) *fakeKey {
@@ -230,12 +241,16 @@ func (f *fakeKey) Seal(_ context.Context, req *connect.Request[sealv1alpha1.Seal
 	f.asked = append(f.asked, c)
 	f.maxPlain = max(f.maxPlain, len(m.GetPlaintext()))
 	failSeal := f.failSeal
+	erased := f.erased[m.GetScope()]
 	f.mu.Unlock()
 	if m.GetPurpose() != "evidence" || len(c.address) != 4 || c.address[0] != testScope {
 		return nil, refusal.New(connect.CodeInvalidArgument, "purpose", "purpose")
 	}
 	if failSeal != nil {
 		return nil, failSeal
+	}
+	if erased {
+		return nil, refusal.New(connect.CodePermissionDenied, "erased", "") // as audit-seal refuses it
 	}
 	if len(m.GetPlaintext()) > atoomseal.MaxValue { // as the seal block refuses it
 		return nil, refusal.New(connect.CodeInvalidArgument, atoomseal.ReasonSize, "plaintext")

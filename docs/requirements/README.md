@@ -43,6 +43,10 @@ REQ-AUDIT-262 to 266 are new in audit ([0031](../decisions/0031-on-kubernetes-th
 
 REQ-AUDIT-279 to 285 are new in audit ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). They are the rules of a seal host with a list of issuers, beside REQ-AUDIT-263, which stays the row of the one issuer: a closed list of algorithms for each issuer (279), a lifetime cap of at most one hour and a skew of at most five minutes (280), exactly one audience (281), the issuer and the exact subject as the identity, with the reason `caller` for an unlisted one (282), fail closed for each issuer on its own key set (283), the canonical refusals and the binding of a Kubernetes subject to its own namespace, ServiceAccount, trust domain and cluster, with the seal host's own account refused in any cluster (284), and a readiness that follows the issuers of the writer (285).
 
+REQ-AUDIT-289 to 292 are new in audit ([0047](../decisions/0047-the-products-of-one-scope-share-a-seal-host-and-a-reader.md)): a caller of the seal host acts for its own project alone when it seals, signs and hashes, and has a limit of calls and of new data keys.
+
+REQ-AUDIT-293 to 296 are new in audit ([0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)): the list of erased tenants is never shortened, the seal host refuses every key on it, the writer refuses late messages of an erased tenant and goes on, and, planned, an `Erase` touches listed keys alone.
+
 REQ-AUDIT-267 to 269 are new in audit and planned ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). Where an environment's seal hosts share one wrapping key, each project names itself in `--installation` and keeps its own store of wraps. REQ-AUDIT-269, the co-signer, is withdrawn by REQ-AUDIT-278.
 
 REQ-AUDIT-240 to 242 are new in audit ([0022](../decisions/0022-the-usage-envelope.md)). They fix the envelope of a message with usage events, the reader's refusals of a malformed one, and the bound of 64 events.

@@ -11,12 +11,15 @@ require (
 	atoom.id/key/awskms v0.43.1
 	atoom.id/key/software v0.43.1
 	atoom.id/socket v0.43.1
+	atoom.id/source/appconfig v0.43.1
 	atoom.id/store v0.43.1
 	atoom.id/store/dynamodb v0.43.1
 	connectrpc.com/connect v1.21.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
+	github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.0
+	github.com/truvity/audit/config v0.30.1
 	github.com/truvity/audit/emitter v0.30.1
 	golang.org/x/time v0.16.0
 )

@@ -50,6 +50,8 @@ type netEnv struct {
 	keyDir     string
 	storeSock  string
 	tokenDir   string
+	configDir  string
+	store      *testStore
 	listen     string
 	health     string
 	extraFlags []string
@@ -64,7 +66,8 @@ func newNetEnv(t *testing.T) *netEnv {
 	if err := os.Mkdir(e.keyDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), e.storeSock)
+	e.configDir, e.store = erasedDir(t, 1), newTestStore(storev1alpha1.Durability_DURABILITY_STRICT)
+	serveStore(t, e.store, e.storeSock)
 	return e
 }
 
@@ -84,7 +87,7 @@ func freeAddr(t *testing.T) string {
 func (e *netEnv) args(callers ...string) []string {
 	out := []string{"--listen", e.listen, "--tls-cert", e.cert, "--tls-key", e.key, "--token-issuer", e.iss.URL,
 		"--token-audience", audienceA, "--token-jwks-ca", e.iss.CAFile, "--self", selfSA, "--health-listen", e.health,
-		"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock}
+		"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock, "--config-dir", e.configDir}
 	for _, c := range callers {
 		out = append(out, "--caller", c)
 	}
@@ -377,7 +380,7 @@ func TestNotReadyWithoutTheKeySet(t *testing.T) {
 //
 // verifies: REQ-AUDIT-265, REQ-AUDIT-266
 func TestNetworkUsage(t *testing.T) {
-	e := &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", listen: "127.0.0.1:8443",
+	e := &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", configDir: "/tmp/config", listen: "127.0.0.1:8443",
 		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}
 	good := e.args(writerSA+"=writer:project-a", emitterSA+"=emitter:project-c")
 	if _, err := parseServe(good, io.Discard); err != nil {
@@ -446,7 +449,7 @@ func TestNetworkUsage(t *testing.T) {
 
 	// The socket refuses the network's flags and callers.
 	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", "/tmp/keys",
-		"--store-driver", "socket", "--store-socket", "/tmp/store.sock"}
+		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--config-dir", "/tmp/config"}
 	for name, tc := range map[string]struct {
 		args []string
 		want string

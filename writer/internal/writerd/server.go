@@ -152,6 +152,10 @@ type Server struct {
 	// goroutine uses it.
 	published map[string]bool
 
+	// erased are the tenants of which the seal host has said, since the start, that their evidence keys are erased (record 0048). Only the
+	// consuming goroutine uses it.
+	erased map[string]bool
+
 	// Set by Init, read-only afterwards but for the position of each log, which recover and each batch move.
 	project string
 	chk     checker
@@ -214,7 +218,7 @@ func New(cfg Config) (*Server, error) {
 		mono = func() time.Duration { return time.Since(began) }
 	}
 	s := &Server{cfg: cfg, now: now, clock: clk, mono: mono, docs: cfg.Documents, keys: cfg.Keys, blob: blobIO{c: cfg.Blob}, tr: cfg.Transport,
-		pub: cfg.UsagePublisher, published: map[string]bool{}, workloadEmitters: workload}
+		pub: cfg.UsagePublisher, published: map[string]bool{}, erased: map[string]bool{}, workloadEmitters: workload}
 	if cfg.Lease != nil {
 		l, err := newLease(cfg.Lease, cfg.Scope, cfg.Project, cfg.Instance, now, mono, s.sleep)
 		if err != nil {

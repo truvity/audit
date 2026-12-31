@@ -1,6 +1,6 @@
 # 0033. The writer republishes accepted usage on a consumption stream
 
-Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0029](0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md): when a consumption stream is configured, the acknowledgement of a message with usage comes after its events are published.
+Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0029](0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md): when a consumption stream is configured, the acknowledgement of a message with usage comes after its events are published. Partly superseded by [0044](0044-the-consumption-stream-goes-when-the-reader-gives-usage-totals.md): the stream goes in the release after the one that has the reader's usage totals; until then this record stands in full.
 
 ## Context
 

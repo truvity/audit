@@ -79,8 +79,8 @@ One item for each meter, whose id is its name.
 
 | Field | Holds | Rule |
 |---|---|---|
-| `name` | The CloudEvents `type`. Fixed. | Equals the item's id |
-| `unit` | A lower-case word. Fixed. | |
+| `name` | The CloudEvents `type`. Fixed. | Equals the item's id. A lower-case letter, then at most 63 of `a-z`, `0-9`, `_`, `.` and `-` ([0049](../decisions/0049-the-names-in-a-usage-event-have-one-form.md)) |
+| `unit` | Such as `requests` or `bytes`. Fixed. | A lower-case letter, then at most 31 of `a-z`, `0-9` and `_` |
 | `kind` | `count` or `gauge`. Fixed. | |
 | `combine` | For a gauge: `avg`, `max` or `last` | Required for a gauge, absent for a count |
 | `outcomes` | The outcomes it records: `success`, `failure` | Each once. Absent means `success` alone. |

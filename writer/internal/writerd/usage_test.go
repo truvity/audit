@@ -348,6 +348,9 @@ func TestTheWriterRefusesAndAcceptsTheUsageCasesOf0017And0022(t *testing.T) {
 		"an amount of exactly -(2^53 - 1) is stored": {msg: func(t *testing.T, em *audit.Emitter, _ *env) message {
 			return withAmount(t, usageMessage(t, em, "acme", nil, twoUses()...), "-9007199254740991")
 		}},
+		"a customer with a slash":                  {msg: ev0(func(ev map[string]any) { data(ev)["customer_id"] = "group/cust-1" }), path: "usage[0].data.customer_id"},
+		"a product in capitals":                    {msg: ev0(func(ev map[string]any) { data(ev)["product_id"] = "Prod-1" }), path: "usage[0].data.product_id"},
+		"an organisation with a slash":             {msg: ev0(func(ev map[string]any) { data(ev)["organization_id"] = "group/org-1" }), path: "usage[0].data.organization_id"},
 		"a customer with an @ and no dot after it": {msg: ev0(func(ev map[string]any) { data(ev)["customer_id"] = "someone@localhost" }), path: "usage[0].data.customer_id"},
 		"a customer with a pseudonym behind a prefix": {msg: ev0(func(ev map[string]any) {
 			data(ev)["customer_id"] = "x:p1.202611.AAAAAAAAAAAAAAAAAAAAAA"

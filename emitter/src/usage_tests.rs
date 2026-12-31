@@ -5,13 +5,14 @@
 use serde_json::Value;
 
 use crate::tests::{arr, parse, refusal_of as reason_path, text};
-use crate::usage::rfc3339_ms;
+use crate::usage::{check_ident, meter_name, payer, product, rfc3339_ms, unit};
 use crate::{
     Activity, DEFS_NAME, MAX_USAGE_EVENTS, Meter, MeterKind, Row, Status, Table, Usage, UsageInput,
     Use, build_usage, encode_payload, split_payload,
 };
 
 const USAGE: &str = include_str!("../vectors/usage-vectors.json");
+const NAMES: &str = include_str!("../vectors/usage-names.json");
 
 fn leak<T>(v: Vec<T>) -> &'static [T] {
     Box::leak(v.into_boxed_slice())
@@ -331,4 +332,30 @@ fn the_table_refuses_a_meter_no_document_could_declare() {
         row("key.read", leak(vec![COUNT])),
     ]);
     assert!(Table::new(rows, DOCS).is_ok());
+}
+
+/// The names of a usage event have one form in both emitters, the writer and the configuration loader.
+///
+/// verifies: REQ-AUDIT-297
+#[test]
+fn the_names_of_a_usage_event_have_one_form() {
+    let names = parse(NAMES);
+    type Form = fn(&str) -> bool;
+    let forms: [(&str, Form); 4] = [
+        ("meter", meter_name),
+        ("unit", unit),
+        ("product_id", |s| check_ident(product, s, "p").is_ok()),
+        ("customer_id", |s| check_ident(payer, s, "p").is_ok()),
+    ];
+    for (name, form) in forms {
+        let values = names.get(name).unwrap();
+        for (list, want) in [("accept", true), ("refuse", false)] {
+            let list = arr(values, list);
+            assert!(!list.is_empty(), "{name}: no values");
+            for v in list {
+                let v = v.as_str().unwrap();
+                assert_eq!(form(v), want, "{name} {v:?}");
+            }
+        }
+    }
 }

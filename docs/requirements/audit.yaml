@@ -2875,3 +2875,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: every PG* variable is removed, other variables stay, and only their names are returned (TestThePGEnvironmentIsClearedBeforeTheLeaseConnects); PGSSLMODE is gone after the lease is built (TestTheLeaseRefusesAConnectionStringBelowVerifyFull)
+- id: REQ-AUDIT-297
+  area: AUDIT
+  statement: The emitters, the writer and the configuration loader MUST hold a meter, a unit, a product, a customer and an organisation of a usage event to the one form of each that `emitter/vectors/usage-names.json` tests.
+  rationale: A name passes through all of them and stays in a log that cannot be corrected, so a name that one takes and another refuses is a use that is never recorded (record 0049).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: each value of the file is accepted or refused by the Go emitter and the writer (TestUsageNames in both), the Rust emitter (the_names_of_a_usage_event_have_one_form) and the loader (TestMeterNames)

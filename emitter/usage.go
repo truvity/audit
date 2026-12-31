@@ -66,11 +66,11 @@ type Use struct {
 // Usage is the usage part of an event (records 0006, 0017 and 0021). It holds no personal data: the identifiers are opaque
 // ids, and a value with the shape of an e-mail address is refused.
 type Usage struct {
-	// CustomerID is data.customer_id. Required.
+	// CustomerID is data.customer_id: who pays the product for the use. Required, 1 to 128 characters.
 	CustomerID string
-	// ProductID is data.product_id. Required.
+	// ProductID is data.product_id: a lower-case letter, then at most 62 of a-z, 0-9 and '-'. Required.
 	ProductID string
-	// OrganizationID is data.organization_id: nil when the product does not know the organisation, which is left out. A
+	// OrganizationID is data.organization_id, in the form of CustomerID: nil when the product does not know the organisation, which is left out. A
 	// present and empty value is refused: absent is valid, empty is not (record 0017).
 	OrganizationID *string
 	// RequestID is data.request_id; "" when there is none.
@@ -82,8 +82,20 @@ type Usage struct {
 	Uses []Use
 }
 
-// identRE is the form of the identifiers of a usage part, the value type ident of the action table: an id, never text.
-var identRE = regexp.MustCompile(`^[A-Za-z0-9._:/+=@~*-]{1,256}$`)
+// The forms of the names of a usage part (record 0049). vectors/usage-names.json holds values that each takes and refuses; the Rust crate,
+// the writer and the configuration loader are held to the same file.
+var (
+	// identRE is the form of a request id and a key, the value type ident of the action table: an id, never text.
+	identRE = regexp.MustCompile(`^[A-Za-z0-9._:/+=@~*-]{1,256}$`)
+	// payerRE is the form of a customer and an organisation: an ident without "/", of at most 128 characters.
+	payerRE = regexp.MustCompile(`^[A-Za-z0-9._:+=@~*-]{1,128}$`)
+	// productRE is the form of a product.
+	productRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	// meterRE is the form of a meter's name.
+	meterRE = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
+	// unitRE is the form of a meter's unit.
+	unitRE = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+)
 
 // pseudonymShapeRE is the form of a pseudonym (record 0011, "Pseudonyms"): p1.<YYYYMM>.<first 128 bits, base64url, no padding>. A usage
 // event carries no pseudonym (record 0006), so an identifier that holds one anywhere, behind a prefix such as "x:" too, is refused, as
@@ -94,11 +106,9 @@ var pseudonymShapeRE = regexp.MustCompile(`p1\.[0-9]{6}\.[A-Za-z0-9_-]{22}`)
 // data too. A usage identifier is refused for it, as the writer refuses it; the records keep the e-mail shape of emailShaped.
 var usageAtRE = regexp.MustCompile(`[^@\s]+@[^@\s]+`)
 
-// wordRE is the form of a meter's name and unit, the value type word of the action table.
-var wordRE = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
-
-func checkIdent(s, path string) error {
-	if !identRE.MatchString(s) || usageAtRE.MatchString(s) || pseudonymShapeRE.MatchString(s) {
+// checkIdent refuses a value that is not of the form, or that is the shape of an address or holds a pseudonym.
+func checkIdent(form *regexp.Regexp, s, path string) error {
+	if !form.MatchString(s) || usageAtRE.MatchString(s) || pseudonymShapeRE.MatchString(s) {
 		return refusal.New(connect.CodeInvalidArgument, "schema", path)
 	}
 	return nil
@@ -113,14 +123,14 @@ func validateUsage(u *Usage, meters []Meter) error {
 	if len(u.Uses) > MaxUsageEvents {
 		return refusal.New(connect.CodeInvalidArgument, "bound", "usage.uses")
 	}
-	if err := checkIdent(u.CustomerID, "usage.customer_id"); err != nil {
+	if err := checkIdent(payerRE, u.CustomerID, "usage.customer_id"); err != nil {
 		return err
 	}
-	if err := checkIdent(u.ProductID, "usage.product_id"); err != nil {
+	if err := checkIdent(productRE, u.ProductID, "usage.product_id"); err != nil {
 		return err
 	}
 	if u.OrganizationID != nil {
-		if err := checkIdent(*u.OrganizationID, "usage.organization_id"); err != nil {
+		if err := checkIdent(payerRE, *u.OrganizationID, "usage.organization_id"); err != nil {
 			return err
 		}
 	}
@@ -128,7 +138,7 @@ func validateUsage(u *Usage, meters []Meter) error {
 		if f.v == "" {
 			continue
 		}
-		if err := checkIdent(f.v, f.path); err != nil {
+		if err := checkIdent(identRE, f.v, f.path); err != nil {
 			return err
 		}
 	}
@@ -307,7 +317,7 @@ func SplitPayload(payload []byte) (record []byte, events [][]byte, err error) {
 	return record, events, nil
 }
 
-// checkMeters refuses the meters of a row that a Meter document could not declare: a name or unit that is not a word, a kind
+// checkMeters refuses the meters of a row that a Meter document could not declare: a name or unit not of its form (record 0049), a kind
 // that is not count or gauge, a gauge without avg, max or last, a count with a combination, an outcome other than success and
 // failure or one listed twice, and a meter twice in the row.
 func checkMeters(action string, meters []Meter) error {
@@ -316,15 +326,15 @@ func checkMeters(action string, meters []Meter) error {
 		bad := func(what string) error {
 			return fmt.Errorf("audit table: the meter %q of the action %q: %s", m.Name, action, what)
 		}
-		if !wordRE.MatchString(m.Name) {
-			return bad("the name is not a word")
+		if !meterRE.MatchString(m.Name) {
+			return bad("the name is not a lower-case letter and at most 63 of a-z, 0-9, '_', '.' and '-'")
 		}
 		if seen[m.Name] {
 			return bad("it is twice in the row")
 		}
 		seen[m.Name] = true
-		if !wordRE.MatchString(m.Unit) {
-			return bad("the unit is not a word")
+		if !unitRE.MatchString(m.Unit) {
+			return bad("the unit is not a lower-case letter and at most 31 of a-z, 0-9 and '_'")
 		}
 		switch m.Kind {
 		case MeterCount:

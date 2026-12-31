@@ -109,4 +109,4 @@ The emitter talks to atoom's [transport port](https://github.com/truvity/atoom/b
 
 ## Built and planned
 
-Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Built in both, in step 2 of [the plan](../plan.md): the usage part, the envelope and the meters of a row. Planned: the writer's side of the usage part.
+Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Built in both, in step 2 of [the plan](../plan.md): the usage part, the envelope and the meters of a row. The writer's side of the usage part is built too ([usage event](usage-event.md#what-the-writer-checks)).

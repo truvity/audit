@@ -1,6 +1,6 @@
 # audit
 
-A tamper-evident record of what a system did and what it used. Products emit records, a writer seals them into a signed, witnessed log, and auditors read and verify the log with standard tools.
+A tamper-evident record of what a system did and what it used. Products emit records, a writer seals them into a signed log, a witness can confirm that log, and auditors read and verify it with standard tools. Not all of this is built: see [Status](#status).
 
 audit keeps two kinds of record, and they fail differently:
 
@@ -23,19 +23,31 @@ Both go into logs of the same shape: a [C2SP `tlog-tiles`](https://c2sp.org/tlog
 | Emitter | Go and Rust | A library in each emitting process. Builds one message from one call. |
 | Transport | atoom port | Carries messages from emitters to the writer. |
 | Writer | Go | Validates, removes duplicates, seals batches into the logs. |
-| Witness | Go | Cosigns the writer's checkpoints. Optional. |
-| Indexer and reader | Rust | The indexer builds the search index from the log. The reader serves the audit API. |
+| Witness | Go | Cosigns the writer's checkpoints. Optional. Planned. |
+| Indexer and reader | Rust | The indexer builds the search index from the log. The reader serves the audit API. Planned here; the first ones are inside sluis. |
 
-audit is built on [atoom](https://github.com/truvity/atoom) ports (blob, transport, index, key, source, store) and its `seal` and `state` blocks. [Record 0002](docs/decisions/0002-pieces-and-holders.md) says who holds what.
+audit is built on [atoom](https://github.com/truvity/atoom) ports (blob, transport, key, source and store; index with the indexer) and its `seal` block. [Record 0002](docs/decisions/0002-pieces-and-holders.md) says who holds what.
 
 ## Status
 
-The emitters are built and released, security and usage, in Go and Rust ([emitter/](emitter/README.md)), and so are the configuration kinds and their loader ([config/](config/README.md)), `audit-seal` ([seal/](seal/README.md)) and `audit-writer` ([writer/](writer/README.md)): the latest release is 0.25.0 ([CHANGELOG.md](CHANGELOG.md)). The writer stores usage events in the usage log and can republish each accepted one on a consumption stream ([0033](docs/decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md), off by default), and a product may supply the message id, so that a retry stores one fact ([0034](docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). What does not run here yet: the writer that runs in production is still [sluis](https://github.com/truvity/sluis)'s until its switch, the first indexer and reader and `audit verify` are inside sluis, and the blob, transport and index ports and their first drivers are atoom's. [The plan](docs/plan.md) gives the steps in order: the writer's deployment, then the moves of the indexer and reader and of `audit verify`, then the witness. Each page and record says what is built and what is planned. The requirement rows in [docs/requirements/audit.yaml](docs/requirements/audit.yaml) carry a status for each rule: `done`, `partial` or `planned`.
+**Early: the parts that write a log are released, and the parts that read one are not here yet.** [CHANGELOG.md](CHANGELOG.md) names the latest release.
+
+| Part | State |
+|---|---|
+| Emitters, security and usage, Go and Rust ([emitter/](emitter/README.md)) | Released, and used by products |
+| Configuration kinds and their loader ([config/](config/README.md)) | Released |
+| `audit-writer` ([writer/](writer/README.md)) and `audit-seal` ([seal/](seal/README.md)) | Released as packages and images, and tested. **We know of no installation that runs them yet**: [sluis](https://github.com/truvity/sluis) still runs its own writer |
+| Opening a sealed record | Not built here: `audit-seal` gives nobody that right yet |
+| The indexer, the reader and `audit verify` | Not here yet: the first ones are inside sluis, and move here |
+| A tenant's exit (`Erase`) | Designed, not built |
+| The witness | Designed, not built. Until it is, nobody outside the installation confirms that a log only grew |
+
+Not built yet either: telemetry of the writer, and a chart. [The plan](docs/plan.md) gives the steps. Each page and record says what is built and what is planned, and the rows of [docs/requirements/audit.yaml](docs/requirements/audit.yaml) carry a status for each rule: `done`, `partial`, `planned` or `withdrawn`.
 
 ## Read next
 
 - [The plan](docs/plan.md): what is built and the steps that come next, with what each needs from atoom and sluis.
-- [Decision records](docs/decisions/README.md): the design, one subject per record, 0001 to 0035.
+- [Decision records](docs/decisions/README.md): the design, one subject per record.
 - [Reference](docs/reference/README.md): record fields, the log layout, the reader API, the usage event, `audit verify`, configuration kinds, compliance profiles, threats and the glossary.
 - [Runbooks](docs/runbooks/README.md): verify a log, investigate a failed verification, place a legal hold, rebuild the index, handle quarantine, recover from a writer or witness outage.
 - Usage and quota: [0033](docs/decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md) (the consumption stream), [0034](docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) (the message id; quota admission is not audit's), [0035](docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md) (when the id is made) and the [usage event](docs/reference/usage-event.md).

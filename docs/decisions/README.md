@@ -67,6 +67,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0042](0042-a-gate-refusal-has-nine-closed-reasons-and-names-a-caller-that-verified.md) | A gate refusal has nine closed reasons, and names a caller that verified | A gate refusal carries one of nine closed reasons: 0039's six token reasons, a caller not allowed at this door or for this tenant, the gate could not check, and policy denied. A refusal before the caller verified says `unknown` with type 0; one after names the canonical name with type 4. Each reason carries fixed members: the issuer on 4 to 9, the `jti` on 5, 6, 7 and 9. The gate's operational refusals stay in its own log. Partly supersedes 0039. Accepted, 2026-12-17 (the gate owners' decisions). Open: whether a refusal for a tenant names it. |
 | [0043](0043-the-writer-does-not-compare-releases.md) | The writer does not compare a record's release with the catalogue's | A record is judged by its action and its closed schema; `metadata.product.version` stays a required semantic version; the catalogue's `release` is information. Partly supersedes 0004. |
 | [0044](0044-the-consumption-stream-goes-when-the-reader-gives-usage-totals.md) | The consumption stream goes when the reader gives usage totals | The reader gets a call for the usage of one customer in one span, made from the sealed usage log with voids taken off and each event id counted once; one release later the stream of 0033 goes. Partly supersedes 0012, and sets the end of 0033. |
+| [0045](0045-every-data-key-has-a-recovery-key.md) | Every data key has a recovery key before the first production record | The seal host wraps each data key also for a recovery key that a person made and that is kept apart; audit gets the public half from reviewed configuration; a restore is tried before the first production record. Partly supersedes 0032. |
 
 ## Records changed by a later record
 
@@ -108,6 +109,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0004](0004-the-record-format.md) The record format | [0043](0043-the-writer-does-not-compare-releases.md) | The writer no longer refuses a record because its release is newer than the catalogue's. |
 | [0012](0012-search-and-the-reader-api.md) Search and the reader API | [0044](0044-the-consumption-stream-goes-when-the-reader-gives-usage-totals.md) | The usage log is also read through a call for usage totals. |
 | [0033](0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md) The writer republishes accepted usage on a consumption stream | [0044](0044-the-consumption-stream-goes-when-the-reader-gives-usage-totals.md) | The whole record ends one release after the reader has its call for usage totals. Until then it stands. |
+| [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md) An installation pins a config publisher and an owner co-signing key | [0045](0045-every-data-key-has-a-recovery-key.md) | Wraps for several recipients: a recovery key is a second recipient of every data key. |
 
 ## What each record replaces
 

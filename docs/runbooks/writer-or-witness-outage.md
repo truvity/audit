@@ -20,6 +20,22 @@ Bring the write path back after the writer, the transport, the blob store or a w
 - **A rollout is a pause with a spool, and a backlog with a queue.** The writer resumes from the oldest message not yet acknowledged, and its state removes the repeats of a batch in flight.
 - **Records written after an outage keep their time of use.** The recorded time shows the delay.
 
+### How long a message may wait
+
+**14 days, on every part of the way.** The writer remembers ids for 14 days and quarantines an older message as `stale`. So:
+
+- **The queue keeps a message for 14 days.** For NATS JetStream that is the stream's maximum age; SQS allows at most 14 days. A queue that keeps less loses messages while the writer would still take them, and nobody is told: the queue drops them, and they are neither in the log nor in quarantine.
+- **The size of the queue is enough for 14 days of messages.** A stream that is full and discards the oldest message loses it in the same silence. A stream that refuses new messages instead makes the emitters fail, which is seen.
+
+### A product with an outbox
+
+A product that builds a message, stores it and sends it later ([emitters](../reference/emitters.md)) keeps the stored row after it is sent, for at least 14 days and better for 30.
+
+- **Why.** "Sent" means that the queue has the message, not that the log has it. If the queue loses it, the stored row is the only copy.
+- **Sending a row again is safe.** The writer takes a message id once. A row older than 14 days is quarantined as `stale`, and is never counted twice.
+- **A row that is not sent within 14 days is refused after a success.** The queue takes it, and the writer quarantines it. No tool brings it back yet. So the alert on the oldest unsent row comes after an hour, not after days.
+- **The name must be the same on both sides.** The writer compares the component and scope in the record with the emitter that the transport names (`--emitter` of the transport's driver), and refuses a difference as `emitter`. Nothing before the writer checks it.
+
 ## Steps
 
 ### 1. Tell which part is down
@@ -38,6 +54,8 @@ Verify: you know whether `audit.emit.lost` moved, and since when. Roll back: non
 ### 2. Restore the part
 
 **The writer is down.** Start it. It reads its state and the newest checkpoint, adopts the entries of a crashed batch, and resumes the transport from the oldest message not yet acknowledged. After a failure it opens the stream again after 1 second, then 2, doubling to 30 seconds. Verify: the checkpoint age falls and the spool depth falls.
+
+**The queue lost messages** because the writer was down for longer than the queue keeps them. Send the rows of the products' outboxes again, from the time when the writer stopped. The writer drops those it has. For a product without an outbox the messages are gone: tell its owner the hours.
 
 **The transport is full or absent.** Restore the disk or the queue. Messages the emitters already took are kept. Messages that were refused are lost if best effort, and the counted note says how many.
 

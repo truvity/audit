@@ -18,7 +18,7 @@ What the pieces publish, and what to alert on. **This page is a proposal.** The 
 | `audit.transport.spool.depth` | gauge | | Messages waiting. The total is the sum over spools. An alert on one spool reads the maximum. |
 | `audit.writer.checkpoint.age` | gauge | `kind` | Seconds since the latest checkpoint. An idle log signs nothing, so this alone is not a fault. Read it with the spool depth. |
 | `audit.writer.sealed` | counter | `kind` | Batches sealed |
-| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined: `stale`, `future`, `schema`, `catalogue` |
+| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined: `stale`, `future`, `schema`, `action`, `release`, `emitter` and the others |
 | `audit.writer.duplicates` | counter | | Messages dropped as repeats |
 | `audit.writer.state.bytes` | gauge | | The size of the state object. The writer warns from 1.5 MiB. |
 | `audit.writer.clock.trusted` | gauge | | 1 while the clock is trusted, 0 when it is not |
@@ -43,6 +43,18 @@ What the pieces publish, and what to alert on. **This page is a proposal.** The 
 | Lost facts | `audit.emit.lost` increases | Best-effort facts failed to deliver | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | Index behind | Lag p99 is above the operator's bound | The indexer fails or is slow | [Rebuild the index](../runbooks/rebuild-the-index.md) |
 | Verification failed | A scheduled `audit verify` fails | An incident | [Investigate a failed verification](../runbooks/investigate-a-failed-verification.md) |
+
+### Three alerts that need no code of audit's
+
+The metrics above are not built. These three alerts work without them, so an installation has them before it depends on the log. The first is set **before the first message is sent**, in a trial as well: a wrong setting makes every call succeed and every message land in quarantine, and nothing else shows it.
+
+| Alert | Condition | Source | What to do |
+|---|---|---|---|
+| **A message was refused** | The writer logs `an audit message was refused and quarantined`, once or more. The line names the reason and the emitter. | The writer's log | [Handle quarantine](../runbooks/handle-quarantine.md) |
+| **The queue does not move** | Messages wait, and for one hour none was acknowledged | The queue's own metrics: for NATS JetStream the consumer's pending and unacknowledged messages and its acknowledged position; for SQS the age of the oldest message | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
+| **An outbox row is old** | The oldest row that is not sent is older than one hour | The product: a gauge over its own table | [Writer or witness outage](../runbooks/writer-or-witness-outage.md#a-product-with-an-outbox) |
+
+One hour is a starting value. What matters is that a person has days, and not hours, before the 14 days of [the queue](../runbooks/writer-or-witness-outage.md#how-long-a-message-may-wait) end.
 
 A scheduled verification is the check that the log is intact. It is a job of the installation, and it records what it checked as a security record.
 

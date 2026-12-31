@@ -265,3 +265,35 @@ func TestAnActionMayHoldAHyphenInsideAWord(t *testing.T) {
 		}
 	}
 }
+
+// erasureItem is a valid AuditErasure item: a tenant whose pseudonym keys are erased, and one whose evidence keys are erased as well.
+func erasureItem() map[string]any {
+	return map[string]any{"scope": testScope, "tenants": []any{
+		map[string]any{"tenant": "tenant-1", "pseudonym": "2027-02-01"},
+		map[string]any{"tenant": "tenant-2", "pseudonym": "2027-03-01", "evidence": "2034-03-01"},
+	}}
+}
+
+// verifies: REQ-AUDIT-293
+func TestAuditErasurePayloads(t *testing.T) {
+	first := func(p map[string]any) map[string]any {
+		return p[DefaultItem].(map[string]any)["tenants"].([]any)[0].(map[string]any)
+	}
+	runPayloadCases(t, KindAuditErasure, func() map[string]any { return one(erasureItem()) }, []payloadCase{
+		{"no scope", func(p map[string]any) { delete(p[DefaultItem].(map[string]any), "scope") }, "scope"},
+		{"no tenant", func(p map[string]any) { delete(first(p), "tenant") }, "tenants[0].tenant"},
+		{"the scope's own", func(p map[string]any) { first(p)["tenant"] = "-" }, "tenants[0].tenant"},
+		{"a tenant of an upper case", func(p map[string]any) { first(p)["tenant"] = "Tenant-1" }, "tenants[0].tenant"},
+		{"a tenant of two parts", func(p map[string]any) { first(p)["tenant"] = "a/b" }, "tenants[0].tenant"},
+		{"a tenant twice", func(p map[string]any) { first(p)["tenant"] = "tenant-2" }, "tenants[1].tenant"},
+		{"no purpose", func(p map[string]any) { delete(first(p), "pseudonym") }, "tenants[0].pseudonym"},
+		{"evidence alone", func(p map[string]any) { delete(first(p), "pseudonym"); first(p)["evidence"] = "2034-02-01" }, "tenants[0].pseudonym"},
+		{"a day that is none", func(p map[string]any) { first(p)["pseudonym"] = "2027-02-30" }, "tenants[0].pseudonym"},
+		{"a time", func(p map[string]any) { first(p)["evidence"] = "2034-02-01T00:00:00Z" }, "tenants[0].evidence"},
+		{"an unknown member", func(p map[string]any) { first(p)["log"] = "2027-02-01" }, ""},
+		{"another item", func(p map[string]any) { p["other"] = erasureItem() }, ""},
+	})
+	if e, err := decodeAuditErasure(mustJSON(t, one(map[string]any{"scope": testScope}))); err != nil || len(e.GetTenants()) != 0 {
+		t.Fatalf("a list of nobody: %v, %v", e, err)
+	}
+}

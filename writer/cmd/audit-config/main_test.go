@@ -220,6 +220,44 @@ func TestRenderChecksAPlainDocument(t *testing.T) {
 	}
 }
 
+// --previous refuses a document that a host would not take after the one it names: a seq that is not higher, and an AuditErasure that takes
+// back a line. A host that starts holds no document to compare with, so the review does it.
+//
+// verifies: REQ-AUDIT-293
+func TestRenderComparesWithThePreviousDocument(t *testing.T) {
+	f := newFiles(t)
+	list := func(tenants ...string) map[string]any {
+		lines := []any{}
+		for _, id := range tenants {
+			lines = append(lines, map[string]any{"tenant": id, "pseudonym": "2027-02-01"})
+		}
+		return map[string]any{"default": map[string]any{"scope": testScope, "tenants": lines}}
+	}
+	prev := f.write("prev.json", map[string]any{"kind": "AuditErasure", "seq": 4, "payload": list("tenant-1", "tenant-2")})
+	for name, tc := range map[string]struct {
+		payload map[string]any
+		seq     string
+		scope   string
+		want    int
+	}{
+		"a tenant more": {list("tenant-3", "tenant-2", "tenant-1"), "5", testScope, exitOK},
+		"a tenant less": {list("tenant-1"), "5", testScope, exitRefused},
+		"nobody":        {list(), "5", testScope, exitRefused},
+		"the same seq":  {list("tenant-1", "tenant-2"), "4", testScope, exitRefused},
+		"another scope": {list("tenant-1", "tenant-2"), "5", "other", exitRefused},
+	} {
+		in := f.write("next.json", tc.payload)
+		if code, out := runArgs(t, "render", "--kind", "AuditErasure", "--in", in, "--seq", tc.seq, "--scope", tc.scope, "--previous", prev); code != tc.want {
+			t.Errorf("%s: exit %d, want %d: %s", name, code, tc.want, out)
+		}
+	}
+	in := f.write("next.json", list("tenant-1", "tenant-2"))
+	other := f.write("other.json", map[string]any{"kind": "AuditLog", "seq": 1, "payload": map[string]any{"default": auditLogItem()}})
+	if code, out := runArgs(t, "render", "--kind", "AuditErasure", "--in", in, "--seq", "5", "--previous", other); code != exitRefused {
+		t.Errorf("a previous document of another kind: exit %d: %s", code, out)
+	}
+}
+
 // sign and verify are gone with the signature (record 0041).
 //
 // verifies: REQ-AUDIT-278

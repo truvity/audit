@@ -51,7 +51,7 @@ func (e *listEnv) listArgs() []string {
 		"--issuer-subject", "cloud:" + emitterSub + "=" + emitterName,
 		"--caller", writerName + "=writer:project-a", "--caller", emitterName + "=emitter:project-c",
 		"--self", selfName, "--health-listen", e.health,
-		"--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock}
+		"--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock, "--config-dir", e.configDir}
 }
 
 // startList runs audit-seal serve with the list and waits until its health port answers and its listener accepts.
@@ -221,7 +221,7 @@ type usageCase struct {
 //
 // verifies: REQ-AUDIT-265, REQ-AUDIT-266, REQ-AUDIT-279, REQ-AUDIT-280, REQ-AUDIT-284
 func TestIssuerListUsage(t *testing.T) {
-	e := &listEnv{netEnv: &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock",
+	e := &listEnv{netEnv: &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", configDir: "/tmp/config",
 		listen: "127.0.0.1:8443", health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://cluster.example.com", CAFile: "/tmp/issuer.pem"}},
 		cloud: &sockettest.Issuer{URL: "https://cloud.example.com", CAFile: "/tmp/cloud.pem"}}
 	good := e.listArgs()
@@ -304,7 +304,7 @@ func TestIssuerListUsage(t *testing.T) {
 
 	// The socket refuses the list.
 	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", "/tmp/keys",
-		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--caller", "10001=writer:project-a"}
+		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--config-dir", "/tmp/config", "--caller", "10001=writer:project-a"}
 	onSocket := func(extra ...string) []string { return append(append([]string(nil), sock...), extra...) }
 	for _, tc := range []usageCase{
 		{"--issuer on the socket", onSocket("--issuer", "name=x,iss=https://x.example,alg=RS256"), "--issuer goes with --listen"},

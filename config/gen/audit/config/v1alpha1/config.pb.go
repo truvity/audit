@@ -1,4 +1,4 @@
-// The four configuration kinds of audit (records 0015, 0020, 0023 and 0041; docs/reference/config-kinds.md).
+// The five configuration kinds of audit (records 0015, 0020, 0023, 0041 and 0048; docs/reference/config-kinds.md).
 //
 // A document of a kind is a plain document, one JSON object with the members kind, seq and payload, and no signature. Its payload is
 // a JSON object that maps the id of each item to the item. The item is the JSON form of the message below, with the field names as
@@ -755,6 +755,127 @@ func (x *Meter) GetRetired() bool {
 	return false
 }
 
+// AuditErasure is the kind AuditErasure: one document for each installation, with the one item `default` (record 0048). It lists the
+// tenants whose data keys are erased. Lines are only added: a tenant or a purpose that was once there stays.
+type AuditErasure struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The scope's name. It must equal the seal host's scope.
+	Scope string `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// The tenants that left: each once. Empty when none has.
+	Tenants       []*ErasedTenant `protobuf:"bytes,2,rep,name=tenants,proto3" json:"tenants,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditErasure) Reset() {
+	*x = AuditErasure{}
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditErasure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditErasure) ProtoMessage() {}
+
+func (x *AuditErasure) ProtoReflect() protoreflect.Message {
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditErasure.ProtoReflect.Descriptor instead.
+func (*AuditErasure) Descriptor() ([]byte, []int) {
+	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AuditErasure) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *AuditErasure) GetTenants() []*ErasedTenant {
+	if x != nil {
+		return x.Tenants
+	}
+	return nil
+}
+
+// ErasedTenant is a tenant and the purposes whose data keys are erased: at least one. Each holds the day it was decided, YYYY-MM-DD,
+// for the reader of the document. The erasure holds from the moment the document is in force, whatever the day.
+type ErasedTenant struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tenant's id, as `metadata.tenant_uid` of its records. It is never used again.
+	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// Its `pseudonym` keys: no pseudonym of its people can be made or matched again.
+	Pseudonym string `protobuf:"bytes,2,opt,name=pseudonym,proto3" json:"pseudonym,omitempty"`
+	// Its `evidence` keys: none of its entries opens again. Set only beside `pseudonym`.
+	Evidence      string `protobuf:"bytes,3,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ErasedTenant) Reset() {
+	*x = ErasedTenant{}
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ErasedTenant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ErasedTenant) ProtoMessage() {}
+
+func (x *ErasedTenant) ProtoReflect() protoreflect.Message {
+	mi := &file_audit_config_v1alpha1_config_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ErasedTenant.ProtoReflect.Descriptor instead.
+func (*ErasedTenant) Descriptor() ([]byte, []int) {
+	return file_audit_config_v1alpha1_config_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ErasedTenant) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
+}
+
+func (x *ErasedTenant) GetPseudonym() string {
+	if x != nil {
+		return x.Pseudonym
+	}
+	return ""
+}
+
+func (x *ErasedTenant) GetEvidence() string {
+	if x != nil {
+		return x.Evidence
+	}
+	return ""
+}
+
 var File_audit_config_v1alpha1_config_proto protoreflect.FileDescriptor
 
 const file_audit_config_v1alpha1_config_proto_rawDesc = "" +
@@ -810,7 +931,14 @@ const file_audit_config_v1alpha1_config_proto_rawDesc = "" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x18\n" +
 	"\acombine\x18\x04 \x01(\tR\acombine\x12\x1a\n" +
 	"\boutcomes\x18\x05 \x03(\tR\boutcomes\x12\x18\n" +
-	"\aretired\x18\x06 \x01(\bR\aretiredB\xe8\x01\n" +
+	"\aretired\x18\x06 \x01(\bR\aretired\"c\n" +
+	"\fAuditErasure\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\x12=\n" +
+	"\atenants\x18\x02 \x03(\v2#.audit.config.v1alpha1.ErasedTenantR\atenants\"`\n" +
+	"\fErasedTenant\x12\x16\n" +
+	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1c\n" +
+	"\tpseudonym\x18\x02 \x01(\tR\tpseudonym\x12\x1a\n" +
+	"\bevidence\x18\x03 \x01(\tR\bevidenceB\xe8\x01\n" +
 	"\x19com.audit.config.v1alpha1B\vConfigProtoP\x01ZHgithub.com/truvity/audit/config/gen/audit/config/v1alpha1;configv1alpha1\xa2\x02\x03ACX\xaa\x02\x15Audit.Config.V1alpha1\xca\x02\x15Audit\\Config\\V1alpha1\xe2\x02!Audit\\Config\\V1alpha1\\GPBMetadata\xea\x02\x17Audit::Config::V1alpha1b\x06proto3"
 
 var (
@@ -825,7 +953,7 @@ func file_audit_config_v1alpha1_config_proto_rawDescGZIP() []byte {
 	return file_audit_config_v1alpha1_config_proto_rawDescData
 }
 
-var file_audit_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_audit_config_v1alpha1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_audit_config_v1alpha1_config_proto_goTypes = []any{
 	(*AuditLog)(nil),       // 0: audit.config.v1alpha1.AuditLog
 	(*Bucket)(nil),         // 1: audit.config.v1alpha1.Bucket
@@ -837,19 +965,22 @@ var file_audit_config_v1alpha1_config_proto_goTypes = []any{
 	(*ActionMeters)(nil),   // 7: audit.config.v1alpha1.ActionMeters
 	(*AuditSchema)(nil),    // 8: audit.config.v1alpha1.AuditSchema
 	(*Meter)(nil),          // 9: audit.config.v1alpha1.Meter
+	(*AuditErasure)(nil),   // 10: audit.config.v1alpha1.AuditErasure
+	(*ErasedTenant)(nil),   // 11: audit.config.v1alpha1.ErasedTenant
 }
 var file_audit_config_v1alpha1_config_proto_depIdxs = []int32{
-	1, // 0: audit.config.v1alpha1.AuditLog.bucket:type_name -> audit.config.v1alpha1.Bucket
-	2, // 1: audit.config.v1alpha1.AuditLog.logs:type_name -> audit.config.v1alpha1.Log
-	3, // 2: audit.config.v1alpha1.Log.tiers:type_name -> audit.config.v1alpha1.Tier
-	5, // 3: audit.config.v1alpha1.AuditWitnesses.witnesses:type_name -> audit.config.v1alpha1.Witness
-	8, // 4: audit.config.v1alpha1.AuditCatalogue.schemas:type_name -> audit.config.v1alpha1.AuditSchema
-	7, // 5: audit.config.v1alpha1.AuditCatalogue.action_meters:type_name -> audit.config.v1alpha1.ActionMeters
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	1,  // 0: audit.config.v1alpha1.AuditLog.bucket:type_name -> audit.config.v1alpha1.Bucket
+	2,  // 1: audit.config.v1alpha1.AuditLog.logs:type_name -> audit.config.v1alpha1.Log
+	3,  // 2: audit.config.v1alpha1.Log.tiers:type_name -> audit.config.v1alpha1.Tier
+	5,  // 3: audit.config.v1alpha1.AuditWitnesses.witnesses:type_name -> audit.config.v1alpha1.Witness
+	8,  // 4: audit.config.v1alpha1.AuditCatalogue.schemas:type_name -> audit.config.v1alpha1.AuditSchema
+	7,  // 5: audit.config.v1alpha1.AuditCatalogue.action_meters:type_name -> audit.config.v1alpha1.ActionMeters
+	11, // 6: audit.config.v1alpha1.AuditErasure.tenants:type_name -> audit.config.v1alpha1.ErasedTenant
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_audit_config_v1alpha1_config_proto_init() }
@@ -863,7 +994,7 @@ func file_audit_config_v1alpha1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_audit_config_v1alpha1_config_proto_rawDesc), len(file_audit_config_v1alpha1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

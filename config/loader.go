@@ -41,8 +41,8 @@ type Options struct {
 	// force, is absent from the set (Set.Document says so). Once one is in force, a pass that does not find it is Unavailable and keeps
 	// the set in force, as for any other kind: a document is replaced, never withdrawn by its absence.
 	Optional []Kind
-	// Project and Scope are the host's own: an AuditLog that names another project or scope is refused. Required when Kinds holds
-	// AuditLog.
+	// Project and Scope are the host's own: an AuditLog that names another project or scope, and an AuditErasure that names another
+	// scope, are refused. Both are required when Kinds holds AuditLog, and Scope when it holds AuditErasure.
 	Project string
 	Scope   string
 	// Check, when set, is the host's own check of a set before it is applied, such as compiling the catalogue's schemas. An error
@@ -121,6 +121,7 @@ type Set struct {
 	catalogue *configv1alpha1.AuditCatalogue
 	witnesses map[string]*configv1alpha1.AuditWitnesses
 	meters    map[string]*configv1alpha1.Meter
+	erasure   *configv1alpha1.AuditErasure
 }
 
 // AuditLog is the project's AuditLog, or nil when the host did not ask for it.
@@ -134,6 +135,9 @@ func (s *Set) AuditWitnesses() map[string]*configv1alpha1.AuditWitnesses { retur
 
 // Meters are the meters by name, retired ones included, or nil when the host did not ask for them.
 func (s *Set) Meters() map[string]*configv1alpha1.Meter { return s.meters }
+
+// AuditErasure is the installation's list of erased tenants, or nil when the host did not ask for it.
+func (s *Set) AuditErasure() *configv1alpha1.AuditErasure { return s.erasure }
 
 // Document is the seq and digest of the document of kind k in force.
 func (s *Set) Document(k Kind) (Document, bool) {
@@ -161,6 +165,8 @@ func (s *Set) put(k Kind, v any) {
 		s.witnesses = v.(map[string]*configv1alpha1.AuditWitnesses)
 	case KindMeter:
 		s.meters = v.(map[string]*configv1alpha1.Meter)
+	case KindAuditErasure:
+		s.erasure = v.(*configv1alpha1.AuditErasure)
 	}
 }
 
@@ -174,6 +180,8 @@ func decode(k Kind, payload []byte) (any, error) {
 		return decodeAuditWitnesses(payload)
 	case KindMeter:
 		return decodeMeters(payload)
+	case KindAuditErasure:
+		return decodeAuditErasure(payload)
 	}
 	return nil, fmt.Errorf("config: unknown kind %q", k)
 }
@@ -229,6 +237,9 @@ func New(ctx context.Context, opts Options) (*Loader, error) {
 	}
 	if slices.Contains(opts.Kinds, KindAuditLog) && (opts.Project == "" || opts.Scope == "") {
 		return nil, errors.New("config: Options.Project and Options.Scope are required with AuditLog")
+	}
+	if slices.Contains(opts.Kinds, KindAuditErasure) && opts.Scope == "" {
+		return nil, errors.New("config: Options.Scope is required with AuditErasure")
 	}
 	if opts.MinInterval <= 0 {
 		opts.MinInterval = DefaultMinInterval
@@ -332,7 +343,7 @@ func (l *Loader) pass(ctx context.Context) Outcome {
 	return Outcome{Result: Applied, Changed: changed}
 }
 
-// checkSet checks what the documents must agree on with the host and with one another.
+// checkSet checks what the documents must agree on with the host, with one another and with those in force.
 func (l *Loader) checkSet(s *Set) error {
 	if al := s.auditLog; al != nil {
 		if al.GetProject() != l.opts.Project {
@@ -345,6 +356,14 @@ func (l *Loader) checkSet(s *Set) error {
 			if !slices.ContainsFunc(al.GetLogs(), func(g *configv1alpha1.Log) bool { return g.GetKind()+"/"+g.GetId() == id }) {
 				return &Invalid{Kind: KindAuditWitnesses, Item: id, Rule: "names no log of the AuditLog"}
 			}
+		}
+	}
+	if e := s.erasure; e != nil {
+		if e.GetScope() != l.opts.Scope {
+			return &Invalid{Kind: KindAuditErasure, Item: DefaultItem, Field: "scope", Rule: "is not the host's scope"}
+		}
+		if cur := l.current.Load(); cur != nil {
+			return CheckErasure(cur.erasure, e)
 		}
 	}
 	return nil

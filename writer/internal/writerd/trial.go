@@ -61,7 +61,7 @@ func NewTrial(ctx context.Context, cfg TrialConfig) (*Trial, error) {
 // does, a validation that does not finish in time included: the writer refuses such a record at its maxSlowAttempts attempt.
 func (t *Trial) Judge(id, emitter string, payload []byte) (Verdict, error) {
 	for attempt := 1; ; attempt++ {
-		_, _, _, rej := t.s.chk.message(id, emitter, payload, t.s.usage != nil, t.now().UnixMilli(), true)
+		_, _, _, rej := t.s.chk.message(id, emitter, payload, t.s.usage != nil, t.s.erased, t.now().UnixMilli(), true)
 		switch {
 		case rej == nil:
 			return Verdict{}, nil

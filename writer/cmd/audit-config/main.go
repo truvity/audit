@@ -2,8 +2,8 @@
 // loader reads, one JSON object with the members `kind`, `seq` and `payload`. It signs nothing: trust in a document is who may write
 // its source, and the review of the change in git.
 //
-//	audit-config render --kind KIND --in PAYLOAD --seq N [--out FILE] [--project NAME --scope NAME]
-//	audit-config render --kind KIND --in DOCUMENT --document [--project NAME --scope NAME]
+//	audit-config render --kind KIND --in PAYLOAD --seq N [--out FILE] [--project NAME --scope NAME] [--previous DOCUMENT]
+//	audit-config render --kind KIND --in DOCUMENT --document [--project NAME --scope NAME] [--previous DOCUMENT]
 //	audit-config version  (also --version)
 //
 // render checks a payload by the loader's rules of its kind, and by the writer's check of a catalogue, and prints the kind, the seq and

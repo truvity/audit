@@ -10,6 +10,7 @@
 //	                      --issuer-subject LABEL:SUBJECT=CANONICAL... --self CANONICAL --caller CANONICAL=ROLE:PROJECT... ))
 //	                 --installation NAME --scope SCOPE [--pseudonym-label PROJECT=LABEL]...
 //	                 [--caller-calls-per-second N] [--caller-new-keys-per-hour N]
+//	                 --config-dir DIR | --source-appconfig APP/ENV
 //	                 --key-driver software --key-dir DIR | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
 //	                 --store-driver dynamodb --dynamodb-table NAME | --store-driver socket --store-socket PATH
 //	audit-seal key-purposes   the declaration the key driver holds (the wrapping key and the log key), as JSON
@@ -26,6 +27,8 @@
 // default ServiceAccount or to a wildcard, and each project has at most one writer (record 0031, C1 to C3, as record 0047 amends them). With a list of issuers
 // (--issuer, record 0038) it is the canonical workload name that the token's issuer and subject map to (--issuer-subject), under the
 // same refusals, with each issuer's algorithms and lifetime cap, and the same one audience for every issuer.
+// The AuditErasure document of the installation, from --config-dir or --source-appconfig, lists the tenants whose keys are erased (record
+// 0048). It is read at the start and followed, and no key of a tenant on it is opened or made. Without it audit-seal does not start.
 // The store must declare strict durability: a lossy store (store/memory) is refused at the start, because a lost wrap is a record that
 // never opens again.
 //
@@ -55,7 +58,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/aws/aws-sdk-go-v2/config"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/appconfigdata"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 
@@ -67,10 +71,12 @@ import (
 	"atoom.id/key/purpose"
 	"atoom.id/key/software"
 	atoomsocket "atoom.id/socket"
+	"atoom.id/source/appconfig"
 	storedyn "atoom.id/store/dynamodb"
 	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
 	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 
+	"github.com/truvity/audit/config"
 	"github.com/truvity/audit/seal"
 )
 
@@ -85,21 +91,28 @@ const (
 	storeOnSocket = "socket"
 )
 
-// newKMS and newDynamoDB make the AWS clients from the SDK's default chain; a test replaces them, so that no test reaches AWS.
+// newKMS, newDynamoDB and newAppConfig make the AWS clients from the SDK's default chain; a test replaces them, so that no test reaches AWS.
 var (
 	newKMS = func(ctx context.Context) (awskms.API, error) {
-		cfg, err := config.LoadDefaultConfig(ctx)
+		cfg, err := awsconfig.LoadDefaultConfig(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return kms.NewFromConfig(cfg), nil
 	}
 	newDynamoDB = func(ctx context.Context) (storedyn.API, error) {
-		cfg, err := config.LoadDefaultConfig(ctx)
+		cfg, err := awsconfig.LoadDefaultConfig(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return awsdynamodb.NewFromConfig(cfg), nil
+	}
+	newAppConfig = func(ctx context.Context) (appconfig.API, error) {
+		cfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return appconfigdata.NewFromConfig(cfg), nil
 	}
 )
 
@@ -220,6 +233,9 @@ type serveFlags struct {
 	issuers                   seal.Issuers
 	tlsCert, tlsKey, audience string
 
+	// configDir or appConfig is where the AuditErasure document is read (record 0048).
+	configDir, appConfig string
+
 	keyDriver      string
 	keyDir         string
 	kmsAliasPrefix string
@@ -336,6 +352,8 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 		"sa:<namespace>/<name>=ROLE:PROJECT on the network, CANONICAL=ROLE:PROJECT with --issuer; the role writer or emitter (repeatable, at least one)")
 	fs.IntVar(&f.callsPerSecond, "caller-calls-per-second", seal.DefaultCallsPerSecond, "the calls each caller may make in a second, in this process")
 	fs.IntVar(&f.newKeysPerHour, "caller-new-keys-per-hour", seal.DefaultNewKeysPerHour, "the data keys each caller may make in an hour, in this process")
+	fs.StringVar(&f.configDir, "config-dir", "", "the directory of the configuration documents: audit-erasure.json, the tenants whose keys are erased (this or --source-appconfig)")
+	fs.StringVar(&f.appConfig, "source-appconfig", "", "the AppConfig application and environment of the configuration documents, as APP/ENV")
 	fs.StringVar(&f.keyDriver, "key-driver", "", "the key driver of the wrapping key and the log key: software or awskms (required)")
 	fs.StringVar(&f.keyDir, "key-dir", "", "the state directory of the software key driver, mode 0700 (required with --key-driver software)")
 	fs.StringVar(&f.kmsAliasPrefix, "kms-alias-prefix", "", "the prefix of the KMS aliases, alias/<prefix>/<purpose>; empty is the driver's default")
@@ -375,6 +393,12 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	}
 	if f.callsPerSecond < 1 || f.newKeysPerHour < 1 {
 		add("--caller-calls-per-second and --caller-new-keys-per-hour are at least 1: a seal host of several projects has no caller without a limit")
+	}
+	if app, env, ok := strings.Cut(f.appConfig, "/"); f.appConfig != "" && (!ok || app == "" || env == "" || strings.Contains(env, "/")) {
+		add("--source-appconfig is APP/ENV")
+	}
+	if (f.configDir == "") == (f.appConfig == "") {
+		add("exactly one of --config-dir and --source-appconfig is required: the AuditErasure document says whose keys are erased")
 	}
 	switch f.keyDriver {
 	case keySoftware:
@@ -610,9 +634,14 @@ func serve(ctx context.Context, f serveFlags) error {
 	if err := strictStore(ctx, items); err != nil {
 		return err
 	}
+	erased, stop, err := openErasure(ctx, f)
+	if err != nil {
+		return err
+	}
+	stops = append(stops, stop)
 	limits := seal.NewLimits(f.callsPerSecond, f.newKeysPerHour)
 	b, err := atoomseal.New(ctx, atoomseal.Options{
-		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(f.serves, limits), Installation: f.installation,
+		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(f.serves, limits, erased), Installation: f.installation,
 		// Proven wraps from the first record on, and no OpenFirstFormUntil: a wrap that does not say who made it never opens.
 		Wraps:   atoomseal.WrapsProven,
 		Observe: observer(f.callers, limits),
@@ -692,6 +721,52 @@ func serveHealth(ctx context.Context, addr string, ready func() bool) (func(), e
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}, nil
+}
+
+// openErasure reads the installation's AuditErasure document and follows its source until ctx ends (record 0048). A host that cannot read
+// it does not start, because it could not tell an erased key from any other. A later document that is refused, or a source that does not
+// answer, leaves the one in force.
+func openErasure(ctx context.Context, f serveFlags) (seal.Erased, func(), error) {
+	so := config.SourceOptions{ConfigDir: f.configDir, AppConfig: f.appConfig}
+	if f.appConfig != "" {
+		var err error
+		if so.AppConfigAPI, err = newAppConfig(ctx); err != nil {
+			return nil, nil, fmt.Errorf("aws appconfig: %w", err)
+		}
+	}
+	src, stop, err := config.OpenSource(so)
+	if err != nil {
+		return nil, nil, err
+	}
+	var l *config.Loader
+	told := func(o config.Outcome) {
+		if o.Err != nil {
+			slog.Error("the list of erased tenants was not taken; the one in force stays", "result", o.Result.String(), "err", o.Err)
+		} else if l != nil {
+			sayErasure(l.Current())
+		}
+	}
+	l, err = config.New(ctx, config.Options{Source: src, Scope: f.serves.Scope, Kinds: []config.Kind{config.KindAuditErasure}, OnReload: told})
+	if err != nil {
+		stop()
+		return nil, nil, fmt.Errorf("the list of erased tenants: %w", err)
+	}
+	sayErasure(l.Current())
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := l.Run(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("the list of erased tenants is not followed any more; the one in force stays", "err", err)
+		}
+	}()
+	return seal.ErasedOf(l.Current), func() { cancel(); <-done; stop() }, nil
+}
+
+// sayErasure logs which list is in force, and names no tenant.
+func sayErasure(set *config.Set) {
+	d, _ := set.Document(config.KindAuditErasure)
+	slog.Info("the list of erased tenants in force", "seq", d.Seq, "tenants", len(set.AuditErasure().GetTenants()))
 }
 
 // openKeys mounts the key driver in this process with the block's declaration: the wrapping key and the log key. The KMS driver never

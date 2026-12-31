@@ -13,7 +13,7 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 ## Before you start
 
 - **A message that no transport driver wrote is not here.** The NATS driver ends it before the writer sees it and logs `NATS: a message the driver did not write is terminated` (alert `AuditStreamMessageDropped`), so it is in neither the log nor the quarantine: find who may publish on the stream.
-- **A quarantined message is kept whole,** once, as `quarantine/<sha384>` in the project's bucket. Delivering it again keeps it once. Nothing is lost, and nothing is in the log.
+- **A quarantined message is kept whole,** once, as `quarantine/<sha384>` in the project's bucket. Delivering it again keeps it once. Nothing is lost, and nothing is in the log. The one exception is the reason `erased` ([below](#a-message-of-an-erased-tenant)).
 - **A message of more than 1 MiB is kept in parts.** One seal holds at most 1 MiB, so the writer seals such a message in parts of 1 MiB and writes each part's envelope to `quarantine/parts/<sha384>/<n>`. Its report at `quarantine/<sha384>` has no `sealed` member: its `parts` member lists the parts in order, each with `n`, `size` and `sha384`. Part `n` opens at the address of the message followed by `/<n>`. Joined in order, the parts are the message, and their size and SHA-384 are the report's `size` and `sha384`.
 - **A refusal never blocks the log.** The writer acknowledges the message and carries on. The seal entry of the batch says how many it refused and why (`refused_by`).
 - **No tool re-emits a quarantined message yet.** This runbook finds, keeps and explains. It does not release.
@@ -37,6 +37,15 @@ For `schema`, the report's `path` holds only names that the action's schema decl
 | `action` | The catalogue lacks the record's action | Publish the catalogue with the action before its emitters run ([0004](../decisions/0004-the-record-format.md)). A field the catalogue does not know yet is refused as `schema`, with the same fix. |
 | `release` | The record's `metadata.product.version` is not a semantic version. A release newer than the catalogue's is not refused ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)). | Find the emitter. A bug is the product's. |
 | `emitter` | The component and scope in the record are not the emitter that the transport names. **All messages of that emitter are refused**, although every call of the product succeeded. A record of a verified workload caller is refused the same way when its emitter is not listed to write one ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). | Give the emitter and the transport's driver (`--emitter`) the same name. For a workload caller, list the emitter. |
+| `erased` | The tenant is on the installation's list of erased tenants, so nothing of it can be sealed | [Below](#a-message-of-an-erased-tenant). Act at once: the content of these messages is not kept. |
+
+### A message of an erased tenant
+
+The keys of a tenant that left are erased, and the list `AuditErasure` says so ([0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)). The report at `quarantine/<sha384>` then has neither `sealed` nor `parts`. It says `"content": "erased"`, and holds the digest, the size, the id and the reason. A message that was refused for another reason and belongs to such a tenant is kept in the same way.
+
+1. **Read the tenant** in the report, and find its line in the reviewed `AuditErasure` document.
+2. **The tenant has left:** the product still sends records of it. Tell the owner of the product to stop. Nothing else is needed.
+3. **The tenant has not left:** the list is wrong, and each new record of the tenant is lost. Stop the product's emitters or the writer, so that the messages wait in the stream, and call the owner of the installation. Delete no wraps. A running seal host never takes a line back, so the owner decides on a corrected list, a start of the seal hosts with it, and then a start of the writers, which remember the refusal.
 
 ## Steps
 

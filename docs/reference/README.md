@@ -13,7 +13,7 @@ Reference pages say what the [decision records](../decisions/README.md) fix, in 
 | [Writer state](writer-state.md) | The state object, the id segments, the clock rules, the arithmetic | [0008](../decisions/0008-the-log.md) |
 | [Usage event](usage-event.md) | The attributes of a usage event and the rules of its time | [0006](../decisions/0006-the-usage-class.md), [0007](../decisions/0007-meters.md), [0033](../decisions/0033-the-writer-republishes-accepted-usage-on-a-consumption-stream.md), [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md) |
 | [`audit verify`](audit-verify.md) | What the command checks and the closed reasons | [0009](../decisions/0009-witnesses-and-verification.md), [0014](../decisions/0014-the-front-the-console-page-and-audit-verify.md) |
-| [Configuration kinds](config-kinds.md) | The four kinds and their fields | [0015](../decisions/0015-configuration-kinds.md) |
+| [Configuration kinds](config-kinds.md) | The five kinds and their fields | [0015](../decisions/0015-configuration-kinds.md), [0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md) |
 | [Compliance profiles](compliance-profiles.md) | The five profiles, their floors and clauses | [0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md) |
 | [Threat model](threat-model.md) | The threats audit is designed against | all |
 | [Telemetry and alerts](telemetry-and-alerts.md) | What the pieces publish and what to alert on | [0005](../decisions/0005-the-security-class.md), [0008](../decisions/0008-the-log.md) |

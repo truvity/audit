@@ -79,9 +79,49 @@ A log entry is an envelope in clear plus the sealed record.
 
 The envelope leaves out `metadata.event_code`. Apart from the stamps, it is a projection of the record that the writer computes before sealing. A component that opens an entry checks that the two agree. A usage entry, in the usage log, has the same form: the event's `id`, the record's `metadata.uid` and `metadata.tenant_uid`, the time of use, the event `type` in clear, the writer's stamps, and the event sealed at `[scope, tenant or "-", "audit-entry", "<project>/usage/<log>/<uid>/<n>"]` ([usage event](usage-event.md#the-entry-in-the-usage-log), [0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)).
 
-The leaf of the tree is the hash of the whole entry, ciphertext included. **Open: the byte layout of an entry** (envelope, nonce, ciphertext) is defined by the writer's code in sluis today. It is written down here when the writer moves.
+The leaf of the tree is the hash of the whole entry, ciphertext included. [The bytes of an entry](#the-bytes-of-an-entry) says exactly which bytes these are.
 
 A **seal entry** ends each batch of each log; the usage log's counts its usage entries as `records`, lists in `void` the held usage events of a refused message ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)), and the refusals are counted in the audit log's alone. It is in clear and is not a tenant's record: the record count, the count of refused messages, and for each reason how many (`refused_by`), the writer instance, the observed clock offset, and `time_checks`: `{"run": true}`, or `{"run": false, "why": "unobserved" | "unsynchronised" | "stepped"}`. A writer under a lease also names the epoch of its lease in `writer.epoch` ([writer state](writer-state.md#the-lease-and-its-epoch)).
+
+## The bytes of an entry
+
+An entry is one JSON object as RFC 8785 canonical JSON: UTF-8, the members sorted, no white space and no line end. It is at most 65,535 octets. In its bundle it stands after its length, two octets, big-endian ([`tlog-tiles`](https://c2sp.org/tlog-tiles)). Its leaf hash is SHA-256 over the octet `0x00` and the entry, as RFC 9162 has it for a tree of SHA-256.
+
+The member `entry` names the kind. Every time is in milliseconds and every number is an integer.
+
+| Member | `record` | `usage` | `seal` |
+|---|---|---|---|
+| `time` | the record's time | the record's time, which is the time of use | |
+| `metadata.uid` | the record's id | the record's id | |
+| `metadata.tenant_uid` | the tenant; absent when the record names none | the same | |
+| `class_uid`, `activity_id`, `status_id`, `actor.user.type_id` | the record's | | |
+| `id` | | the event's id, `<uid>/<n>` | |
+| `type` | | the meter | |
+| `sealed` | the sealed record | the sealed event | |
+| `writer.instance`, `writer.recorded_at` | the writer's stamps | the same | the same |
+| `writer.epoch` | | | the epoch of the lease; absent without a lease |
+| `records`, `duplicates`, `refused` | | | the counts of the batch |
+| `refused_by` | | | a list of `{"count": n, "reason": word}`, sorted by the reason; absent when the batch refused nothing |
+| `clock` | | | `{"observed": false}`, or `{"observed": true, "offset_us": n, "synced": true or false}` |
+| `time_checks` | | | `{"run": true}`, or `{"run": false, "why": word}` |
+| `void` | | | a list of event ids, sorted; in the usage log only, and absent when the batch voided nothing |
+
+An empty cell means that the kind never has the member. A reader refuses an entry of a kind it does not know, and does not skip it in silence.
+
+**`sealed`** is standard base64 with padding (RFC 4648, section 4) of an envelope of [atoom's `seal` block](https://github.com/truvity/atoom/blob/master/blocks/seal/docs/seal-block.md#the-envelope):
+
+| Octets | Holds |
+|---|---|
+| 1 | The version of the envelope, `0x01` |
+| 1 | The code of the purpose. `evidence` is `0x02`. |
+| 4 | The generation of the data key, big-endian |
+| 12 | The nonce |
+| the rest, less 16 | The ciphertext: AES-256-GCM under the data key |
+| 16 | The tag |
+
+The authenticated data is `atoom-seal-v1`, then the first 6 octets of the envelope, then each part of the address after its length in 2 octets, big-endian. The parts of the address are those of [the table above](#the-entry-in-a-log). The plaintext is the canonical record, or the usage event as its message carried it.
+
+**Examples.** [`entry-vectors.json`](../../writer/internal/writerd/testdata/entry-vectors.json) holds an example of every kind, with the data key, the address and the plaintext of the sealed ones, and the leaf hash. A test holds the writer to them, and opens each one as this page says, without atoom's code. An example that is published does not change: a log that exists keeps its bytes. A new form of an entry needs a decision record.
 
 ## Pseudonyms
 

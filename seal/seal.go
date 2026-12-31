@@ -17,7 +17,10 @@ import (
 	"strconv"
 	"strings"
 
+	"connectrpc.com/connect"
+
 	atoomseal "atoom.id/blocks/seal"
+	"atoom.id/common/refusal"
 	"atoom.id/key/purpose"
 	atoomsocket "atoom.id/socket"
 )
@@ -431,7 +434,7 @@ func (c Callers) Allow() atoomsocket.Allow {
 // Rules are the block's rules: the role and the project of the caller's identity, as the socket or the network listener proved it, decide
 // each call (Installation.Decide). A call with no caller, or from an identity with no role, is refused. A caller that has made its share
 // of new data keys may use those that exist and make none (Limits; nil is no limit).
-func (c Callers) Rules(in Installation, limits *Limits) atoomseal.Rules {
+func (c Callers) Rules(in Installation, limits *Limits, erased Erased) atoomseal.Rules {
 	return atoomseal.RulesFunc(func(ctx context.Context, r atoomseal.Request) (atoomseal.Decision, error) {
 		caller, ok := c.of(ctx)
 		if !ok {
@@ -441,6 +444,9 @@ func (c Callers) Rules(in Installation, limits *Limits) atoomseal.Rules {
 			return atoomseal.Decision{}, errors.New("audit-seal: the caller has no role")
 		}
 		d, err := in.Decide(caller, r)
+		if err == nil && erased != nil && erased(r.Scope, r.Purpose) {
+			return atoomseal.Decision{}, refusal.New(connect.CodePermissionDenied, ReasonErased, "")
+		}
 		if err == nil && d.MayCreate && !limits.MayMakeKey(c.Name(ctx)) {
 			d.MayCreate = false
 		}

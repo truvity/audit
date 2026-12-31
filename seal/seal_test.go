@@ -194,7 +194,7 @@ func TestRulesNeedAPeer(t *testing.T) {
 	if err := c.Add("10001=writer:project-a"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Rules(seal.Installation{Scope: "example"}, nil).Decide(context.Background(), atoomseal.Request{Op: atoomseal.OpSign, Purpose: seal.PurposeLog}); err == nil {
+	if _, err := c.Rules(seal.Installation{Scope: "example"}, nil, nil).Decide(context.Background(), atoomseal.Request{Op: atoomseal.OpSign, Purpose: seal.PurposeLog}); err == nil {
 		t.Fatal("a call with no peer was allowed")
 	}
 }

@@ -18,7 +18,7 @@ What the pieces publish, and what to alert on. **This page is a proposal**, but 
 | `audit.transport.spool.depth` | gauge | | Messages waiting. The total is the sum over spools. An alert on one spool reads the maximum. |
 | `audit.writer.checkpoint.age` | gauge | `kind` | Seconds since the latest checkpoint. An idle log signs nothing, so this alone is not a fault. Read it with the spool depth. |
 | `audit.writer.sealed` | counter | `kind` | Batches sealed |
-| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined, by [reason](../runbooks/handle-quarantine.md#the-reasons) |
+| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined, by [reason](../runbooks/handle-quarantine.md#the-reasons), `erased` among them |
 | `audit.writer.duplicates` | counter | | Messages dropped as repeats |
 | `audit.writer.state.bytes` | gauge | | The size of the state object. The writer warns from 1.5 MiB. |
 | `audit.writer.clock.trusted` | gauge | | 1 while the clock is trusted, 0 when it is not |
@@ -40,6 +40,7 @@ What the pieces publish, and what to alert on. **This page is a proposal**, but 
 | Clock not trusted | `audit.writer.clock.trusted` is 0 for 30 minutes | The writer's time checks do not run | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | State large | State bytes pass 1.5 MiB | No trusted clock for a long time | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | Quarantine | `audit.writer.refused` increases | Messages are kept whole and wait for a decision | [Handle quarantine](../runbooks/handle-quarantine.md) |
+| Erased tenant | `audit.writer.refused` increases with the reason `erased` | A product still sends records of a tenant that left, or the list of erased tenants is wrong. Their content is not kept, so act at once ([0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)) | [Handle quarantine](../runbooks/handle-quarantine.md#a-message-of-an-erased-tenant) |
 | Lost facts | `audit.emit.lost` increases | Best-effort facts failed to deliver | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | Index behind | Lag p99 is above the operator's bound | The indexer fails or is slow | [Rebuild the index](../runbooks/rebuild-the-index.md) |
 | Verification failed | A scheduled `audit verify` fails | An incident | [Investigate a failed verification](../runbooks/investigate-a-failed-verification.md) |

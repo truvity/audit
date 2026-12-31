@@ -44,6 +44,8 @@ Each `--caller` gives an identity a role and a project: `UID=ROLE:PROJECT` on th
 
 `PublicKey` names no project, because the log key is the installation's. A project has at most one writer.
 
+**The keys of a tenant that left stay erased** ([0048](../docs/decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)). The installation's `AuditErasure` document lists such tenants ([config kinds](../docs/reference/config-kinds.md#auditerasure)). A `Seal` or a `Mac` under a listed key is refused with `permission_denied`, reason `erased`. No key is opened or made for it, also when an old backup has put its wraps back into the store. A caller hears `erased` only for a call that its role and project allow.
+
 Every other call is refused (`permission_denied`, reason `rule`): the writer's `Open` above all, and `Rotate`, `Erase`, `Rewrap` and `MarkCompromised` for every role. `Capabilities` names the purposes only and answers every admitted caller.
 
 Some uids are refused at the start, for any role: `0` (root), `65534` (the overflow uid), and audit-seal's own uid, whose process could otherwise read the keys audit-seal holds or trace it ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md), [0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). The ServiceAccounts refused on the network are in [On the network](#on-the-network).
@@ -76,6 +78,7 @@ audit-seal serve --socket PATH [--socket-gid GID] [--socket-mode MODE] --caller 
                    --caller CANONICAL=ROLE:PROJECT [--caller CANONICAL=ROLE:PROJECT]... )
                  --installation NAME --scope SCOPE [--pseudonym-label PROJECT=LABEL]...
                  [--caller-calls-per-second N] [--caller-new-keys-per-hour N]
+                 --config-dir DIR | --source-appconfig APP/ENV
                  --key-driver software --key-dir DIR
                | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
                  --store-driver dynamodb --dynamodb-table NAME
@@ -88,6 +91,7 @@ audit-seal version
 - **`--installation`** names the installation in every wrap's key derivation. It says the environment and the scope, such as `prod-example`, and every replica of the seal host names the same. Where installations share a wrapping key, no two may have one name, so that a wrap of one does not open in another's store ([0032](../docs/decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). It is fixed before the first wrap: a seal host that names another value cannot open the wraps it made. On the network it is also in the audience of the tokens, so it is written like a project's name: lower-case letters, digits, `-`, `_` and `.`.
 - **`--scope`** is the scope that the installation serves, as the `AuditLog` documents of its projects name it. Every address and every origin must name it.
 - **`--pseudonym-label PROJECT=LABEL`** declares the domain label of a project's pseudonyms, as its emitter is configured ([0018](../docs/decisions/0018-the-pseudonym-domain-label-is-the-products.md)). It is required for each project with an emitter, and refused for one without. No two projects have the same label.
+- **`--config-dir` or `--source-appconfig`**, exactly one, is where the `AuditErasure` document is read: `audit-erasure.json` in a directory, or the profile `audit-erasure` of an AppConfig application and environment, which the cloud role of the seal host must be allowed to read. audit-seal does not start without a valid one of its own scope; while nobody has left, the document lists no tenant. It follows the source while it runs. A document that is refused, or a source that does not answer, leaves the list in force, with an error in the log.
 - **The key driver** is atoom's `key/awskms` or `key/software`, linked in the process. `key/awskms` never makes a key: the deployment makes the wrapping key (ECC_NIST_P384, key agreement) and the log key (ECC_NIST_P256, sign), found by `alias/<prefix>/<purpose>` or named by `--kms-key`. The two replicas of an installation use the same KMS keys, so each opens the wraps the other made. With `key/software` each replica has its own wrapping key, and one cannot open the wraps of the other.
 - **One wrapping key for each cloud environment** ([0032](../docs/decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). The seal hosts of the installations in an environment may name the same KMS key with `--kms-key wrapping=<key>`; the `log` key is the installation's (`--kms-key log=<key>`, or its alias). Each installation keeps its own store of wraps, which only its seal host may read. The KMS key's purpose is `wrapping`: `--kms-key evidence=<key>` is refused, because an `evidence` key is a data key in the store of wraps.
 - **Every wrap is a proven wrap** (atoom's [proven wraps](https://atoom.id/blocks/seal)): it says which seal host's wrapping key made it, and one that names no key this host trusts does not open. A person who can write to the store, and nothing else, cannot plant a data key of their own there. No flag chooses the older form, and a wrap of the older form is never opened. An open of a data key asks the key driver for two key agreements, under the same right as before.
@@ -157,6 +161,7 @@ With `--issuer`, in place of `--token-issuer`, the seal host accepts workload to
 
 - A table of every role, every call of the block and every purpose, decided by the rules; and for each call the addresses, origins and labels of the caller's own project and of others.
 - The limits: a caller that makes too many calls or keys is refused, and another caller goes on.
+- A tenant on the list of the erased, with its wraps still in the store: no seal and no pseudonym, and no new key. A longer list is taken while the host serves, a shorter one is not, and a host with no list, or the list of another scope, does not start.
 - A store that declares lossy durability, or none, refused at the start.
 - A host whose memory cannot be protected, refused before a key is made; and swap that appears later ends the serving.
 - End to end over real UNIX sockets, with `key/software` and a strict in-memory store served beside it: the writer signs, seals in a tenant's scope and its own, and is refused `Open`; an emitter hashes and is refused the rest; a uid with no role is refused at the socket; and what the writer sealed opens under the same keys and wraps.

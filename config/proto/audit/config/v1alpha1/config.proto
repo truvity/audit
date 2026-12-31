@@ -1,4 +1,4 @@
-// The four configuration kinds of audit (records 0015, 0020, 0023 and 0041; docs/reference/config-kinds.md).
+// The five configuration kinds of audit (records 0015, 0020, 0023, 0041 and 0048; docs/reference/config-kinds.md).
 //
 // A document of a kind is a plain document, one JSON object with the members kind, seq and payload, and no signature. Its payload is
 // a JSON object that maps the id of each item to the item. The item is the JSON form of the message below, with the field names as
@@ -130,4 +130,24 @@ message Meter {
   repeated string outcomes = 5;
   // Whether it is retired: it can be read from old events, and no release emits it.
   bool retired = 6;
+}
+
+// AuditErasure is the kind AuditErasure: one document for each installation, with the one item `default` (record 0048). It lists the
+// tenants whose data keys are erased. Lines are only added: a tenant or a purpose that was once there stays.
+message AuditErasure {
+  // The scope's name. It must equal the seal host's scope.
+  string scope = 1;
+  // The tenants that left: each once. Empty when none has.
+  repeated ErasedTenant tenants = 2;
+}
+
+// ErasedTenant is a tenant and the purposes whose data keys are erased: at least one. Each holds the day it was decided, YYYY-MM-DD,
+// for the reader of the document. The erasure holds from the moment the document is in force, whatever the day.
+message ErasedTenant {
+  // The tenant's id, as `metadata.tenant_uid` of its records. It is never used again.
+  string tenant = 1;
+  // Its `pseudonym` keys: no pseudonym of its people can be made or matched again.
+  string pseudonym = 2;
+  // Its `evidence` keys: none of its entries opens again. Set only beside `pseudonym`.
+  string evidence = 3;
 }

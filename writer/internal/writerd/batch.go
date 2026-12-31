@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	sealv1alpha1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	"atoom.id/common/refusal"
 	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
 
 	audit "github.com/truvity/audit/emitter"
@@ -30,10 +31,39 @@ type accepted struct {
 	usage  []usageEvent // its usage events; none for a bare record
 }
 
-// processBatch handles one batch of deliveries to the end: it sorts them into duplicates, refusals and records,
+// processBatch handles one batch of deliveries to the end (sortAndWrite). When the seal host answers that the evidence keys of a tenant
+// are erased, the batch is sorted again, now with that tenant known, and its messages are refused as any other (record 0048): they can
+// never be sealed, and must not stop the log for the others. Each turn learns one tenant more, so the turns end.
+func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Delivery) error {
+	for {
+		err := s.sortAndWrite(ctx, ds)
+		var e *erasedError
+		if !errors.As(err, &e) || s.erased[e.tenant] {
+			return err
+		}
+		slog.Error("the evidence keys of a tenant are erased and its records still come: they are refused, and their content is not kept", "tenant", e.tenant)
+		s.erased[e.tenant] = true
+	}
+}
+
+// erasedReason is the reason of the seal host for a call under a key that is erased (the seal module's ReasonErased).
+const erasedReason = "erased"
+
+// erasedError is a Seal that the seal host refused because the evidence keys of the tenant are erased. The tenant "" is never erased.
+type erasedError struct {
+	tenant string
+	err    error
+}
+
+func (e *erasedError) Error() string {
+	return "the evidence keys of the tenant are erased: " + e.err.Error()
+}
+func (e *erasedError) Unwrap() error { return e.err }
+
+// sortAndWrite handles one batch of deliveries: it sorts them into duplicates, refusals and records,
 // seals the records, writes the log, and only then acknowledges every delivery of the batch. A failure before the
 // first object is written is returned plain, and the stream is opened again; one after it is fatal.
-func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Delivery) error {
+func (s *Server) sortAndWrite(ctx context.Context, ds []*transportv1alpha1.Delivery) error {
 	now := s.now()
 	nowMS := now.UnixMilli()
 	trust := s.clockTrust(now)
@@ -63,7 +93,7 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		if s.slowAttempts(m.GetId()) >= maxSlowAttempts {
 			rej = &rejection{reasonSchema, "record"}
 		} else {
-			info, rec, usage, rej = s.chk.message(m.GetId(), d.GetEmitter(), m.GetPayload(), s.usage != nil, nowMS, trust.ok)
+			info, rec, usage, rej = s.chk.message(m.GetId(), d.GetEmitter(), m.GetPayload(), s.usage != nil, s.erased, nowMS, trust.ok)
 		}
 		if rej != nil && rej.Reason == reasonRetry && rej.Path == pathStuck {
 			// Validations that timed out are still running (the engine, or the board's CPU, is stuck). No attempt is charged to
@@ -299,6 +329,9 @@ const quarantinePart = 1 << 20
 // driver's request limit can refuse it. The report is written last and lists the parts in order, each with its size and
 // its own SHA-384, in the member "parts", with no "sealed". The parts joined in order are the message, whose size and
 // SHA-384 the report holds. A report is there only when all its parts are; a part that a delivery before wrote is kept.
+//
+// Of a tenant whose evidence keys are erased nothing can be sealed (record 0048). The report then holds the member "content" with the word
+// "erased", and neither "sealed" nor "parts": the message is not kept, and its digest is.
 func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) error {
 	m := r.d.GetMessage()
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
@@ -313,13 +346,16 @@ func (s *Server) quarantine(ctx context.Context, r refusedMessage, nowMS int64) 
 		"at": nowMS, "emitter": bounded(r.d.GetEmitter()), "path": r.rej.Path, "reason": r.rej.Reason,
 		"sha384": name, "size": int64(len(raw)), "uid": bounded(m.GetId()),
 	}
-	if len(raw) <= quarantinePart {
+	switch {
+	case s.erased[tenant]:
+		report["content"] = "erased"
+	case len(raw) <= quarantinePart:
 		envelope, err := s.seal(ctx, tenant, quarantineKind, id, raw)
 		if err != nil {
 			return fmt.Errorf("seal a refused message: %w", err)
 		}
 		report["sealed"] = base64.StdEncoding.EncodeToString(envelope)
-	} else {
+	default:
 		parts, err := s.quarantineParts(ctx, tenant, id, name, raw)
 		if err != nil {
 			return err
@@ -449,6 +485,9 @@ func (s *Server) seal(ctx context.Context, tenant, kind, id string, plaintext []
 		Address:   SealAddress(s.cfg.Scope, tenant, kind, id),
 		Plaintext: plaintext,
 	}))
+	if reason, ok := refusal.Reason(err); ok && reason == erasedReason && tenant != "" {
+		return nil, &erasedError{tenant, err}
+	}
 	if err != nil {
 		return nil, err
 	}

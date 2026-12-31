@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -21,19 +22,21 @@ import (
 // Kind is a configuration kind: the name that the `kind` member of its documents carries.
 type Kind string
 
-// The four kinds of audit (record 0015).
+// The kinds of audit (records 0015 and 0048).
 const (
 	KindAuditLog       Kind = "AuditLog"
 	KindAuditCatalogue Kind = "AuditCatalogue"
 	KindAuditWitnesses Kind = "AuditWitnesses"
 	KindMeter          Kind = "Meter"
+	KindAuditErasure   Kind = "AuditErasure"
 )
 
-// Kinds are the four kinds, in the order a loader reads them.
-var Kinds = []Kind{KindAuditLog, KindAuditCatalogue, KindAuditWitnesses, KindMeter}
+// Kinds are the five kinds, in the order a loader reads them.
+var Kinds = []Kind{KindAuditLog, KindAuditCatalogue, KindAuditWitnesses, KindMeter, KindAuditErasure}
 
 // Name is the name the document of the kind is read by through the source port: the kebab-case form of the kind. The file driver
-// serves it from `<name>.json` (audit-log.json, audit-catalogue.json, audit-witnesses.json, meter.json).
+// serves it from `<name>.json` (audit-log.json, audit-catalogue.json, audit-witnesses.json, meter.json,
+// audit-erasure.json).
 func (k Kind) Name() string {
 	switch k {
 	case KindAuditLog:
@@ -44,11 +47,13 @@ func (k Kind) Name() string {
 		return "audit-witnesses"
 	case KindMeter:
 		return "meter"
+	case KindAuditErasure:
+		return "audit-erasure"
 	}
 	return ""
 }
 
-// DefaultItem is the id of the one item of an AuditLog and of an AuditCatalogue.
+// DefaultItem is the id of the one item of an AuditLog, of an AuditCatalogue and of an AuditErasure.
 const DefaultItem = "default"
 
 // Invalid is a payload that does not fit its kind: the kind, the item, the field and the rule. It never holds a value of the document
@@ -127,6 +132,8 @@ func unmarshal(kind Kind, it item, m proto.Message) error {
 var (
 	// segmentRE: a project, a scope or a log id; each is a segment of an origin and of a path in the bucket.
 	segmentRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	// tenantRE: a tenant's id, one part of an address (the writer's rule of metadata.tenant_uid), but for "-", "." and "..".
+	tenantRE = regexp.MustCompile(`^[a-z0-9._-]{1,128}$`)
 	// driverRE: the name of a blob driver.
 	driverRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	// nameRE: a bucket's name, a role, a product name: printable ASCII without a space.
@@ -421,4 +428,63 @@ func decodeMeters(payload []byte) (map[string]*configv1alpha1.Meter, error) {
 		out[it.id] = m
 	}
 	return out, nil
+}
+
+// decodeAuditErasure reads the one item `default` of an AuditErasure (record 0048). That no line of the document in force is missing is
+// checked on the set (CheckErasure).
+func decodeAuditErasure(payload []byte) (*configv1alpha1.AuditErasure, error) {
+	its, err := items(KindAuditErasure, payload)
+	if err != nil {
+		return nil, err
+	}
+	if len(its) != 1 || its[0].id != DefaultItem {
+		return nil, &Invalid{Kind: KindAuditErasure, Rule: "the document has exactly one item, default"}
+	}
+	e := &configv1alpha1.AuditErasure{}
+	if err := unmarshal(KindAuditErasure, its[0], e); err != nil {
+		return nil, err
+	}
+	c := &checker{kind: KindAuditErasure, item: DefaultItem}
+	c.match("scope", e.GetScope(), segmentRE, "must be 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit")
+	day := func(field, v string) {
+		if _, err := time.Parse(time.DateOnly, v); v != "" && err != nil {
+			c.fail(field, "must be a day, YYYY-MM-DD")
+		}
+	}
+	seen := make(map[string]bool, len(e.GetTenants()))
+	for i, t := range e.GetTenants() {
+		f := fmt.Sprintf("tenants[%d]", i)
+		id := t.GetTenant()
+		c.match(f+".tenant", id, tenantRE, "must be a tenant's id: 1 to 128 lower-case letters, digits, '-', '_' and '.'")
+		if id == "-" || id == "." || id == ".." {
+			c.fail(f+".tenant", "is not a tenant's id")
+		}
+		if seen[id] {
+			c.fail(f+".tenant", "is listed twice")
+		}
+		seen[id] = true
+		if t.GetPseudonym() == "" {
+			c.fail(f+".pseudonym", "is required: the pseudonym keys of a tenant go first")
+		}
+		day(f+".pseudonym", t.GetPseudonym())
+		day(f+".evidence", t.GetEvidence())
+	}
+	return e, c.err
+}
+
+// CheckErasure refuses next when a tenant or a purpose that prev lists is missing from it: an erasure is never taken back (record 0048).
+// The days may be corrected. A nil prev lists nothing. The error is an *Invalid, and it names no tenant.
+func CheckErasure(prev, next *configv1alpha1.AuditErasure) error {
+	now := make(map[string]*configv1alpha1.ErasedTenant, len(next.GetTenants()))
+	for _, t := range next.GetTenants() {
+		now[t.GetTenant()] = t
+	}
+	for i, t := range prev.GetTenants() {
+		n := now[t.GetTenant()]
+		if n == nil || t.GetPseudonym() != "" && n.GetPseudonym() == "" || t.GetEvidence() != "" && n.GetEvidence() == "" {
+			return &Invalid{Kind: KindAuditErasure, Item: DefaultItem, Field: "tenants",
+				Rule: fmt.Sprintf("line %d of the document before is not there any more: an erasure is never taken back", i)}
+		}
+	}
+	return nil
 }

@@ -35,7 +35,7 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Profile** (compliance) | A floor that a standard sets, as a data file ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)). |
 | **Project** | One emitting unit of a scope, with its own bucket, writer, log keys and stream. |
 | **Pseudonym** | A keyed stand-in for a person, `p1.<epoch>.<value>`, made under the tenant's `pseudonym` key. |
-| **Quarantine** | The place in a project's bucket where a refused message is kept whole. |
+| **Quarantine** | The place in a project's bucket where a refused message is kept whole. Of a tenant whose keys are erased only a report is kept. |
 | **Reader** | The piece that serves the audit API. |
 | **Scope** | The unit of keys and policy: one vendor and one client company. One audit serves one scope. |
 | **Seal** (verb) | To encrypt a record under a tenant's key through atoom's `seal` block. Also the batch's seal: the signing of a checkpoint. |

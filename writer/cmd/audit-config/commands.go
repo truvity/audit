@@ -15,12 +15,12 @@ import (
 // inMax bounds the bytes of a file that render reads: the bound of a document that the loader reads (3 MiB).
 const inMax = 3 << 20
 
-// kindOf is the kind of a --kind flag: one of audit's four kinds.
+// kindOf is the kind of a --kind flag: one of audit's kinds.
 func kindOf(s string) (config.Kind, error) {
 	if k := config.Kind(s); slices.Contains(config.Kinds, k) {
 		return k, nil
 	}
-	return "", usage("--kind must be one of AuditLog, AuditCatalogue, AuditWitnesses or Meter")
+	return "", usage("--kind must be one of AuditLog, AuditCatalogue, AuditWitnesses, Meter or AuditErasure")
 }
 
 // readFile reads at most limit bytes of the file at path, and refuses a larger one.
@@ -40,8 +40,8 @@ func readFile(path string, limit int64) ([]byte, error) {
 	return b, nil
 }
 
-// host is the project and scope that an AuditLog must name, when they are given: the writer refuses an AuditLog of another project or
-// scope.
+// host is the project and scope that an AuditLog must name, and the scope that an AuditErasure must, when they are given: the writer and
+// the seal host refuse a document of another.
 type host struct{ project, scope string }
 
 // checkPayload checks a payload as the writer's loader and the writer's start check it: the rules of its kind (config.Decode), the
@@ -60,6 +60,10 @@ func checkPayload(kind config.Kind, payload []byte, h host) error {
 		}
 		if h.scope != "" && al.GetScope() != h.scope {
 			return fmt.Errorf("%w: auditlog: default.scope: is not the one of --scope", errRefused)
+		}
+	case config.KindAuditErasure:
+		if h.scope != "" && s.AuditErasure().GetScope() != h.scope {
+			return fmt.Errorf("%w: auditerasure: default.scope: is not the one of --scope", errRefused)
 		}
 	case config.KindAuditCatalogue:
 		if err := writerd.CheckCatalogue(published.CatalogueOf(s.AuditCatalogue())); err != nil {
@@ -83,6 +87,7 @@ type renderFlags struct {
 	in       string
 	seq      uint64
 	document bool
+	previous string
 	out      string
 	host     host
 }
@@ -91,13 +96,14 @@ func parseRender(args []string, stderr io.Writer) (renderFlags, error) {
 	var f renderFlags
 	var kind string
 	fs := newFlagSet("render", stderr)
-	fs.StringVar(&kind, "kind", "", "the kind of the document: AuditLog, AuditCatalogue, AuditWitnesses or Meter (required)")
+	fs.StringVar(&kind, "kind", "", "the kind of the document: AuditLog, AuditCatalogue, AuditWitnesses, Meter or AuditErasure (required)")
 	fs.StringVar(&f.in, "in", "", "the payload as it was reviewed (a JSON file), or with --document the plain document (required)")
 	fs.Var(seqFlag{&f.seq}, "seq", "the seq the document will carry: a positive integer below 2^53 (required with a payload)")
 	fs.BoolVar(&f.document, "document", false, "--in is a plain document {kind, seq, payload}: check it and its payload, and write nothing")
+	fs.StringVar(&f.previous, "previous", "", "the plain document that this one replaces: its seq must be lower, and an AuditErasure must hold every line of it")
 	fs.StringVar(&f.out, "out", "", "write the plain document {kind, seq, payload} to this file, such as audit-log.json (with a payload)")
 	fs.StringVar(&f.host.project, "project", "", "the project an AuditLog must name, as the writer's --project")
-	fs.StringVar(&f.host.scope, "scope", "", "the scope an AuditLog must name, as the writer's --scope")
+	fs.StringVar(&f.host.scope, "scope", "", "the scope an AuditLog or an AuditErasure must name, as the host's --scope")
 	if err := parse(fs, args); err != nil {
 		return f, err
 	}
@@ -136,12 +142,49 @@ func render(f renderFlags, stdout io.Writer) error {
 	if err := checkPayload(f.kind, p.Payload, f.host); err != nil {
 		return err
 	}
+	if f.previous != "" {
+		if err := follows(f.kind, f.previous, p); err != nil {
+			return err
+		}
+	}
 	if f.out != "" {
 		if err := writeFile(f.out, doc); err != nil {
 			return err
 		}
 	}
 	summary(stdout, f.kind, p)
+	return nil
+}
+
+// follows refuses a document that a host would not take after the one at path: a seq that is not higher, and an AuditErasure that takes back
+// a line. A running host checks the same against the document it holds; one that starts holds none, so this check belongs in the review of
+// every change.
+func follows(kind config.Kind, path string, next config.Plain) error {
+	b, err := readFile(path, inMax)
+	if err != nil {
+		return err
+	}
+	prev, err := config.ParseDocument(kind, b)
+	if err != nil {
+		return fmt.Errorf("%w: --previous: %w", errRefused, err)
+	}
+	if next.Seq <= prev.Seq {
+		return fmt.Errorf("%w: the seq is not higher than the one of --previous", errRefused)
+	}
+	if kind != config.KindAuditErasure {
+		return nil
+	}
+	was, err := config.Decode(kind, prev.Payload)
+	if err != nil {
+		return fmt.Errorf("%w: --previous: %w", errRefused, err)
+	}
+	is, err := config.Decode(kind, next.Payload)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errRefused, err)
+	}
+	if err := config.CheckErasure(was.AuditErasure(), is.AuditErasure()); err != nil {
+		return fmt.Errorf("%w: %w", errRefused, err)
+	}
 	return nil
 }
 

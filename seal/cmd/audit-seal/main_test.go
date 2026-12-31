@@ -156,13 +156,27 @@ func skipForbiddenUID(t *testing.T) {
 	}
 }
 
+// What the tests seal and sign (record 0047): the scope of the installation, a checkpoint of a log of project-a, and the address of a record
+// of project-a under the key of a tenant ("" is the scope's own).
+const (
+	testScope      = "example"
+	testCheckpoint = "audit.example.org/example/project-a/audit/main\n1\nroot\n"
+)
+
+func addrOf(tenant string) []string {
+	if tenant == "" {
+		tenant = "-"
+	}
+	return []string{testScope, tenant, "audit-entry", "project-a/audit/main/record-1"}
+}
+
 // calls are one of each call of the block, under each of audit's purposes, as a caller sends them. evidence names the envelope that
 // Open is asked to open.
 func calls(c sealv1alpha1connect.SealServiceClient, evidence []byte) map[string]func(context.Context) error {
-	addr := []string{"example-a", "project-a", "audit", "record-1"}
+	addr := []string{testScope, "example-a", "audit-entry", "project-a/audit/main/record-1"}
 	return map[string]func(context.Context) error{
 		"sign/log": func(ctx context.Context) error {
-			_, err := c.Sign(ctx, connect.NewRequest(&sealv1.SignRequest{Purpose: seal.PurposeLog, Content: []byte("checkpoint")}))
+			_, err := c.Sign(ctx, connect.NewRequest(&sealv1.SignRequest{Purpose: seal.PurposeLog, Content: []byte(testCheckpoint)}))
 			return err
 		},
 		"public_key/log": func(ctx context.Context) error {
@@ -234,14 +248,14 @@ func TestServeOverASocket(t *testing.T) {
 	store := newTestStore(storev1alpha1.Durability_DURABILITY_STRICT)
 	storeSock := filepath.Join(dir, "store.sock")
 	serveStore(t, store, storeSock)
-	base := []string{"--installation", "example-a", "--key-driver", "software", "--key-dir", keyDir,
+	base := []string{"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
 		"--store-driver", "socket", "--store-socket", storeSock}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
 	// The writer.
 	sock := filepath.Join(dir, "seal.sock")
-	w := startSeal(t, sock, append(base, "--caller", ownUID()+"=writer")...)
+	w := startSeal(t, sock, append(base, "--caller", ownUID()+"=writer:project-a")...)
 	c := sealClient(sock)
 	pk, err := c.PublicKey(ctx, connect.NewRequest(&sealv1.PublicKeyRequest{Purpose: seal.PurposeLog}))
 	if err != nil {
@@ -251,7 +265,7 @@ func TestServeOverASocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content := []byte("example-a/project-a\n1\nroot\n")
+	content := []byte(testCheckpoint)
 	sig, err := c.Sign(ctx, connect.NewRequest(&sealv1.SignRequest{Purpose: seal.PurposeLog, Content: content}))
 	if err != nil {
 		t.Fatal(err)
@@ -260,10 +274,9 @@ func TestServeOverASocket(t *testing.T) {
 	if ec, ok := pub.(*ecdsa.PublicKey); !ok || !ecdsa.VerifyASN1(ec, digest[:], sig.Msg.GetSignatureDer()) || sig.Msg.GetAlgorithm() != "ES256" {
 		t.Fatal("the checkpoint signature does not verify under the log key as ES256")
 	}
-	addr := []string{"example-a", "project-a", "audit", "record-1"}
 	sealed := map[string][]byte{}
 	for _, scope := range []string{"example-a", ""} {
-		res, err := c.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: scope, Address: addr, Plaintext: []byte("record of " + scope)}))
+		res, err := c.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: scope, Address: addrOf(scope), Plaintext: []byte("record of " + scope)}))
 		if err != nil {
 			t.Fatalf("seal in %q: %v", scope, err)
 		}
@@ -284,7 +297,7 @@ func TestServeOverASocket(t *testing.T) {
 	}
 
 	// An emitter, over the same keys and store.
-	e := startSeal(t, sock, append(base, "--caller", ownUID()+"=emitter")...)
+	e := startSeal(t, sock, append(base, "--caller", ownUID()+"=emitter:project-a", "--pseudonym-label", "project-a=example-pseudonym-v1")...)
 	mac := func(gen uint32) []byte {
 		t.Helper()
 		res, err := c.Mac(ctx, connect.NewRequest(&sealv1.MacRequest{Purpose: seal.PurposePseudonym, Scope: "example-a", Label: "example-pseudonym-v1", Input: []byte("subject"), Generation: gen}))
@@ -303,7 +316,7 @@ func TestServeOverASocket(t *testing.T) {
 
 	// A uid with no role: refused at the socket, before the rules.
 	other := strconv.Itoa(os.Getuid() + 1)
-	o := startSeal(t, sock, append(base, "--caller", other+"=writer")...)
+	o := startSeal(t, sock, append(base, "--caller", other+"=writer:project-a")...)
 	checkCalls(t, "no role", c, sealed["example-a"], map[string]string{
 		"sign/log": "permission_denied/caller", "public_key/log": "permission_denied/caller", "seal/evidence": "permission_denied/caller",
 		"open/evidence": "permission_denied/caller", "mac/pseudonym": "permission_denied/caller", "rotate/evidence": "permission_denied/caller",
@@ -313,7 +326,7 @@ func TestServeOverASocket(t *testing.T) {
 	o.stop()
 
 	// What the writer sealed opens under the same key driver and store, for a host whose rules allow it: the wraps were kept.
-	opened := openWith(t, keyDir, storeSock, addr, sealed)
+	opened := openWith(t, keyDir, storeSock, addrOf, sealed)
 	for scope, pt := range opened {
 		if string(pt) != "record of "+scope {
 			t.Fatalf("the envelope of %q opened to another value", scope)
@@ -323,7 +336,7 @@ func TestServeOverASocket(t *testing.T) {
 
 // openWith hosts atoom's block over the same key directory and store with rules that allow everything, as the planned indexer's host
 // would for its Open, and opens each envelope.
-func openWith(t *testing.T, keyDir, storeSock string, addr []string, sealed map[string][]byte) map[string][]byte {
+func openWith(t *testing.T, keyDir, storeSock string, addr func(scope string) []string, sealed map[string][]byte) map[string][]byte {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -348,7 +361,7 @@ func openWith(t *testing.T, keyDir, storeSock string, addr []string, sealed map[
 	c := sealv1alpha1connect.NewSealServiceClient(hc, "http://seal", call.ClientOptions()...)
 	out := map[string][]byte{}
 	for scope, env := range sealed {
-		res, err := c.Open(ctx, connect.NewRequest(&sealv1.OpenRequest{Items: []*sealv1.OpenItem{{Purpose: seal.PurposeEvidence, Scope: scope, Address: addr, Envelope: env}}}))
+		res, err := c.Open(ctx, connect.NewRequest(&sealv1.OpenRequest{Items: []*sealv1.OpenItem{{Purpose: seal.PurposeEvidence, Scope: scope, Address: addr(scope), Envelope: env}}}))
 		if err != nil {
 			t.Fatalf("open in %q: %v", scope, err)
 		}
@@ -371,8 +384,8 @@ func TestTheMemoryIsProtectedBeforeAKeyIsOpened(t *testing.T) {
 	}
 	storeSock, sock := filepath.Join(dir, "store.sock"), filepath.Join(dir, "seal.sock")
 	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), storeSock)
-	args := []string{"--installation", "example-a", "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "socket", "--store-socket", storeSock, "--caller", ownUID() + "=writer"}
+	args := []string{"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
+		"--store-driver", "socket", "--store-socket", storeSock, "--caller", ownUID() + "=writer:project-a"}
 
 	hardenProcess = func() (harden.Report, error) {
 		return harden.Report{}, &harden.StepError{Step: harden.StepMemoryLock, Err: errors.New("this host has swap")}
@@ -422,13 +435,13 @@ func TestRulesRefuseAPeerWithNoRole(t *testing.T) {
 	khc, kstop := atoomsocket.InProcess(ks.Handler())
 	defer kstop()
 	callers := seal.Callers{}
-	if err := callers.Add(strconv.Itoa(os.Getuid()+1) + "=writer"); err != nil {
+	if err := callers.Add(strconv.Itoa(os.Getuid()+1) + "=writer:project-a"); err != nil {
 		t.Fatal(err)
 	}
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys:     keyv1alpha1connect.NewKeyStoreServiceClient(khc, "http://key", call.ClientOptions()...),
 		Items:    storev1alpha1connect.NewItemServiceClient(atoomsocket.Client(storeSock), "http://store", call.ClientOptions()...),
-		Purposes: seal.Purposes(), Rules: callers.Rules(), Installation: "example-a",
+		Purposes: seal.Purposes(), Rules: callers.Rules(seal.Installation{Scope: testScope}, nil), Installation: "example-a",
 		Wraps: atoomseal.WrapsProven,
 	})
 	if err != nil {
@@ -475,7 +488,7 @@ func TestALossyStoreIsRefused(t *testing.T) {
 			serveStore(t, tc.store, storeSock)
 			sock := filepath.Join(dir, "seal.sock")
 			var stderr bytes.Buffer
-			code := run(context.Background(), []string{"serve", "--socket", sock, "--installation", "example-a", "--caller", "10001=writer",
+			code := run(context.Background(), []string{"serve", "--socket", sock, "--installation", "example-a", "--scope", testScope, "--caller", "10001=writer:project-a",
 				"--key-driver", "software", "--key-dir", keyDir, "--store-driver", "socket", "--store-socket", storeSock}, io.Discard, &stderr)
 			if code != 1 || !strings.Contains(stderr.String(), tc.want) {
 				t.Fatalf("exit %d, %q; want 1 and %q", code, stderr.String(), tc.want)
@@ -506,7 +519,7 @@ func TestDynamoDBIsLinked(t *testing.T) {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "seal.sock")
-	s := startSeal(t, sock, "--installation", "example-a", "--caller", ownUID()+"=writer", "--key-driver", "software", "--key-dir", keyDir,
+	s := startSeal(t, sock, "--installation", "example-a", "--scope", testScope, "--caller", ownUID()+"=writer:project-a", "--key-driver", "software", "--key-dir", keyDir,
 		"--store-driver", "dynamodb", "--dynamodb-table", "example-wraps")
 	res, err := sealClient(sock).Capabilities(context.Background(), connect.NewRequest(&sealv1.CapabilitiesRequest{}))
 	if err != nil || len(res.Msg.GetPurposes()) != 3 {
@@ -521,8 +534,8 @@ func TestDynamoDBIsLinked(t *testing.T) {
 func TestAWSKMSIsLinked(t *testing.T) {
 	dir := shortDir(t)
 	var stderr bytes.Buffer
-	code := run(context.Background(), []string{"serve", "--socket", filepath.Join(dir, "seal.sock"), "--installation", "example-a",
-		"--caller", "10001=writer", "--key-driver", "awskms", "--kms-alias-prefix", "example/audit", "--kms-key", "log=alias/example-log",
+	code := run(context.Background(), []string{"serve", "--socket", filepath.Join(dir, "seal.sock"), "--installation", "example-a", "--scope", testScope,
+		"--caller", "10001=writer:project-a", "--key-driver", "awskms", "--kms-alias-prefix", "example/audit", "--kms-key", "log=alias/example-log",
 		"--store-driver", "socket", "--store-socket", filepath.Join(dir, "store.sock")}, io.Discard, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "aws kms: no AWS in the tests") {
 		t.Fatalf("exit %d, %q", code, stderr.String())
@@ -530,7 +543,7 @@ func TestAWSKMSIsLinked(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	good := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--caller", "10001=writer", "--key-driver", "software",
+	good := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--caller", "10001=writer:project-a", "--key-driver", "software",
 		"--key-dir", "/tmp/keys", "--store-driver", "socket", "--store-socket", "/tmp/store.sock"}
 	with := func(drop []string, add ...string) []string {
 		var out []string
@@ -556,10 +569,18 @@ func TestUsage(t *testing.T) {
 	}{
 		"no socket":               {with([]string{"--socket"}), "one of --socket and --listen is required"},
 		"no installation":         {with([]string{"--installation"}), "--installation is required"},
+		"no scope":                {with([]string{"--scope"}), "--scope is required"},
+		"a scope of two parts":    {with([]string{"--scope"}, "--scope", "a/b"), "the scope is"},
+		"a caller of no project":  {with([]string{"--caller"}, "--caller", "10001=writer"), "names no project"},
+		"two writers":             {with(nil, "--caller", "10002=writer:project-a"), "two writers"},
+		"an emitter, no label":    {with(nil, "--caller", "10002=emitter:project-a"), "no pseudonym label"},
+		"a label, no emitter":     {with(nil, "--pseudonym-label", "project-a=l"), "no emitter"},
+		"no limit of calls":       {with(nil, "--caller-calls-per-second", "0"), "at least 1"},
+		"no limit of new keys":    {with(nil, "--caller-new-keys-per-hour", "0"), "at least 1"},
 		"no caller":               {with([]string{"--caller"}), "at least one --caller"},
 		"a planned role":          {with(nil, "--caller", "10002=indexer"), "planned"},
 		"an unknown role":         {with(nil, "--caller", "10002=admin"), "unknown role"},
-		"a uid twice":             {with(nil, "--caller", "10001=emitter"), "named twice"},
+		"a uid twice":             {with(nil, "--caller", "10001=emitter:project-a"), "named twice"},
 		"no key driver":           {with([]string{"--key-driver"}), "--key-driver is required"},
 		"an unknown key driver":   {with([]string{"--key-driver"}, "--key-driver", "yubikey"), "unknown --key-driver"},
 		"software without a dir":  {with([]string{"--key-dir"}), "--key-dir is required"},
@@ -573,10 +594,10 @@ func TestUsage(t *testing.T) {
 		"socket with a table":     {with(nil, "--dynamodb-table", "t"), "--dynamodb-table goes with"},
 		"a bad mode":              {with(nil, "--socket-mode", "999"), "not an octal mode"},
 		"an argument":             {with(nil, "extra"), "no arguments"},
-		"the writer as self":      {with([]string{"--caller"}, "--caller", "4000000000=writer"), "own uid"},
-		"an emitter as self":      {with(nil, "--caller", "4000000000=emitter"), "own uid"},
-		"root as a caller":        {with(nil, "--caller", "0=emitter"), "root"},
-		"nobody as a caller":      {with(nil, "--caller", "65534=emitter"), "overflow uid"},
+		"the writer as self":      {with([]string{"--caller"}, "--caller", "4000000000=writer:project-a"), "own uid"},
+		"an emitter as self":      {with(nil, "--caller", "4000000000=emitter:project-a"), "own uid"},
+		"root as a caller":        {with(nil, "--caller", "0=emitter:project-a"), "root"},
+		"nobody as a caller":      {with(nil, "--caller", "65534=emitter:project-a"), "overflow uid"},
 		"a world bit":             {with(nil, "--socket-mode", "0662"), "every user"},
 		"a world read bit":        {with(nil, "--socket-mode", "0604"), "every user"},
 	} {

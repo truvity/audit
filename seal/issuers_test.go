@@ -196,14 +196,14 @@ func TestIssuersAddSubjectBinding(t *testing.T) {
 		is, c := listOf(t,
 			[]string{"name=cluster,iss=https://cluster.example,alg=RS256"},
 			[]string{sub + "audit-writer=" + writerName, sub + "audit-seal=" + selfName},
-			[]string{writerName + "=writer"})
+			[]string{writerName + "=writer:project-a"})
 		if err := c.Bind(is); err == nil || !strings.Contains(err.Error(), "has no role") {
 			t.Fatalf("Bind: %v, want a subject with no role", err)
 		}
 		_, c = listOf(t,
 			[]string{"name=cluster,iss=https://cluster.example,alg=RS256"},
 			[]string{sub + "audit-writer=" + writerName, sub + "audit-seal=" + selfName},
-			[]string{writerName + "=writer", selfName + "=emitter"})
+			[]string{writerName + "=writer:project-a", selfName + "=emitter:project-c"})
 		if err := c.CheckNetwork(selfName); err == nil || !strings.Contains(err.Error(), "own canonical name") {
 			t.Fatalf("CheckNetwork: %v, want the seal host's own canonical name refused", err)
 		}
@@ -275,7 +275,7 @@ func TestIssuersCheckSelf(t *testing.T) {
 // name the emitter's rule refuses, are refused (record 0038, C3 amended).
 func TestCallersAddCanonical(t *testing.T) {
 	var c seal.Callers
-	for _, s := range []string{writerName + "=writer", emitterName + "=emitter"} {
+	for _, s := range []string{writerName + "=writer:project-a", emitterName + "=emitter:project-c"} {
 		if err := c.Add(s); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
@@ -283,17 +283,17 @@ func TestCallersAddCanonical(t *testing.T) {
 	if !c.Network() || !c.Canonical() || c.RoleOfName(writerName) != seal.RoleWriter || c.RoleOfName(selfName) != "" {
 		t.Fatalf("the map: %v", c)
 	}
-	if got := c.String(); got != writerName+"=writer,"+emitterName+"=emitter" {
+	if got := c.String(); got != writerName+"=writer:project-a,"+emitterName+"=emitter:project-c" {
 		t.Fatalf("String %q", got)
 	}
 	for _, tc := range []refusal{
-		{writerName + "=emitter", "named twice"},
-		{"spiffe://example.org/k8s/dev-1/ns/example-a/sa/default=writer", "default ServiceAccount"},
-		{"spiffe://example.org/k8s/dev-1/ns/*/sa/w=writer", "wildcard"},
-		{"spiffe://Example.org/k8s/dev-1/ns/a/sa/w=writer", "not a canonical workload name"},
-		{"spiffe://example.org/k8s/dev-1/ns/a/sa/w:443=writer", "not a canonical workload name"},
-		{"sa:example-a/w=writer", "beside a canonical name"},
-		{"10001=writer", "beside a canonical name"},
+		{writerName + "=emitter:project-c", "named twice"},
+		{"spiffe://example.org/k8s/dev-1/ns/example-a/sa/default=writer:project-a", "default ServiceAccount"},
+		{"spiffe://example.org/k8s/dev-1/ns/*/sa/w=writer:project-a", "wildcard"},
+		{"spiffe://Example.org/k8s/dev-1/ns/a/sa/w=writer:project-a", "not a canonical workload name"},
+		{"spiffe://example.org/k8s/dev-1/ns/a/sa/w:443=writer:project-a", "not a canonical workload name"},
+		{"sa:example-a/w=writer:project-a", "beside a canonical name"},
+		{"10001=writer:project-a", "beside a canonical name"},
 		{emitterName + "=indexer", "planned"},
 	} {
 		if err := c.Add(tc.in); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -301,10 +301,10 @@ func TestCallersAddCanonical(t *testing.T) {
 		}
 	}
 	var accounts seal.Callers
-	if err := accounts.Add("sa:example-a/w=writer"); err != nil {
+	if err := accounts.Add("sa:example-a/w=writer:project-a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.Add(writerName + "=emitter"); err == nil || !strings.Contains(err.Error(), "beside a ServiceAccount") {
+	if err := accounts.Add(writerName + "=emitter:project-c"); err == nil || !strings.Contains(err.Error(), "beside a ServiceAccount") {
 		t.Errorf("a canonical name beside a ServiceAccount: %v", err)
 	}
 }
@@ -318,10 +318,10 @@ func TestCheckNetworkCanonical(t *testing.T) {
 		callers []string
 		want    string
 	}{
-		{"one writer", []string{writerName + "=writer", emitterName + "=emitter"}, ""},
-		{"no writer", []string{emitterName + "=emitter"}, "no canonical name is the writer"},
-		{"two writers", []string{writerName + "=writer", emitterName + "=writer"}, "2 writers"},
-		{"self", []string{writerName + "=writer", selfName + "=emitter"}, "own canonical name"},
+		{"one writer", []string{writerName + "=writer:project-a", emitterName + "=emitter:project-c"}, ""},
+		{"no writer", []string{emitterName + "=emitter:project-c"}, "no canonical name is a writer"},
+		{"writers of two projects", []string{writerName + "=writer:project-a", emitterName + "=writer:project-c"}, ""},
+		{"self", []string{writerName + "=writer:project-a", selfName + "=emitter:project-c"}, "own canonical name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var c seal.Callers
@@ -378,7 +378,7 @@ func TestBind(t *testing.T) {
 		cluster    = "https://cluster.example"
 		cloud      = "https://cloud.example"
 	)
-	is, c := listOf(t, []string{clusterIss, cloudIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer", emitterName + "=emitter"})
+	is, c := listOf(t, []string{clusterIss, cloudIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer:project-a", emitterName + "=emitter:project-c"})
 	if err := c.Bind(is); err != nil {
 		t.Fatal(err)
 	}
@@ -408,17 +408,17 @@ func TestBind(t *testing.T) {
 		issuers, subjects, callers []string
 		want                       string
 	}{
-		{"a subject of no issuer", []string{clusterIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer", emitterName + "=emitter"},
+		{"a subject of no issuer", []string{clusterIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer:project-a", emitterName + "=emitter:project-c"},
 			"names the issuer cloud, which no --issuer names"},
-		{"an issuer that admits nobody", []string{clusterIss, cloudIss}, []string{writerSub}, []string{writerName + "=writer"},
+		{"an issuer that admits nobody", []string{clusterIss, cloudIss}, []string{writerSub}, []string{writerName + "=writer:project-a"},
 			"the issuer cloud has no --issuer-subject"},
-		{"a subject with no role", []string{clusterIss, cloudIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer"},
+		{"a subject with no role", []string{clusterIss, cloudIss}, []string{writerSub, emitterSub}, []string{writerName + "=writer:project-a"},
 			"which has no role"},
-		{"a caller no subject maps to", []string{clusterIss}, []string{writerSub}, []string{writerName + "=writer", emitterName + "=emitter"},
+		{"a caller no subject maps to", []string{clusterIss}, []string{writerSub}, []string{writerName + "=writer:project-a", emitterName + "=emitter:project-c"},
 			"no --issuer-subject maps a subject to it"},
 		{"two trust domains alike", []string{clusterIss}, []string{writerSub, "cluster:other=" + otherDomain},
-			[]string{writerName + "=writer", otherDomain + "=emitter"}, "differ only in the trust domain"},
-		{"no issuer", nil, []string{writerSub}, []string{writerName + "=writer"}, "no issuer is listed"},
+			[]string{writerName + "=writer:project-a", otherDomain + "=emitter:project-c"}, "differ only in the trust domain"},
+		{"no issuer", nil, []string{writerSub}, []string{writerName + "=writer:project-a"}, "no issuer is listed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			is, c := listOf(t, tc.issuers, tc.subjects, tc.callers)
@@ -431,7 +431,7 @@ func TestBind(t *testing.T) {
 		})
 	}
 	var accounts seal.Callers
-	if err := accounts.Add("sa:example-a/w=writer"); err != nil {
+	if err := accounts.Add("sa:example-a/w=writer:project-a"); err != nil {
 		t.Fatal(err)
 	}
 	if err := accounts.Bind(is); err == nil || !strings.Contains(err.Error(), "canonical names") {
@@ -459,7 +459,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 			"cluster:system:serviceaccount:example-a:audit-writer=" + writerName,
 			"cloud:0000-app=" + emitterName,
 		},
-		[]string{writerName + "=writer", emitterName + "=emitter"})
+		[]string{writerName + "=writer:project-a", emitterName + "=emitter:project-c"})
 	if err := e.callers.Bind(e.is); err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +680,7 @@ func TestReadyForTheWriter(t *testing.T) {
 				"name=cloud,iss=" + cloud.URL + ",jwks-url=" + cloud.JWKSURL() + ",jwks-ca=" + cloud.CAFile + ",allow-private=true,alg=ES256",
 			},
 			[]string{"cluster:system:serviceaccount:example-a:audit-writer=" + writerName, "cloud:0000-writer=" + writerName},
-			[]string{writerName + "=writer"})
+			[]string{writerName + "=writer:project-a"})
 		if got := c.WriterIssuers(is); len(got) != 2 {
 			t.Fatalf("the issuers of the writer: %v", got)
 		}

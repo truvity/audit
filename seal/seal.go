@@ -1,5 +1,6 @@
 // Package seal is audit's host of atoom's seal block (record 0020, "The seal host"): the purposes audit declares to the block
-// (record 0011), the roles of its callers, and its rules, which decide every call by the role of the caller's identity: its uid on the
+// (record 0011), the roles of its callers and the project each acts for (record 0047), and its rules, which decide every call by the
+// role and the project of the caller's identity: its uid on the
 // UNIX socket, or on the network listener its ServiceAccount, proved by a projected token of one issuer (record 0031), or its canonical
 // workload name, mapped from the issuer and the subject of a token that one of a list of issuers signed (record 0038).
 //
@@ -80,14 +81,24 @@ func (r Role) planned() bool { return r == RoleIndexer || r == RoleReader }
 // known says whether a role may be given to an identity.
 func (r Role) known() bool { return r == RoleWriter || r == RoleEmitter }
 
-// Callers maps the identity of each caller to its role (record 0031, "What audit changes"): a uid on the UNIX socket; on the network
+// Caller is what an identity is to audit: its role, and the project it acts for (record 0047). A writer seals and signs only for its
+// project, and an emitter makes only its project's pseudonyms (Installation.Decide). The zero value has no role.
+type Caller struct {
+	Role    Role
+	Project string
+}
+
+// String is the caller as the flag --caller spells it: ROLE:PROJECT.
+func (c Caller) String() string { return string(c.Role) + ":" + c.Project }
+
+// Callers maps the identity of each caller to its role and its project (record 0031, "What audit changes"): a uid on the UNIX socket; on the network
 // listener a ServiceAccount, "sa:<namespace>/<name>", with one issuer, or a canonical workload name,
 // "spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>", with a list of issuers (record 0038, C3 amended). A map holds one of
 // the three kinds, never two. An identity that is not in it is refused before its message is read. The zero value is empty and ready.
 type Callers struct {
-	uids     map[uint32]Role
-	accounts map[string]Role
-	names    map[string]Role
+	uids     map[uint32]Caller
+	accounts map[string]Caller
+	names    map[string]Caller
 	// byWorkload is who an authenticated workload is, by its issuer and the parts of its canonical name: set by Bind from the list of
 	// issuers. Without it no workload has a canonical name, and every one is refused.
 	byWorkload map[workloadKey]string
@@ -111,21 +122,28 @@ const AccountPrefix = "sa:"
 // runs as it (record 0031, C3).
 const DefaultAccount = "default"
 
-// Add adds one caller in the form of the flag --caller: UID=ROLE, sa:<namespace>/<name>=ROLE, or CANONICAL=ROLE. An identity given
-// twice, root, the overflow uid, a namespace's default ServiceAccount, a wildcard or a name Kubernetes would not take, a canonical name
+// Add adds one caller in the form of the flag --caller: UID=ROLE:PROJECT, sa:<namespace>/<name>=ROLE:PROJECT, or
+// CANONICAL=ROLE:PROJECT. A caller with no project, a second writer of a project (record 0047), an identity given twice, root, the overflow uid, a namespace's default ServiceAccount, a wildcard or a name Kubernetes would not take, a canonical name
 // the emitter's rule refuses, a role that is not a role, a role that is planned, and two kinds of identity in one map are refused.
 func (c *Callers) Add(s string) error {
 	id, r, ok := cutLast(s, "=")
 	if !ok || id == "" || r == "" {
-		return errors.New("want UID=ROLE, sa:<namespace>/<name>=ROLE or spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE")
+		return errors.New("want UID=ROLE:PROJECT, sa:<namespace>/<name>=ROLE:PROJECT or " +
+			"spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE:PROJECT")
 	}
+	r, project, named := strings.Cut(r, ":")
 	role := Role(r)
 	switch {
 	case role.planned():
 		return fmt.Errorf("the role %s is planned: it comes when the %s moves here (plan step 3)", role, role)
 	case !role.known():
 		return fmt.Errorf("unknown role %q (%s or %s)", r, RoleWriter, RoleEmitter)
+	case !named:
+		return fmt.Errorf("the caller names no project: want %s:PROJECT, the project it acts for (record 0047)", role)
+	case !validName(project):
+		return fmt.Errorf("%q is not a project's name (1 to 128 lower-case letters, digits, '-', '_' and '.')", project)
 	}
+	caller := Caller{Role: role, Project: project}
 	if strings.HasPrefix(id, CanonicalPrefix) {
 		name, err := ParseCanonical(id)
 		if err != nil {
@@ -141,10 +159,13 @@ func (c *Callers) Add(s string) error {
 		if _, dup := c.names[name]; dup {
 			return fmt.Errorf("the canonical name %s is named twice", name)
 		}
-		if c.names == nil {
-			c.names = map[string]Role{}
+		if err := c.secondWriter(caller); err != nil {
+			return err
 		}
-		c.names[name] = role
+		if c.names == nil {
+			c.names = map[string]Caller{}
+		}
+		c.names[name] = caller
 		return nil
 	}
 	if strings.HasPrefix(id, AccountPrefix) {
@@ -162,10 +183,13 @@ func (c *Callers) Add(s string) error {
 		if _, dup := c.accounts[account]; dup {
 			return fmt.Errorf("the ServiceAccount %s is named twice", account)
 		}
-		if c.accounts == nil {
-			c.accounts = map[string]Role{}
+		if err := c.secondWriter(caller); err != nil {
+			return err
 		}
-		c.accounts[account] = role
+		if c.accounts == nil {
+			c.accounts = map[string]Caller{}
+		}
+		c.accounts[account] = caller
 		return nil
 	}
 	uid, err := strconv.ParseUint(id, 10, 32)
@@ -187,11 +211,39 @@ func (c *Callers) Add(s string) error {
 	if _, dup := c.uids[uint32(uid)]; dup {
 		return fmt.Errorf("the uid %d is named twice", uid)
 	}
-	if c.uids == nil {
-		c.uids = map[uint32]Role{}
+	if err := c.secondWriter(caller); err != nil {
+		return err
 	}
-	c.uids[uint32(uid)] = role
+	if c.uids == nil {
+		c.uids = map[uint32]Caller{}
+	}
+	c.uids[uint32(uid)] = caller
 	return nil
+}
+
+// secondWriter refuses a second writer of one project: a project has one writer identity, whose replicas share it (record 0047).
+func (c *Callers) secondWriter(n Caller) error {
+	if n.Role == RoleWriter && slices.Contains(c.all(), n) {
+		return fmt.Errorf("the project %s has two writers: a project has exactly one writer identity", n.Project)
+	}
+	return nil
+}
+
+// all is every caller of the map, in no order.
+func (c Callers) all() []Caller {
+	return slices.Concat(slices.Collect(maps.Values(c.uids)), slices.Collect(maps.Values(c.accounts)), slices.Collect(maps.Values(c.names)))
+}
+
+// Projects are the projects of the callers with the role, sorted, each once.
+func (c Callers) Projects(role Role) []string {
+	var out []string
+	for _, n := range c.all() {
+		if n.Role == role {
+			out = append(out, n.Project)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // cutLast cuts s around the last sep, so that the role is the part after the last "=".
@@ -264,13 +316,13 @@ func (c Callers) Network() bool { return len(c.accounts) > 0 || len(c.names) > 0
 func (c Callers) Canonical() bool { return len(c.names) > 0 }
 
 // RoleOfUID is the role of a uid, or "" when it has none.
-func (c Callers) RoleOfUID(uid uint32) Role { return c.uids[uid] }
+func (c Callers) RoleOfUID(uid uint32) Role { return c.uids[uid].Role }
 
 // RoleOfAccount is the role of a ServiceAccount, sa:<namespace>/<name>, or "" when it has none.
-func (c Callers) RoleOfAccount(account string) Role { return c.accounts[account] }
+func (c Callers) RoleOfAccount(account string) Role { return c.accounts[account].Role }
 
 // RoleOfName is the role of a canonical workload name, or "" when it has none.
-func (c Callers) RoleOfName(name string) Role { return c.names[name] }
+func (c Callers) RoleOfName(name string) Role { return c.names[name].Role }
 
 // NameOf is the canonical name of a workload that the authenticator of a list of issuers verified, by the list Bind took, or "" when
 // it has none: a subject the issuer's entry does not list, or a workload of another authenticator.
@@ -281,9 +333,12 @@ func (c Callers) NameOf(w atoomsocket.Workload) string {
 	return c.byWorkload[workloadKey{w.Issuer, w.Cluster, w.Namespace, w.ServiceAccount}]
 }
 
-// RoleOfWorkload is the role of a workload the network listener verified: by its canonical name with a list of issuers, by its
-// ServiceAccount with one issuer; "" when it has none.
-func (c Callers) RoleOfWorkload(w atoomsocket.Workload) Role {
+// RoleOfWorkload is the role of a workload the network listener verified, "" when it has none (OfWorkload).
+func (c Callers) RoleOfWorkload(w atoomsocket.Workload) Role { return c.OfWorkload(w).Role }
+
+// OfWorkload is what a workload the network listener verified is to audit: by its canonical name with a list of issuers, by its
+// ServiceAccount with one issuer; the zero Caller when it has no role.
+func (c Callers) OfWorkload(w atoomsocket.Workload) Caller {
 	if c.Canonical() {
 		return c.names[c.NameOf(w)]
 	}
@@ -291,32 +346,22 @@ func (c Callers) RoleOfWorkload(w atoomsocket.Workload) Role {
 }
 
 // CheckNetwork holds the rules of the callers of the network listener that need the whole map (record 0031, C3, and record 0038, C3
-// amended): the seal host's own identity, self (a ServiceAccount, or a canonical name with a list of issuers), has no role, and exactly
-// one identity is the writer, whichever issuer vouches for it, so that another project's writer cannot sign this project's checkpoints.
+// amended): the seal host's own identity, self (a ServiceAccount, or a canonical name with a list of issuers), has no role, and at least
+// one project has a writer. That a project has no second writer is held by Add, and that a writer signs for no other project by
+// Installation.Decide (record 0047).
 func (c Callers) CheckNetwork(self string) error {
 	m, kind := c.accounts, "ServiceAccount"
 	if c.Canonical() {
 		m, kind = c.names, "canonical name"
 	}
-	if r := m[self]; r != "" {
+	if r := m[self]; r.Role != "" {
 		return fmt.Errorf("%s=%s: the seal host's own %s may not be a caller: it holds the cloud role of the keys "+
 			"(records 0011 and 0031)", self, r, kind)
 	}
-	var writers []string
-	for _, a := range slices.Sorted(maps.Keys(m)) {
-		if m[a] == RoleWriter {
-			writers = append(writers, a)
-		}
+	if len(c.Projects(RoleWriter)) == 0 {
+		return fmt.Errorf("no %s is a writer: a seal host on the network serves the writer of at least one project", kind)
 	}
-	switch len(writers) {
-	case 1:
-		return nil
-	case 0:
-		return fmt.Errorf("no %s is the writer: a seal host on the network serves exactly one project's writer", kind)
-	default:
-		return fmt.Errorf("%d writers (%s): a seal host on the network serves exactly one project's writer", len(writers),
-			strings.Join(writers, ", "))
-	}
+	return nil
 }
 
 // Bind takes the list of issuers that verifies the callers, which are canonical names (record 0038): every caller is the name of at
@@ -325,14 +370,14 @@ func (c Callers) CheckNetwork(self string) error {
 func (c *Callers) Bind(is *Issuers) error {
 	if !c.Canonical() {
 		return errors.New("with a list of issuers (--issuer) the callers are canonical names, " + CanonicalPrefix +
-			"<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE")
+			"<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>=ROLE:PROJECT")
 	}
 	if err := is.Check(); err != nil {
 		return err
 	}
 	by := map[workloadKey]string{}
 	for _, s := range is.subjects {
-		if c.names[s.name] == "" {
+		if c.names[s.name].Role == "" {
 			return fmt.Errorf("--issuer-subject %s:%s maps to %s, which has no role: give it one with --caller, or leave the subject out",
 				s.label, s.subject, s.name)
 		}
@@ -360,10 +405,10 @@ func (c Callers) String() string {
 		parts = append(parts, fmt.Sprintf("%d=%s", u, c.uids[u]))
 	}
 	for _, a := range slices.Sorted(maps.Keys(c.accounts)) {
-		parts = append(parts, a+"="+string(c.accounts[a]))
+		parts = append(parts, a+"="+c.accounts[a].String())
 	}
 	for _, n := range slices.Sorted(maps.Keys(c.names)) {
-		parts = append(parts, n+"="+string(c.names[n]))
+		parts = append(parts, n+"="+c.names[n].String())
 	}
 	return strings.Join(parts, ",")
 }
@@ -383,34 +428,39 @@ func (c Callers) Allow() atoomsocket.Allow {
 	})
 }
 
-// Rules are the block's rules: the role of the caller's identity, as the socket or the network listener proved it, decides each call
-// (Decide). A call with no caller, or from an identity with no role, is refused.
-func (c Callers) Rules() atoomseal.Rules {
+// Rules are the block's rules: the role and the project of the caller's identity, as the socket or the network listener proved it, decide
+// each call (Installation.Decide). A call with no caller, or from an identity with no role, is refused. A caller that has made its share
+// of new data keys may use those that exist and make none (Limits; nil is no limit).
+func (c Callers) Rules(in Installation, limits *Limits) atoomseal.Rules {
 	return atoomseal.RulesFunc(func(ctx context.Context, r atoomseal.Request) (atoomseal.Decision, error) {
-		role, ok := c.roleOf(ctx)
+		caller, ok := c.of(ctx)
 		if !ok {
 			return atoomseal.Decision{}, errors.New("audit-seal: the caller is not known")
 		}
-		if role == "" {
+		if caller.Role == "" {
 			return atoomseal.Decision{}, errors.New("audit-seal: the caller has no role")
 		}
-		return Decide(role, r)
+		d, err := in.Decide(caller, r)
+		if err == nil && d.MayCreate && !limits.MayMakeKey(c.Name(ctx)) {
+			d.MayCreate = false
+		}
+		return d, err
 	})
 }
 
-// roleOf is the role of the caller of ctx: false when the context carries no caller.
-func (c Callers) roleOf(ctx context.Context) (Role, bool) {
+// of is the caller of ctx: false when the context carries none.
+func (c Callers) of(ctx context.Context) (Caller, bool) {
 	caller, ok := atoomsocket.CallerFromContext(ctx)
 	if !ok {
-		return "", false
+		return Caller{}, false
 	}
 	switch caller.Kind {
 	case atoomsocket.CallerUnix:
 		return c.uids[caller.Peer.UID], true
 	case atoomsocket.CallerWorkload:
-		return c.RoleOfWorkload(caller.Workload), true
+		return c.OfWorkload(caller.Workload), true
 	}
-	return "", false
+	return Caller{}, false
 }
 
 // Name names the caller of ctx for a log line: its canonical name when a list of issuers verified it, otherwise as CallerName does.
@@ -439,7 +489,8 @@ func CallerName(ctx context.Context) string {
 	return ""
 }
 
-// Decide is audit's rule for one call of a caller of a role (record 0020, "The seal host"; record 0011):
+// Decide is audit's table of what each role may call (record 0020, "The seal host"; record 0011), before the project of the caller is
+// looked at (Installation.Decide):
 //
 //   - the writer may Sign and PublicKey under log, and Seal under evidence for any scope, making a missing key;
 //   - an emitter may Mac under pseudonym, making a missing key (record 0024);
@@ -466,16 +517,16 @@ func roleName(r Role) string {
 	return string(r)
 }
 
-// AudiencePrefix starts the audience of a seal host's tokens: audit-seal.<project> (record 0031, C1). A seal host accepts only its own
-// project's, so a token minted for one project's seal host is refused by another's before the callers are read.
+// AudiencePrefix starts the audience of a seal host's tokens: audit-seal.<installation> (record 0031, C1, as record 0047 amends it). A
+// seal host accepts only its own installation's, so a token minted for one is refused by another before the callers are read.
 const AudiencePrefix = "audit-seal."
 
-// Audience is the audience of the tokens of a project's seal host: audit-seal.<project>.
-func Audience(project string) string { return AudiencePrefix + project }
+// Audience is the audience of the tokens of an installation's seal host: audit-seal.<installation>.
+func Audience(installation string) string { return AudiencePrefix + installation }
 
-// ProjectOfAudience returns the project of an audience of the form audit-seal.<project>, and false for any other audience: a cloud
-// audience, the bare "audit-seal", or a project that is not a name of an address.
-func ProjectOfAudience(aud string) (string, bool) {
+// InstallationOfAudience returns the installation of an audience of the form audit-seal.<installation>, and false for any other audience:
+// a cloud audience, the bare "audit-seal", or an installation that is not a name (lower-case letters, digits, '-', '_' and '.').
+func InstallationOfAudience(aud string) (string, bool) {
 	p, ok := strings.CutPrefix(aud, AudiencePrefix)
 	if !ok || !validName(p) {
 		return "", false

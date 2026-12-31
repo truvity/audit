@@ -2035,8 +2035,8 @@ requirements:
     ref: an emitter's calls over a real socket (TestServeOverASocket)
 - id: REQ-AUDIT-267
   area: AUDIT
-  statement: Where the `seal` hosts of several projects share one wrapping key, every `seal` host of a project MUST name an installation in every wrap's derivation that is unique to the project in its environment.
-  rationale: The derivation then binds the project with the scope, so a wrap of one project copied into another project's store of wraps does not open there (record 0032).
+  statement: Where the `seal` hosts of several installations share one wrapping key, every `seal` host MUST name an installation in every wrap's derivation that no other installation of the environment has.
+  rationale: The derivation then binds the installation with the tenant, so a wrap of one installation copied into another's store of wraps does not open there (records 0032 and 0047).
   level: MUST
   status: planned
   owner: audit
@@ -2044,17 +2044,17 @@ requirements:
   - kind: integration-test
     ref: two seal hosts with one wrapping key and two installation names; a wrap made by one, copied into the other's store, does not open there, and each opens its own
   - kind: manual
-    ref: the installation's chart gives each project's seal host an --installation that names the project
+    ref: the installation's chart gives its seal host an --installation that names the environment and the scope
 - id: REQ-AUDIT-268
   area: AUDIT
-  statement: Each project's `seal` host MUST keep its wraps in a store of its own, which no other project's `seal` host may read or write.
-  rationale: Where an environment shares one wrapping key, the grant on the store of wraps is what keeps one project's data keys from another project's seal host (record 0032).
+  statement: Each installation's `seal` host MUST keep its wraps in a store of its own, which no other installation's `seal` host may read or write.
+  rationale: Where an environment shares one wrapping key, the grant on the store of wraps is what keeps one installation's data keys from another's seal host (records 0032 and 0047).
   level: MUST
   status: planned
   owner: audit
   verification:
   - kind: manual
-    ref: the seal role of each project names its own table of wraps and no other project's
+    ref: the seal role of each installation names its own table of wraps and no other's
 - id: REQ-AUDIT-262
   area: AUDIT
   statement: On Kubernetes, the writer and the `seal` host MUST run in separate pods with separate ServiceAccounts, so that the writer's pod holds no right to the key service or the store of wraps.
@@ -2068,10 +2068,10 @@ requirements:
   - kind: integration-test
     ref: audit-seal serves on the network listener and the writer reaches it with --seal-url, each a process of its own (TestServeOverTheNetwork, TestTheWriterReachesItsSealHostOverTLS); the chart is planned
   - kind: manual
-    ref: the installation's chart renders two Deployments and two ServiceAccounts per project, and the writer's role names no KMS key and no table of wraps
+    ref: the installation's chart renders the seal host and each writer as a Deployment with a ServiceAccount of its own, and a writer's role names no KMS key and no table of wraps
 - id: REQ-AUDIT-263
   area: AUDIT
-  statement: The `seal` host on the network MUST refuse, before its message is read, a call whose projected ServiceAccount token does not verify against the cluster's key set with the audience `audit-seal.<project>` of its own project, an accepted issuer and a time before its expiry.
+  statement: The `seal` host on the network MUST refuse, before its message is read, a call whose projected ServiceAccount token does not verify against the cluster's key set with the audience `audit-seal.<installation>` of its own installation, an accepted issuer and a time before its expiry.
   rationale: On the network there is no peer uid; the caller's identity is the ServiceAccount the API server signed for its pod (record 0031).
   level: MUST
   status: done
@@ -2080,7 +2080,7 @@ requirements:
   - kubernetes
   verification:
   - kind: integration-test
-    ref: over TLS with a fake key set, a call with no token, a token of another audience (another project's seal host and a cloud audience included) or issuer, an expired token or one signed by an unknown key is refused unauthenticated with atoom's reason token, and unavailable with the reason keys while no key set is in (TestServeOverTheNetwork, TestNotReadyWithoutTheKeySet)
+    ref: over TLS with a fake key set, a call with no token, a token of another audience (another installation's seal host and a cloud audience included) or issuer, an expired token or one signed by an unknown key is refused unauthenticated with atoom's reason token, and unavailable with the reason keys while no key set is in (TestServeOverTheNetwork, TestNotReadyWithoutTheKeySet)
 - id: REQ-AUDIT-264
   area: AUDIT
   statement: The connection between a caller and the `seal` host on the network MUST be TLS that verifies the seal host's certificate against the configured CA bundle and server name.
@@ -2107,8 +2107,8 @@ requirements:
     ref: audit-seal serve with each such --caller exits with a usage error and serves nothing (TestNetworkUsage, TestCallersAddAccounts, TestCheckNetwork)
 - id: REQ-AUDIT-266
   area: AUDIT
-  statement: The `seal` host MUST refuse to start with more than one identity that has the writer role.
-  rationale: A seal host serves one project and signs with that project's log key; a Service is reachable from the whole cluster, so the writer of another project must not be admitted (records 0002 and 0031).
+  statement: The `seal` host MUST refuse to start with two identities that have the writer role of one project.
+  rationale: A project has one writer, and a second identity that may sign its checkpoints is a mistake or an attack (records 0002, 0031 and 0047).
   level: MUST
   status: done
   owner: audit
@@ -2116,7 +2116,7 @@ requirements:
   - kubernetes
   verification:
   - kind: integration-test
-    ref: two writer identities, or none, are a usage error, and a writer of another project is refused with the reason caller end to end (TestNetworkUsage, TestCheckNetwork, TestServeOverTheNetwork)
+    ref: two writer identities of one project, or none at all, are a usage error, and one writer for each of two projects is not (TestNetworkUsage, TestUsage, TestCheckNetwork, TestOneInstallationServesTwoProjects)
 - id: REQ-AUDIT-279
   area: AUDIT
   statement: The `seal` host with a list of issuers MUST take for each issuer a closed list of algorithms from RS256, ES256 and ES384, with no default, accept no token signed with another, and refuse at the start an entry with no list, with `none` or with a symmetric algorithm.
@@ -2143,7 +2143,7 @@ requirements:
     ref: a max-lifetime above 1h, a skew above 5 minutes or a cap that is not positive is a usage error; a token that lives longer than its own issuer's cap is refused with atoom's reason lifetime, and the cap of one issuer is not the cap of another (TestIssuersAdd, TestIssuerListUsage, TestAuthenticator, TestServeWithAListOfIssuers)
 - id: REQ-AUDIT-281
   area: AUDIT
-  statement: The `seal` host with a list of issuers MUST accept a token only with exactly one audience, `audit-seal.<project>`, the same for every issuer, and refuse a token of another audience, with a second audience beside it, or with a cloud's own audience.
+  statement: The `seal` host with a list of issuers MUST accept a token only with exactly one audience, `audit-seal.<installation>`, the same for every issuer, and refuse a token of another audience, with a second audience beside it, or with a cloud's own audience.
   rationale: A token minted for another receiver, or for a cloud service, must not be replayable here, whichever issuer signed it (record 0038, C1 amended).
   level: MUST
   status: done
@@ -2152,7 +2152,7 @@ requirements:
   - kubernetes
   verification:
   - kind: integration-test
-    ref: a token of another project's audience, of a cloud's default audience, or with ours and another audience is refused with atoom's reason audience, for the cluster's issuer and the cloud's (TestAuthenticator, TestServeWithAListOfIssuers)
+    ref: a token of another installation's audience, of a cloud's default audience, or with ours and another audience is refused with atoom's reason audience, for the cluster's issuer and the cloud's (TestAuthenticator, TestServeWithAListOfIssuers)
 - id: REQ-AUDIT-282
   area: AUDIT
   statement: The `seal` host with a list of issuers MUST name a caller by the issuer that verified its token and the token's exact subject, so that the same subject of two issuers is two identities, and refuse a verified token whose subject its issuer's entry does not list with the reason `caller`.
@@ -2179,7 +2179,7 @@ requirements:
     ref: with the cloud's key set unreachable the cloud's token is answered unavailable with the reason keys while the cluster's token is served, and with no key set at all nothing is accepted (TestAuthenticatorFailsClosed, TestAListStaysReadyWhileOneIssuerIsDown)
 - id: REQ-AUDIT-284
   area: AUDIT
-  statement: The `seal` host with a list of issuers MUST refuse at the start a caller named by a canonical workload name that holds a wildcard or the `default` ServiceAccount, a role for its own name, and any number of writers other than one, and a subject of the Kubernetes form `system:serviceaccount:<namespace>:<name>` that is malformed, is the `default` ServiceAccount, maps to another namespace or ServiceAccount than its own, maps to another trust domain or cluster than the issuer's other Kubernetes subjects, or maps to the seal host's own namespace and ServiceAccount in any cluster.
+  statement: The `seal` host with a list of issuers MUST refuse at the start a caller named by a canonical workload name that holds a wildcard or the `default` ServiceAccount, a role for its own name, no writer, two writers of one project, and a subject of the Kubernetes form `system:serviceaccount:<namespace>:<name>` that is malformed, is the `default` ServiceAccount, maps to another namespace or ServiceAccount than its own, maps to another trust domain or cluster than the issuer's other Kubernetes subjects, or maps to the seal host's own namespace and ServiceAccount in any cluster.
   rationale: These refusals bind to the token's own identity and not to a label the operator chose; without the subject binding a pod with no account of its own could call as the writer, and the seal host's own account, which holds the cloud role of the keys, could be given a role. An issuer signs for the pods of one cluster, and no seal host calls another (records 0031 and 0038).
   level: MUST
   status: done
@@ -2875,3 +2875,43 @@ requirements:
   verification:
   - kind: integration-test
     ref: every PG* variable is removed, other variables stay, and only their names are returned (TestThePGEnvironmentIsClearedBeforeTheLeaseConnects); PGSSLMODE is gone after the lease is built (TestTheLeaseRefusesAConnectionStringBelowVerifyFull)
+- id: REQ-AUDIT-289
+  area: AUDIT
+  statement: The `seal` host MUST refuse a `Seal` whose address does not name the installation's scope, the tenant whose key is asked for, and the project of the writer that calls.
+  rationale: The projects of an installation share its data keys, so the rules and not the keys keep one project's writer from making entries of another (record 0047).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an address of another scope, tenant or project, of another length, or whose id only begins with the letters of the project is refused with the reason rule (TestACallerActsForItsOwnProjectAlone), and end to end two writers of one seal host each seal for their own project alone (TestOneInstallationServesTwoProjects)
+- id: REQ-AUDIT-290
+  area: AUDIT
+  statement: The `seal` host MUST refuse a `Sign` of a text whose first line is not the origin of a log of the installation's scope and of the project of the writer that calls.
+  rationale: The projects of an installation share its log key, and a checkpoint names its log in its origin alone, so a writer must not sign the origin of another project (records 0008 and 0047).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a text that is no checkpoint, or the origin of another scope or project, is refused with the reason rule (TestACallerActsForItsOwnProjectAlone, TestOneInstallationServesTwoProjects)
+- id: REQ-AUDIT-291
+  area: AUDIT
+  statement: The `seal` host MUST refuse a `Mac` under a domain label that is not the one declared for the project of the emitter that calls, and refuse at the start a label of two projects and an emitter's project with no label.
+  rationale: A label is a pseudonym space, and an emitter that may hash under another project's label can test which person a pseudonym of that project stands for (records 0018 and 0047).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: another project's label and an unknown one are refused with the reason rule, and each bad declaration is a usage error (TestACallerActsForItsOwnProjectAlone, TestInstallationLabels, TestOneInstallationServesTwoProjects)
+- id: REQ-AUDIT-292
+  area: AUDIT
+  statement: The `seal` host MUST limit, for each caller, its calls in a second and the new data keys it makes in an hour, so that a caller over its limit is refused and the other callers are served.
+  rationale: The products of an installation share one seal host; a broken one must not stop the others, nor fill the store of wraps with keys for tenants that do not exist (record 0047).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a caller over its calls waits and is then refused resource_exhausted with the reason calls while another is served (TestLimitsOfCalls); a caller over its new keys may make none while another may (TestLimitsOfNewKeys)

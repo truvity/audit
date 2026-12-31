@@ -416,11 +416,11 @@ type Authenticator struct {
 	log           *slog.Logger
 }
 
-// NewAuthenticator makes the authenticator of the list for the seal host's audience, audit-seal.<project>. It makes no request: Start
+// NewAuthenticator makes the authenticator of the list for the seal host's audience, audit-seal.<installation>. It makes no request: Start
 // fetches the key sets. ctx bounds every fetch. The list must pass Check.
 func (is *Issuers) NewAuthenticator(ctx context.Context, audience string, log *slog.Logger) (*Authenticator, error) {
-	if _, ok := ProjectOfAudience(audience); !ok {
-		return nil, fmt.Errorf("the audience %q is not %s<project>", audience, AudiencePrefix)
+	if _, ok := InstallationOfAudience(audience); !ok {
+		return nil, fmt.Errorf("the audience %q is not %s<installation>", audience, AudiencePrefix)
 	}
 	if err := is.Check(); err != nil {
 		return nil, err
@@ -483,12 +483,12 @@ func (a *Authenticator) Authenticate(ctx context.Context, h http.Header, _ *tls.
 	return w, nil
 }
 
-// WriterIssuers is the issuers (their iss) that vouch for the writer: the issuers of the subjects that map to the writer's canonical name,
+// WriterIssuers is the issuers (their iss) that vouch for a writer: the issuers of the subjects that map to a writer's canonical name,
 // each once, in the order of the list. It is empty while no caller has the writer role.
 func (c Callers) WriterIssuers(is *Issuers) []string {
 	var out []string
 	for _, s := range is.subjects {
-		if c.names[s.name] != RoleWriter {
+		if c.names[s.name].Role != RoleWriter {
 			continue
 		}
 		if iss := is.issuerOf(s.label); !slices.Contains(out, iss) {
@@ -503,7 +503,7 @@ func (a *Authenticator) RequireWriter(issuers []string) {
 	a.writer, a.requireWriter = slices.Clone(issuers), true
 }
 
-// Ready reports whether the seal host can serve its writer, for its readiness: at least one issuer that vouches for the writer holds a
+// Ready reports whether the seal host can serve its writer, for its readiness: at least one issuer that vouches for a writer holds a
 // key set recent enough to verify with, whichever of them. An outage of an issuer that vouches only for emitters stops only those
 // callers (record 0038, choice 2), so it does not take the seal host out of its Service; without the writer the host is of no use there.
 // Before RequireWriter is called, any issuer's key set counts.

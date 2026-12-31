@@ -41,6 +41,8 @@ REQ-AUDIT-204 to 207 are new in audit ([0020](../decisions/0020-the-writer-moves
 
 REQ-AUDIT-262 to 266 are new in audit ([0031](../decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md)). On Kubernetes, the writer and `audit-seal` run in separate pods; the seal host admits a network caller only by a projected ServiceAccount token over TLS, refuses a role for its own, a default or a wildcard ServiceAccount, and takes one writer identity.
 
+REQ-AUDIT-297 is new in audit ([0049](../decisions/0049-the-names-in-a-usage-event-have-one-form.md)): the names in a usage event have one form in the emitters, the writer and the configuration loader.
+
 REQ-AUDIT-279 to 285 are new in audit ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). They are the rules of a seal host with a list of issuers, beside REQ-AUDIT-263, which stays the row of the one issuer: a closed list of algorithms for each issuer (279), a lifetime cap of at most one hour and a skew of at most five minutes (280), exactly one audience (281), the issuer and the exact subject as the identity, with the reason `caller` for an unlisted one (282), fail closed for each issuer on its own key set (283), the canonical refusals and the binding of a Kubernetes subject to its own namespace, ServiceAccount, trust domain and cluster, with the seal host's own account refused in any cluster (284), and a readiness that follows the issuers of the writer (285).
 
 REQ-AUDIT-289 to 292 are new in audit ([0047](../decisions/0047-the-products-of-one-scope-share-a-seal-host-and-a-reader.md)): a caller of the seal host acts for its own project alone when it seals, signs and hashes, and has a limit of calls and of new data keys.

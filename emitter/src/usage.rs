@@ -95,21 +95,49 @@ pub struct Usage {
     pub uses: Vec<Use>,
 }
 
-/// The form of the identifiers of a usage part, the value type `ident` of the action table: an id, never text.
-fn ident(s: &str) -> bool {
-    (1..=256).contains(&s.len())
+// The forms of the names of a usage part (record 0049). `vectors/usage-names.json` holds values that each takes and refuses;
+// the Go package, the writer and the configuration loader are held to the same file.
+
+/// Whether s is 1 to max ASCII letters, digits and octets of more.
+fn id_of(s: &str, max: usize, more: &[u8]) -> bool {
+    (1..=max).contains(&s.len())
         && s.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"._:/+=@~*-".contains(&c))
+            .all(|c| c.is_ascii_alphanumeric() || more.contains(&c))
 }
 
-/// The form of a meter's name and unit, the value type `word` of the action table.
-fn word(s: &str) -> bool {
+/// Whether s is a lower-case letter, then lower-case letters, digits and octets of more, at most max in all.
+fn word_of(s: &str, max: usize, more: &[u8]) -> bool {
     let b = s.as_bytes();
-    (1..=64).contains(&b.len())
+    (1..=max).contains(&b.len())
         && b[0].is_ascii_lowercase()
         && b[1..]
             .iter()
-            .all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c))
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || more.contains(c))
+}
+
+/// The form of a request id and a key, the value type `ident` of the action table: an id, never text.
+fn ident(s: &str) -> bool {
+    id_of(s, 256, b"._:/+=@~*-")
+}
+
+/// The form of a customer and an organisation: an `ident` without `/`, of at most 128 characters.
+pub(crate) fn payer(s: &str) -> bool {
+    id_of(s, 128, b"._:+=@~*-")
+}
+
+/// The form of a product.
+pub(crate) fn product(s: &str) -> bool {
+    word_of(s, 63, b"-")
+}
+
+/// The form of a meter's name.
+pub(crate) fn meter_name(s: &str) -> bool {
+    word_of(s, 64, b"_.-")
+}
+
+/// The form of a meter's unit.
+pub(crate) fn unit(s: &str) -> bool {
+    word_of(s, 32, b"_")
 }
 
 /// Whether s has the form of a pseudonym (record 0011, "Pseudonyms"): `p1.<YYYYMM>.<first 128 bits, base64url, no padding>`. A
@@ -137,8 +165,9 @@ fn at_shaped(s: &str) -> bool {
     (1..b.len().saturating_sub(1)).any(|i| b[i] == b'@' && part(b[i - 1]) && part(b[i + 1]))
 }
 
-fn check_ident(s: &str, path: &str) -> Result<()> {
-    if !ident(s) || at_shaped(s) || pseudonym_shaped(s) {
+/// Refuses a value that is not of the form, or that is the shape of an address or holds a pseudonym.
+pub(crate) fn check_ident(form: fn(&str) -> bool, s: &str, path: &str) -> Result<()> {
+    if !form(s) || at_shaped(s) || pseudonym_shaped(s) {
         return Err(invalid("schema", path));
     }
     Ok(())
@@ -153,17 +182,17 @@ pub(crate) fn validate_usage(u: &Usage, meters: &[Meter]) -> Result<()> {
     if u.uses.len() > MAX_USAGE_EVENTS {
         return Err(invalid("bound", "usage.uses"));
     }
-    check_ident(&u.customer_id, "usage.customer_id")?;
-    check_ident(&u.product_id, "usage.product_id")?;
+    check_ident(payer, &u.customer_id, "usage.customer_id")?;
+    check_ident(product, &u.product_id, "usage.product_id")?;
     if let Some(o) = &u.organization_id {
-        check_ident(o, "usage.organization_id")?;
+        check_ident(payer, o, "usage.organization_id")?;
     }
     for (v, path) in [
         (u.request_id.as_str(), "usage.request_id"),
         (u.key.as_str(), "usage.key"),
     ] {
         if !v.is_empty() {
-            check_ident(v, path)?;
+            check_ident(ident, v, path)?;
         }
     }
     for (i, x) in u.uses.iter().enumerate() {
@@ -359,7 +388,7 @@ pub fn split_payload(payload: &[u8]) -> Result<Parts<'_>> {
     Ok((record, events))
 }
 
-/// Refuses the meters of a row that a `Meter` document could not declare: a name or unit that is not a word, a gauge
+/// Refuses the meters of a row that a `Meter` document could not declare: a name or unit not of its form (record 0049), a gauge
 /// without `avg`, `max` or `last`, a count with a combination, an outcome other than success and failure or one listed
 /// twice, and a meter twice in the row.
 pub(crate) fn check_meters(action: &str, meters: &[Meter]) -> std::result::Result<(), String> {
@@ -370,14 +399,18 @@ pub(crate) fn check_meters(action: &str, meters: &[Meter]) -> std::result::Resul
                 m.name
             )
         };
-        if !word(m.name) {
-            return Err(bad("the name is not a word"));
+        if !meter_name(m.name) {
+            return Err(bad(
+                "the name is not a lower-case letter and at most 63 of a-z, 0-9, '_', '.' and '-'",
+            ));
         }
         if meters[..i].iter().any(|p| p.name == m.name) {
             return Err(bad("it is twice in the row"));
         }
-        if !word(m.unit) {
-            return Err(bad("the unit is not a word"));
+        if !unit(m.unit) {
+            return Err(bad(
+                "the unit is not a lower-case letter and at most 31 of a-z, 0-9 and '_'",
+            ));
         }
         match m.kind {
             MeterKind::Count if !m.combine.is_empty() => {

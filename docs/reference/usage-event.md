@@ -9,7 +9,7 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../dec
 | `specversion` | `1.0` |
 | `id` | `<message id>/<n>`: the security record's `metadata.uid` (UUIDv7) and the event's position in the usage part, from 0 |
 | `source` | The emitter: the component's name alone, as in `Config` ([0022](../decisions/0022-the-usage-envelope.md)) |
-| `type` | The meter, named by its `Meter` document |
+| `type` | The meter, named by its `Meter` document: a lower-case letter, then at most 63 of `a-z`, `0-9`, `_`, `.` and `-` |
 | `subject` | The aggregation key: the tenant, or a key of the product's own within the tenant. Never personal data. The tenant unless the product gives a key, and absent when the event has neither ([0022](../decisions/0022-the-usage-envelope.md)). |
 | `time` | The time of use: the record's `time`, as RFC 3339 in UTC with milliseconds (`2026-11-04T00:00:00.123Z`) |
 | `datacontenttype` | `application/json` |
@@ -19,18 +19,22 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../dec
 
 | Member | Holds |
 |---|---|
-| `unit` | The meter's unit, a lower-case word |
+| `unit` | The meter's unit: a lower-case letter, then at most 31 of `a-z`, `0-9` and `_` |
 | `amount` | A signed integer within plus or minus (2^53 - 1), for a count and a gauge alike ([0022](../decisions/0022-the-usage-envelope.md)). A count adds up. A gauge is an absolute sample. |
 | `request_id` | Carries the operation id given to quota `Admit`, or a reservation id, when it differs from the message id ([0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). |
-| `customer_id` | The customer. **Required.** An opaque id, never personal data. |
-| `product_id` | The product. **Required.** An opaque id, never personal data. |
-| `organization_id` | The organisation. **Optional.** An opaque id, never personal data. Carried when the emitting product knows the organisation, and left out otherwise. |
+| `customer_id` | The customer: who pays the product for the use. **Required.** An opaque id, never personal data: 1 to 128 characters of `[A-Za-z0-9._:+=@~*-]` |
+| `product_id` | The product. **Required.** A lower-case letter, then at most 62 of `a-z`, `0-9` and `-` |
+| `organization_id` | The organisation. **Optional.** An opaque id in the form of `customer_id`. Carried when the emitting product knows the organisation, and left out otherwise. |
 
 The member names are fixed by [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): `_id` like `request_id`, and the US spelling of OCSF, CloudEvents and OpenMeter in the name, while the prose says "organisation".
 
 A usage event has no pseudonym, subject, e-mail address or free text.
 
 ### The identifiers
+
+The forms are those of [0049](../decisions/0049-the-names-in-a-usage-event-have-one-form.md). The file [`emitter/vectors/usage-names.json`](../../emitter/vectors/usage-names.json) holds values that each form accepts and refuses, and the emitters, the writer and the configuration loader are tested with it.
+
+**`customer_id` is not the company that an installation is made for.** One installation serves one such company, and its logs may name thousands of customers.
 
 | Case | The writer |
 |---|---|
@@ -64,7 +68,7 @@ The writer reads the envelope with the emitter module's `SplitPayload` ([0022](.
 - the meter is one that the catalogue's `action_meters` names for the record's action ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)) and a `Meter` document declares, not retired, recording the record's outcome, with the event's unit;
 - the amount is an integer within plus or minus (2^53 - 1);
 - the customer and the product are present, and the organisation, if present, is not empty;
-- no field holds personal data: each identifier, the `subject` and the request id have the form of an id (the type `ident` of [the action table](action-table-and-catalogue.md#value-types)), and none holds an `@` between two non-empty parts, with or without a dot after it, or a pseudonym anywhere in it ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)).
+- no field holds personal data: the customer, the organisation and the product have their form above, the `subject` and the request id have the form of an id (the type `ident` of [the action table](action-table-and-catalogue.md#value-types)), and none holds an `@` between two non-empty parts, with or without a dot after it, or a pseudonym anywhere in it ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)).
 
 A message that fails any of these fails whole, security part included. It is refused with the reason `usage`, and the path names the member at fault (`usage[<n>].data.customer_id`), never a value. An envelope that `SplitPayload` refuses, and any envelope when the `AuditLog` declares no usage log, is refused with the path `usage`.
 

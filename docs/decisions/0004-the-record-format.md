@@ -1,6 +1,6 @@
 # 0004. The record format: OCSF, canonical JSON, integer bounds, a product object and a catalogue
 
-Status: accepted, 2026-11-21
+Status: accepted, 2026-11-21. Partly superseded by [0043](0043-the-writer-does-not-compare-releases.md): the writer does not refuse a record because its release is newer than the catalogue's.
 
 ## Context
 

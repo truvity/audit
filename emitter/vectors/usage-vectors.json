@@ -225,16 +225,16 @@
    ]
   },
   {
-   "name": "identifiers of 256 characters",
+   "name": "identifiers of the longest length",
    "component": "billing",
    "uid": "01950000-0000-7000-8000-000000000001",
    "time_ms": 1793750400123,
    "tenant": "acme",
    "status": 1,
    "usage": {
-    "customer_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-    "product_id": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
-    "organization_id": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+    "customer_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "product_id": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "organization_id": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
     "uses": [
      {
       "meter": "example.requests",
@@ -243,7 +243,7 @@
     ]
    },
    "expected": [
-    "{\"data\":{\"amount\":1,\"customer_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"organization_id\":\"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"product_id\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
+    "{\"data\":{\"amount\":1,\"customer_id\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"organization_id\":\"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"product_id\":\"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01950000-0000-7000-8000-000000000001/0\",\"source\":\"billing\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.123Z\",\"type\":\"example.requests\"}"
    ]
   }
  ],
@@ -644,10 +644,10 @@
    "path": "usage.product_id"
   },
   {
-   "name": "a customer of 257 characters",
+   "name": "a customer of 129 characters",
    "status": 1,
    "usage": {
-    "customer_id": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "customer_id": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "product_id": "example",
     "uses": [
      {

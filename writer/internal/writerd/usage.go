@@ -31,10 +31,16 @@ var (
 	dataMembers  = []string{"amount", "customer_id", "organization_id", "product_id", "request_id", "unit"}
 )
 
-// The forms of the values of a usage event, those the emitters build (the emitter module's usage.go): an identifier is the value
-// type ident of the action table, never text, and never in the shape of an e-mail address or of a pseudonym.
+// The forms of the values of a usage event, those the emitters build (the emitter module's usage.go): an identifier is never
+// text, and never in the shape of an e-mail address or of a pseudonym. emitter/vectors/usage-names.json holds the names to one form
+// everywhere (record 0049).
 var (
+	// usageIdentRE is a request id and a subject: the value type ident of the action table.
 	usageIdentRE = regexp.MustCompile(`^[A-Za-z0-9._:/+=@~*-]{1,256}$`)
+	// usagePayerRE is a customer and an organisation.
+	usagePayerRE = regexp.MustCompile(`^[A-Za-z0-9._:+=@~*-]{1,128}$`)
+	// usageProductRE is a product.
+	usageProductRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	// usageEmailRE is any value that holds an "@" between two non-empty parts, a dot after it or not: an address of a local
 	// domain is personal data too.
 	usageEmailRE = regexp.MustCompile(`[^@\s]+@[^@\s]+`)
@@ -66,10 +72,10 @@ func (m MeterDecl) records(outcome string) bool {
 	return slices.Contains(m.Outcomes, outcome)
 }
 
-// usageIdent says whether s may be an identifier of a usage event: the form of the type ident, and not the shape of an e-mail
-// address or of a pseudonym (REQ-AUDIT-132).
-func usageIdent(s string) bool {
-	return usageIdentRE.MatchString(s) && !usageEmailRE.MatchString(s) && !pseudonymRE.MatchString(s)
+// usageIdent says whether s may be an identifier of a usage event: of its form, and not the shape of an e-mail address or of a
+// pseudonym (REQ-AUDIT-132).
+func usageIdent(form *regexp.Regexp, s string) bool {
+	return form.MatchString(s) && !usageEmailRE.MatchString(s) && !pseudonymRE.MatchString(s)
 }
 
 // checkUsage checks the usage events of a message against its record, which passed its own checks (info). It returns the events
@@ -138,7 +144,7 @@ func (c checker) checkUsage(info recordInfo, events [][]byte) ([]usageEvent, *re
 			return nil, bad("time")
 		}
 		if sub, present := ev["subject"]; present {
-			if s, ok := sub.(string); !ok || !usageIdent(s) {
+			if s, ok := sub.(string); !ok || !usageIdent(usageIdentRE, s) {
 				return nil, bad("subject")
 			}
 		}
@@ -158,16 +164,20 @@ func (c checker) checkUsage(info recordInfo, events [][]byte) ([]usageEvent, *re
 			return nil, bad("data.amount")
 		}
 		// REQ-AUDIT-193 to 195: the customer and the product are required; the organisation may be absent, never empty.
-		for _, f := range []string{"customer_id", "product_id"} {
-			if s, ok := data[f].(string); !ok || !usageIdent(s) {
-				return nil, bad("data." + f)
+		for _, f := range []struct {
+			name     string
+			form     *regexp.Regexp
+			required bool
+		}{
+			{"customer_id", usagePayerRE, true}, {"product_id", usageProductRE, true},
+			{"organization_id", usagePayerRE, false}, {"request_id", usageIdentRE, false},
+		} {
+			x, present := data[f.name]
+			if !present && !f.required {
+				continue
 			}
-		}
-		for _, f := range []string{"organization_id", "request_id"} {
-			if x, present := data[f]; present {
-				if s, ok := x.(string); !ok || !usageIdent(s) {
-					return nil, bad("data." + f)
-				}
+			if s, ok := x.(string); !ok || !usageIdent(f.form, s) {
+				return nil, bad("data." + f.name)
 			}
 		}
 		out = append(out, usageEvent{id: id, meter: meter, raw: raw})

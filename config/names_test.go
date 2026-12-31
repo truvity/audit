@@ -83,3 +83,42 @@ func TestTheEmitterHoldsNamesToTheFormsOfTheDocuments(t *testing.T) {
 	matchesAs(t, "release", releaseRE, v.Accept, true)
 	matchesAs(t, "release", releaseRE, v.Reject, false)
 }
+
+// A meter's name and unit have the form that the emitters and the writer hold them to (emitter/vectors/usage-names.json).
+//
+// verifies: REQ-AUDIT-297
+func TestMeterNames(t *testing.T) {
+	var f struct {
+		Meter, Unit struct{ Accept, Refuse []string }
+	}
+	emitterVectors(t, "usage-names.json", &f)
+	check := func(name, unit string) error {
+		payload, err := json.Marshal(map[string]any{name: map[string]any{"name": name, "unit": unit, "kind": "count"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Decode(KindMeter, payload)
+		return err
+	}
+	for what, c := range map[string]struct {
+		accept, refuse []string
+		check          func(v string) error
+	}{
+		"meter": {f.Meter.Accept, f.Meter.Refuse, func(v string) error { return check(v, "requests") }},
+		"unit":  {f.Unit.Accept, f.Unit.Refuse, func(v string) error { return check("a", v) }},
+	} {
+		if len(c.accept) == 0 || len(c.refuse) == 0 {
+			t.Fatalf("%s: no values", what)
+		}
+		for _, v := range c.accept {
+			if err := c.check(v); err != nil {
+				t.Errorf("%s %q is refused: %v", what, v, err)
+			}
+		}
+		for _, v := range c.refuse {
+			if c.check(v) == nil {
+				t.Errorf("%s %q is accepted", what, v)
+			}
+		}
+	}
+}

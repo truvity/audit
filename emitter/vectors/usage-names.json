@@ -1,0 +1,99 @@
+{
+ "comment": "The names of a usage event (record 0049): for each, values that are accepted and values that are refused. The Go and Rust emitters, the writer and the configuration loader of this repository are held to it, and another program that reads or writes these names may copy it. customer_id is the form of organization_id too. A changed value is a changed rule and needs a decision.",
+ "meter": {
+  "accept": [
+   "a",
+   "example.requests",
+   "example-app.pages_read",
+   "example.p2-x",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "refuse": [
+   "",
+   "Example.requests",
+   "example:requests",
+   "example/requests",
+   "example requests",
+   "2.requests",
+   ".requests",
+   "_requests",
+   "-requests",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "example.requésts",
+   "example\n"
+  ]
+ },
+ "unit": {
+  "accept": [
+   "a",
+   "requests",
+   "bytes",
+   "gib_hours",
+   "p2",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "refuse": [
+   "",
+   "Requests",
+   "2p",
+   "_p",
+   "gib-hours",
+   "gib.hours",
+   "gib hours",
+   "b/s",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "µs",
+   "bytes\n"
+  ]
+ },
+ "product_id": {
+  "accept": [
+   "a",
+   "example",
+   "example-app",
+   "app2",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "refuse": [
+   "",
+   "2app",
+   "-app",
+   "Example",
+   "example_app",
+   "example.app",
+   "example/app",
+   "example app",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "éxample",
+   "example\n"
+  ]
+ },
+ "customer_id": {
+  "accept": [
+   "a",
+   "0",
+   "internal",
+   "cust-1",
+   "0197a2f0-0000-7000-8000-000000000001",
+   "A_b.c:d+e=f~g*h",
+   "@team",
+   "team@",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "refuse": [
+   "",
+   "a/b",
+   "a b",
+   "a#b",
+   "a,b",
+   "a%b",
+   "café",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "name@example.com",
+   "name@localhost",
+   "p1.202612.AAAAAAAAAAAAAAAAAAAAAA",
+   "x:p1.202612.bbbbbbbbbbbbbbbbbbbbbb",
+   "a\n"
+  ]
+ }
+}

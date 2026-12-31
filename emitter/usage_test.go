@@ -638,3 +638,46 @@ func TestSendMessageRefusesAFrameThatTheWriterWouldNotTake(t *testing.T) {
 		t.Fatalf("%v, %d sent", err, len(tr.reqs))
 	}
 }
+
+// The names of a usage event have one form in both emitters, the writer and the configuration loader (vectors/usage-names.json).
+//
+// verifies: REQ-AUDIT-297
+func TestUsageNames(t *testing.T) {
+	type values struct{ Accept, Refuse []string }
+	var f struct {
+		Meter      values `json:"meter"`
+		Unit       values `json:"unit"`
+		ProductID  values `json:"product_id"`
+		CustomerID values `json:"customer_id"`
+	}
+	readVectors(t, "usage-names.json", &f)
+	usage := func(customer, product, organisation string) error {
+		return validateUsage(&Usage{CustomerID: customer, ProductID: product, OrganizationID: &organisation, Uses: []Use{{Meter: "a", Amount: 1}}}, []Meter{{Name: "a"}})
+	}
+	for name, c := range map[string]struct {
+		values
+		check func(v string) error
+	}{
+		"meter": {f.Meter, func(v string) error {
+			return checkMeters("a.b", []Meter{{Name: v, Unit: "requests", Kind: MeterCount}})
+		}},
+		"unit":            {f.Unit, func(v string) error { return checkMeters("a.b", []Meter{{Name: "a", Unit: v, Kind: MeterCount}}) }},
+		"product_id":      {f.ProductID, func(v string) error { return usage("c", v, "o") }},
+		"customer_id":     {f.CustomerID, func(v string) error { return usage(v, "p", "o") }},
+		"organization_id": {f.CustomerID, func(v string) error { return usage("c", "p", v) }},
+	} {
+		if len(c.Accept) == 0 || len(c.Refuse) == 0 {
+			t.Fatalf("%s: no values", name)
+		}
+		for _, v := range c.Accept {
+			if err := c.check(v); err != nil {
+				t.Errorf("%s %q is refused: %v", name, v, err)
+			}
+		}
+		for _, v := range c.Refuse {
+			if c.check(v) == nil {
+				t.Errorf("%s %q is accepted", name, v)
+			}
+		}
+	}
+}

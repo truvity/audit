@@ -151,10 +151,9 @@ var (
 	releaseRE = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
 		`(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?` +
 		`(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
-	// meterNameRE: the CloudEvents type of a meter's events.
-	meterNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$`)
-	// unitRE: a lower-case word.
-	unitRE = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	// meterNameRE and unitRE: a meter's name and unit, in the forms of the emitters (record 0049, emitter/vectors/usage-names.json).
+	meterNameRE = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
+	unitRE      = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	// vkeyNameRE and vkeyIDRE: the name and the key id of a C2SP verifier key.
 	vkeyNameRE = regexp.MustCompile(`^[!-*,-~]{1,256}$`) // printable ASCII without a space or "+"
 	vkeyIDRE   = regexp.MustCompile(`^[0-9a-f]{8}$`)
@@ -401,11 +400,11 @@ func decodeMeters(payload []byte) (map[string]*configv1alpha1.Meter, error) {
 			return nil, err
 		}
 		c := &checker{kind: KindMeter, item: it.id}
-		c.match("name", m.GetName(), meterNameRE, "must be a CloudEvents type")
+		c.match("name", m.GetName(), meterNameRE, "must be 1 to 64 lower-case letters, digits, '_', '.' or '-', starting with a letter")
 		if m.GetName() != it.id {
 			c.fail("name", "must equal the item's id")
 		}
-		c.match("unit", m.GetUnit(), unitRE, "must be a lower-case word")
+		c.match("unit", m.GetUnit(), unitRE, "must be 1 to 32 lower-case letters, digits or '_', starting with a letter")
 		c.oneOf("kind", m.GetKind(), "count", "gauge")
 		switch {
 		case m.GetKind() == "gauge":

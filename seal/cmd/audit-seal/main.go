@@ -25,7 +25,12 @@
 // (--issuer, record 0038) it is the canonical workload name that the token's issuer and subject map to (--issuer-subject), under the
 // same refusals, with each issuer's algorithms and lifetime cap, and the same one audience for every issuer.
 // The store must declare strict durability: a lossy store (store/memory) is refused at the start, because a lost wrap is a record that
-// never opens again. The exit status is 0 on success, 1 on a failure, 2 on a usage error.
+// never opens again.
+//
+// serve protects the memory of the process before it opens a key (atoom's common/harden): no core file, no reading by another process
+// of the same user, no debug page, and no swap. It does not start when a step fails, and no flag skips one.
+//
+// Every wrap is a proven wrap: it says which seal host made it, and one that no listed host made does not open. The exit status is 0 on success, 1 on a failure, 2 on a usage error.
 package main
 
 import (
@@ -54,6 +59,7 @@ import (
 
 	atoomseal "atoom.id/blocks/seal"
 	"atoom.id/common/call"
+	"atoom.id/common/harden"
 	"atoom.id/key/awskms"
 	"atoom.id/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
 	"atoom.id/key/purpose"
@@ -99,6 +105,12 @@ var (
 // own uid, which audit-seal refuses otherwise.
 var selfUID = func() uint32 { return uint32(os.Geteuid()) }
 
+// hardenProcess and onSwapLoss are those of atoom's common/harden. Only a test replaces them, so that it does not harden itself.
+var (
+	hardenProcess = harden.Process
+	onSwapLoss    = harden.OnSwapLoss
+)
+
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -126,6 +138,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 			return 2
 		}
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		if err := protect(stop); err != nil {
+			_, _ = fmt.Fprintln(stderr, "audit-seal:", err)
+			return 1
+		}
 		if err := serve(ctx, f); err != nil {
 			_, _ = fmt.Fprintln(stderr, "audit-seal:", err)
 			return 1
@@ -135,6 +153,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "audit-seal: unknown command %q (serve, key-purposes or version)\n", args[0])
 		return 2
 	}
+}
+
+// protect closes the process to dumps, debuggers and swap before any key is opened. A host that cannot be protected does not start. Where
+// the memory cannot be locked, atoom keeps looking for swap while the process runs: when some appears, stop ends the serving, and atoom
+// ends the process.
+func protect(stop context.CancelFunc) error {
+	onSwapLoss(func(reason error) {
+		slog.Error("audit-seal stops: its memory may be swapped out", "reason", reason)
+		stop()
+	})
+	report, err := hardenProcess()
+	if err != nil {
+		return fmt.Errorf("the protection of the memory: %w", err)
+	}
+	slog.Info("audit-seal is protected", "steps", report.Steps, "memory_path", report.MemoryPath)
+	return nil
 }
 
 func versionString() string {
@@ -529,6 +563,8 @@ func serve(ctx context.Context, f serveFlags) error {
 	}
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(), Installation: f.installation,
+		// Proven wraps from the first record on, and no OpenFirstFormUntil: a wrap that does not say who made it never opens.
+		Wraps:   atoomseal.WrapsProven,
 		Observe: observer(f.callers),
 	})
 	if err != nil {

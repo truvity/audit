@@ -25,6 +25,7 @@ import (
 	sealv1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
 	"atoom.id/blocks/seal/gen/atoom/seal/v1alpha1/sealv1alpha1connect"
 	"atoom.id/common/call"
+	"atoom.id/common/harden"
 	"atoom.id/common/refusal"
 	"atoom.id/key/awskms"
 	"atoom.id/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
@@ -42,12 +43,14 @@ import (
 const testSelfUID uint32 = 4000000000
 
 // TestMain replaces the AWS clients, so that no test reaches AWS: a test that needs one installs its own stand-in. It replaces the uid
-// of the process (selfUID), and the lines of the servers go nowhere.
+// of the process (selfUID) and the protection of its memory (hardenProcess), and the lines of the servers go nowhere.
 func TestMain(m *testing.M) {
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 	selfUID = func() uint32 { return testSelfUID }
 	newKMS = func(context.Context) (awskms.API, error) { return nil, errors.New("no AWS in the tests") }
 	newDynamoDB = func(context.Context) (storedyn.API, error) { return nil, errors.New("no AWS in the tests") }
+	hardenProcess = func() (harden.Report, error) { return harden.Report{MemoryPath: harden.MemoryNoSwap}, nil }
+	onSwapLoss = func(func(error)) {}
 	os.Exit(m.Run())
 }
 
@@ -266,8 +269,14 @@ func TestServeOverASocket(t *testing.T) {
 		}
 		sealed[scope] = res.Msg.GetEnvelope()
 	}
-	if n := store.count(atoomseal.DefaultKeyPrefix + "wrap/"); n != 2 {
-		t.Fatalf("%d wraps in the store, want 2 (one per scope)", n)
+	if n := store.count(atoomseal.DefaultKeyPrefix + "wrap2/"); n != 2 {
+		t.Fatalf("%d proven wraps in the store, want 2 (one per scope)", n)
+	}
+	if n := store.count(atoomseal.DefaultKeyPrefix + "wrap/"); n != 0 {
+		t.Fatalf("%d wraps of the first form in the store, want none", n)
+	}
+	if res, err := c.Capabilities(ctx, connect.NewRequest(&sealv1.CapabilitiesRequest{})); err != nil || !res.Msg.GetProvenWraps() {
+		t.Fatalf("the seal host does not say that its wraps are proven: %v, %v", res, err)
 	}
 	checkCalls(t, "writer", c, sealed["example-a"], map[string]string{"sign/log": "ok", "public_key/log": "ok", "seal/evidence": "ok"})
 	if code := w.stop(); code != 0 {
@@ -328,6 +337,7 @@ func openWith(t *testing.T, keyDir, storeSock string, addr []string, sealed map[
 		Keys:     keyv1alpha1connect.NewKeyStoreServiceClient(khc, "http://key", call.ClientOptions()...),
 		Items:    storev1alpha1connect.NewItemServiceClient(atoomsocket.Client(storeSock), "http://store", call.ClientOptions()...),
 		Purposes: seal.Purposes(), Rules: atoomseal.AllowAll(), Installation: "example-a",
+		Wraps: atoomseal.WrapsProven,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -345,6 +355,52 @@ func openWith(t *testing.T, keyDir, storeSock string, addr []string, sealed map[
 		out[scope] = res.Msg.GetPlaintexts()[0]
 	}
 	return out
+}
+
+// TestTheMemoryIsProtectedBeforeAKeyIsOpened: serve does not start on a host where the process cannot be protected, and it has made no key
+// by then; the commands that open no key do not ask for the protection; and swap that appears while the process runs ends the serving.
+// It replaces the package's hooks, so it does not run in parallel.
+func TestTheMemoryIsProtectedBeforeAKeyIsOpened(t *testing.T) {
+	skipForbiddenUID(t)
+	oldProcess, oldHook := hardenProcess, onSwapLoss
+	defer func() { hardenProcess, onSwapLoss = oldProcess, oldHook }()
+	dir := shortDir(t)
+	keyDir := filepath.Join(dir, "keys")
+	if err := os.Mkdir(keyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	storeSock, sock := filepath.Join(dir, "store.sock"), filepath.Join(dir, "seal.sock")
+	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), storeSock)
+	args := []string{"--installation", "example-a", "--key-driver", "software", "--key-dir", keyDir,
+		"--store-driver", "socket", "--store-socket", storeSock, "--caller", ownUID() + "=writer"}
+
+	hardenProcess = func() (harden.Report, error) {
+		return harden.Report{}, &harden.StepError{Step: harden.StepMemoryLock, Err: errors.New("this host has swap")}
+	}
+	var stderr bytes.Buffer
+	if code := run(context.Background(), append([]string{"serve", "--socket", sock}, args...), io.Discard, &stderr); code != 1 ||
+		!strings.Contains(stderr.String(), harden.StepMemoryLock) {
+		t.Fatalf("exit %d, want 1 with the step that failed: %s", code, stderr.String())
+	}
+	if made, err := os.ReadDir(keyDir); err != nil || len(made) != 0 {
+		t.Fatalf("a key was made before the refusal: %v, %v", made, err)
+	}
+	for _, cmd := range []string{"key-purposes", "version"} {
+		if code := run(context.Background(), []string{cmd}, io.Discard, io.Discard); code != 0 {
+			t.Errorf("%s asks for the protection of the memory: exit %d", cmd, code)
+		}
+	}
+
+	hook := make(chan func(error), 1)
+	onSwapLoss = func(h func(error)) { hook <- h }
+	hardenProcess = func() (harden.Report, error) { return harden.Report{MemoryPath: harden.MemoryNoSwap}, nil }
+	s := startSeal(t, sock, args...)
+	(<-hook)(errors.New("swap appeared"))
+	select {
+	case <-s.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("audit-seal still serves after swap appeared")
+	}
 }
 
 // TestRulesRefuseAPeerWithNoRole holds the rules' own check of the peer, behind a socket whose guard admits every uid: the kernel's
@@ -373,6 +429,7 @@ func TestRulesRefuseAPeerWithNoRole(t *testing.T) {
 		Keys:     keyv1alpha1connect.NewKeyStoreServiceClient(khc, "http://key", call.ClientOptions()...),
 		Items:    storev1alpha1connect.NewItemServiceClient(atoomsocket.Client(storeSock), "http://store", call.ClientOptions()...),
 		Purposes: seal.Purposes(), Rules: callers.Rules(), Installation: "example-a",
+		Wraps: atoomseal.WrapsProven,
 	})
 	if err != nil {
 		t.Fatal(err)

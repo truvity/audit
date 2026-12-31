@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	atoomseal "atoom.id/blocks/seal"
 	"atoom.id/common/refusal"
 	atoomsocket "atoom.id/socket"
 	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
@@ -145,4 +146,12 @@ func serveStore(t *testing.T, s *testStore, path string) {
 		}
 	})
 	waitSocket(t, path, exited)
+}
+
+// TestTheDomainOfTheEnvelopes: audit-seal takes atoom's default domain, and a log that exists depends on it: every sealed entry is bound to
+// it (docs/reference/record-format.md). A release of atoom that changes the default must not pass here unseen.
+func TestTheDomainOfTheEnvelopes(t *testing.T) {
+	if atoomseal.DefaultSealDomain != "atoom-seal-v1" {
+		t.Fatalf("atoom's default seal domain is %q now: audit-seal must name the old one", atoomseal.DefaultSealDomain)
+	}
 }

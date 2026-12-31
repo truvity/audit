@@ -49,9 +49,9 @@ func (e *listEnv) listArgs() []string {
 		"--issuer", "name=cloud,iss=" + e.cloud.URL + ",jwks-url=" + e.cloud.JWKSURL() + ",jwks-ca=" + e.cloud.CAFile + ",allow-private=true,alg=ES256",
 		"--issuer-subject", "cluster:" + writerSub + "=" + writerName,
 		"--issuer-subject", "cloud:" + emitterSub + "=" + emitterName,
-		"--caller", writerName + "=writer", "--caller", emitterName + "=emitter",
+		"--caller", writerName + "=writer:project-a", "--caller", emitterName + "=emitter:project-c",
 		"--self", selfName, "--health-listen", e.health,
-		"--installation", "example-a", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock}
+		"--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock}
 }
 
 // startList runs audit-seal serve with the list and waits until its health port answers and its listener accepts.
@@ -115,7 +115,7 @@ func TestServeWithAListOfIssuers(t *testing.T) {
 	if _, err := w.PublicKey(ctx, connect.NewRequest(&sealv1.PublicKeyRequest{Purpose: seal.PurposeLog})); err != nil {
 		t.Fatal(err)
 	}
-	addr := []string{"example-a", "project-a", "audit", "record-1"}
+	addr := addrOf("example-a")
 	sealed, err := w.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: "example-a", Address: addr, Plaintext: []byte("r")}))
 	if err != nil {
 		t.Fatal(err)
@@ -250,21 +250,21 @@ func TestIssuerListUsage(t *testing.T) {
 		{"--token-max-lifetime", with("--token-max-lifetime", "1h"), "--token-max-lifetime is a flag of the one issuer"},
 		{"--token-jwks-url", with("--token-jwks-url", "https://x.example/jwks"), "--token-jwks-url is a flag of the one issuer"},
 		{"no audience", without("--token-audience", ""), "--token-audience is required"},
-		{"a cloud audience", replace("--token-audience", "sts.amazonaws.com"), "is not audit-seal.<project>"},
+		{"a cloud audience", replace("--token-audience", "sts.amazonaws.com"), "is not audit-seal.<installation>"},
 		{"no tls cert", without("--tls-cert", ""), "--tls-cert is required"},
 		{"spiffe", with("--spiffe-trust-domain", "example.org"), "not a certificate"},
-		{"a ServiceAccount caller", with("--caller", "sa:example-a/other=emitter"), "beside a canonical name"},
+		{"a ServiceAccount caller", with("--caller", "sa:example-a/other=emitter:project-c"), "beside a canonical name"},
 		{"no self", without("--self", ""), "--self is required"},
 		{"a ServiceAccount self", replace("--self", "sa:example-a/audit-seal"), "audit-seal's own canonical name"},
-		{"self as a caller", with("--caller", selfName+"=emitter"), "own canonical name"},
-		{"two writers", append(without("--caller", emitterName+"=emitter"), "--caller", emitterName+"=writer"), "2 writers"},
-		{"no writer", append(without("--caller", writerName+"=writer"), "--caller", writerName+"=emitter"), "no canonical name is the writer"},
-		{"a default ServiceAccount caller", with("--caller", "spiffe://example.org/k8s/dev-1/ns/example-a/sa/default=emitter"), "default ServiceAccount"},
-		{"a wildcard caller", with("--caller", "spiffe://example.org/k8s/dev-1/ns/*/sa/app=emitter"), "wildcard"},
+		{"self as a caller", with("--caller", selfName+"=emitter:project-c"), "own canonical name"},
+		{"two writers", append(without("--caller", emitterName+"=emitter:project-c"), "--caller", emitterName+"=writer:project-a"), "two writers"},
+		{"no writer", append(without("--caller", writerName+"=writer:project-a"), "--caller", writerName+"=emitter:project-c"), "no canonical name is a writer"},
+		{"a default ServiceAccount caller", with("--caller", "spiffe://example.org/k8s/dev-1/ns/example-a/sa/default=emitter:project-c"), "default ServiceAccount"},
+		{"a wildcard caller", with("--caller", "spiffe://example.org/k8s/dev-1/ns/*/sa/app=emitter:project-c"), "wildcard"},
 		{"a subject of no issuer", with("--issuer-subject", "other:sub="+emitterName), "names the issuer other, which no --issuer names"},
 		{"an issuer for nobody", with("--issuer", "name=idle,iss=https://idle.example,alg=RS256"), "the issuer idle has no --issuer-subject"},
-		{"a subject with no role", without("--caller", emitterName+"=emitter"), "has no role"},
-		{"a caller of no subject", with("--caller", "spiffe://example.org/k8s/dev-3/ns/x/sa/y=emitter"), "no --issuer-subject maps a subject to it"},
+		{"a subject with no role", without("--caller", emitterName+"=emitter:project-c"), "has no role"},
+		{"a caller of no subject", with("--caller", "spiffe://example.org/k8s/dev-3/ns/x/sa/y=emitter:project-c"), "no --issuer-subject maps a subject to it"},
 		{"an entry without alg", with("--issuer", "name=more,iss=https://more.example"), "alg= is required"},
 		{"an HMAC algorithm", with("--issuer", "name=more,iss=https://more.example,alg=HS256"), "RS256, ES256 or ES384"},
 		{"a cap above an hour", with("--issuer", "name=long,iss=https://long.example,alg=RS256,max-lifetime=2h"), "is above 1h0m0s"},
@@ -289,27 +289,27 @@ func TestIssuerListUsage(t *testing.T) {
 
 	// The one issuer refuses canonical callers and subjects.
 	one := (&netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", listen: "127.0.0.1:8443",
-		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}).args(writerSA + "=writer")
-	if _, err := parseServe(append(append([]string(nil), one...), "--caller", emitterName+"=emitter"), io.Discard); err == nil ||
+		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}).args(writerSA + "=writer:project-a")
+	if _, err := parseServe(append(append([]string(nil), one...), "--caller", emitterName+"=emitter:project-c"), io.Discard); err == nil ||
 		!strings.Contains(err.Error(), "beside a ServiceAccount") {
 		t.Errorf("a canonical caller with --token-issuer: %v", err)
 	}
 	// Canonical callers alone, with no ServiceAccount beside them, reach the refusal of the one issuer's own check.
 	canonicalOnly := (&netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", listen: "127.0.0.1:8443",
-		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}).args(writerName + "=writer")
+		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}).args(writerName + "=writer:project-a")
 	if _, err := parseServe(canonicalOnly, io.Discard); err == nil ||
 		!strings.Contains(err.Error(), "a canonical name is a caller of a list of issuers (--issuer): with --token-issuer the callers are sa:") {
 		t.Errorf("canonical callers alone with --token-issuer: %v", err)
 	}
 
 	// The socket refuses the list.
-	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--key-driver", "software", "--key-dir", "/tmp/keys",
-		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--caller", "10001=writer"}
+	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", "/tmp/keys",
+		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--caller", "10001=writer:project-a"}
 	onSocket := func(extra ...string) []string { return append(append([]string(nil), sock...), extra...) }
 	for _, tc := range []usageCase{
 		{"--issuer on the socket", onSocket("--issuer", "name=x,iss=https://x.example,alg=RS256"), "--issuer goes with --listen"},
 		{"--issuer-subject on the socket", onSocket("--issuer-subject", "x:sub="+writerName), "--issuer-subject goes with --listen"},
-		{"a canonical caller", append(sock[:len(sock)-2:len(sock)-2], "--caller", writerName+"=writer"), "by uid"},
+		{"a canonical caller", append(sock[:len(sock)-2:len(sock)-2], "--caller", writerName+"=writer:project-a"), "by uid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stderr bytes.Buffer

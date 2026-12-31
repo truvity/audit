@@ -90,9 +90,12 @@ func freeAddr(t *testing.T) string {
 func (e *netEnv) args(callers ...string) []string {
 	out := []string{"--listen", e.listen, "--tls-cert", e.cert, "--tls-key", e.key, "--token-issuer", e.iss.URL,
 		"--token-audience", audienceA, "--token-jwks-ca", e.iss.CAFile, "--self", selfSA, "--health-listen", e.health,
-		"--installation", "example-a", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock}
+		"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock}
 	for _, c := range callers {
 		out = append(out, "--caller", c)
+	}
+	if strings.Contains(strings.Join(callers, " "), emitterSA+"=") {
+		out = append(out, "--pseudonym-label", "project-c=example-pseudonym-v1")
 	}
 	return append(out, e.extraFlags...)
 }
@@ -212,7 +215,7 @@ func everyCall(codeReason string) map[string]string {
 // verifies: REQ-AUDIT-151, REQ-AUDIT-263, REQ-AUDIT-264, REQ-AUDIT-266
 func TestServeOverTheNetwork(t *testing.T) {
 	e := newNetEnv(t)
-	s := e.start(t, writerSA+"=writer", emitterSA+"=emitter")
+	s := e.start(t, writerSA+"=writer:project-a", emitterSA+"=emitter:project-c")
 	e.waitReady(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -227,7 +230,7 @@ func TestServeOverTheNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content := []byte("example-a/project-a\n1\nroot\n")
+	content := []byte(testCheckpoint)
 	sig, err := w.Sign(ctx, connect.NewRequest(&sealv1.SignRequest{Purpose: seal.PurposeLog, Content: content}))
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +239,7 @@ func TestServeOverTheNetwork(t *testing.T) {
 	if ec, ok := pub.(*ecdsa.PublicKey); !ok || !ecdsa.VerifyASN1(ec, digest[:], sig.Msg.GetSignatureDer()) {
 		t.Fatal("the checkpoint signature does not verify under the log key")
 	}
-	addr := []string{"example-a", "project-a", "audit", "record-1"}
+	addr := addrOf("example-a")
 	sealed, err := w.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: "example-a", Address: addr, Plaintext: []byte("r")}))
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +298,62 @@ func TestServeOverTheNetwork(t *testing.T) {
 	}
 }
 
+// TestOneInstallationServesTwoProjects runs one seal host for two projects (record 0047): each writer seals and signs for its own project,
+// and is refused for the other's with the reason rule; both share the tenant's data key; and a caller that has made its share of new data
+// keys goes on under those that exist, makes no more, and leaves the other caller's share alone.
+//
+// verifies: REQ-AUDIT-289, REQ-AUDIT-290, REQ-AUDIT-292
+func TestOneInstallationServesTwoProjects(t *testing.T) {
+	e := newNetEnv(t)
+	e.extraFlags = []string{"--caller-new-keys-per-hour", "2", "--pseudonym-label", "project-a=label-a", "--pseudonym-label", "project-b=label-b"}
+	const appA, appB = "sa:example-a/app", "sa:example-b/app"
+	e.start(t, writerSA+"=writer:project-a", otherWriter+"=writer:project-b", appA+"=emitter:project-a", appB+"=emitter:project-b")
+	e.waitReady(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	a := e.client(t, sealHost, e.token(t, audienceA, writerSA, nil))
+	b := e.client(t, sealHost, e.token(t, audienceA, otherWriter, nil))
+	emA := e.client(t, sealHost, e.token(t, audienceA, appA, nil))
+	emB := e.client(t, sealHost, e.token(t, audienceA, appB, nil))
+	hashes := func(c sealv1alpha1connect.SealServiceClient, label string) string {
+		_, err := c.Mac(ctx, connect.NewRequest(&sealv1.MacRequest{Purpose: seal.PurposePseudonym, Scope: "tenant-1", Generation: 202612,
+			Label: label, Input: []byte("person")}))
+		return refusedFor(err)
+	}
+	seals := func(c sealv1alpha1connect.SealServiceClient, project, tenant string) string {
+		_, err := c.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: tenant,
+			Address: []string{testScope, tenant, "audit-entry", project + "/audit/main/r1"}, Plaintext: []byte("r")}))
+		return refusedFor(err)
+	}
+	signs := func(c sealv1alpha1connect.SealServiceClient, project string) string {
+		_, err := c.Sign(ctx, connect.NewRequest(&sealv1.SignRequest{Purpose: seal.PurposeLog,
+			Content: []byte("audit.example.org/" + testScope + "/" + project + "/audit/main\n1\nroot\n")}))
+		return refusedFor(err)
+	}
+	for _, tc := range []struct{ name, got, want string }{
+		{"a signs its own", signs(a, "project-a"), "ok"},
+		{"a signs b's", signs(a, "project-b"), "permission_denied/rule"},
+		{"b signs its own", signs(b, "project-b"), "ok"},
+		{"b signs a's", signs(b, "project-a"), "permission_denied/rule"},
+		{"a seals b's", seals(a, "project-b", "tenant-1"), "permission_denied/rule"},
+		{"a makes the key of tenant 1", seals(a, "project-a", "tenant-1"), "ok"},
+		{"a makes the key of tenant 2", seals(a, "project-a", "tenant-2"), "ok"},
+		{"a is at its share of new keys", seals(a, "project-a", "tenant-3"), "permission_denied/create"},
+		{"a goes on under a key that exists", seals(a, "project-a", "tenant-1"), "ok"},
+		{"b seals under the key a made", seals(b, "project-b", "tenant-2"), "ok"},
+		{"b makes the key of tenant 3", seals(b, "project-b", "tenant-3"), "ok"},
+		{"a seals under the key b made", seals(a, "project-a", "tenant-3"), "ok"},
+		{"a hashes under its label", hashes(emA, "label-a"), "ok"},
+		{"a hashes under b's label", hashes(emA, "label-b"), "permission_denied/rule"},
+		{"b hashes under its label", hashes(emB, "label-b"), "ok"},
+		{"b hashes under a's label", hashes(emB, "label-a"), "permission_denied/rule"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, tc.got, tc.want)
+		}
+	}
+}
+
 // TestNotReadyWithoutTheKeySet: while the issuer's key set cannot be fetched, the readiness probe answers 503 and a call with a good token
 // is answered unavailable with the reason keys, so that the client retries; the liveness probe answers 200.
 //
@@ -302,7 +361,7 @@ func TestServeOverTheNetwork(t *testing.T) {
 func TestNotReadyWithoutTheKeySet(t *testing.T) {
 	e := newNetEnv(t)
 	e.iss.SetFailing(true)
-	e.start(t, writerSA+"=writer")
+	e.start(t, writerSA+"=writer:project-a")
 	if code, _ := e.probe(t, "/readyz"); code != http.StatusServiceUnavailable {
 		t.Fatalf("readyz without a key set: %d", code)
 	}
@@ -319,14 +378,14 @@ func TestNotReadyWithoutTheKeySet(t *testing.T) {
 }
 
 // TestNetworkUsage holds record 0031's refusals at the start (C1 to C3): exactly one of the socket and the network listener; the TLS pair,
-// the issuer and an audience of audit-seal.<project>; no SPIFFE certificates; the seal host's own ServiceAccount named and given no role;
-// no default ServiceAccount, no wildcard; callers by ServiceAccount on the network and by uid on the socket; exactly one writer.
+// the issuer and an audience of audit-seal.<installation>; no SPIFFE certificates; the seal host's own ServiceAccount named and given no role;
+// no default ServiceAccount, no wildcard; callers by ServiceAccount on the network and by uid on the socket; at least one writer, and one for each project.
 //
 // verifies: REQ-AUDIT-265, REQ-AUDIT-266
 func TestNetworkUsage(t *testing.T) {
 	e := &netEnv{cert: "/tmp/tls.crt", key: "/tmp/tls.key", keyDir: "/tmp/keys", storeSock: "/tmp/store.sock", listen: "127.0.0.1:8443",
 		health: "127.0.0.1:8081", iss: &sockettest.Issuer{URL: "https://issuer.example.com", CAFile: "/tmp/issuer.pem"}}
-	good := e.args(writerSA+"=writer", emitterSA+"=emitter")
+	good := e.args(writerSA+"=writer:project-a", emitterSA+"=emitter:project-c")
 	if _, err := parseServe(good, io.Discard); err != nil {
 		t.Fatalf("the good flags: %v", err)
 	}
@@ -360,20 +419,21 @@ func TestNetworkUsage(t *testing.T) {
 		"no tls key":             {drop("--tls-key"), "--tls-key is required"},
 		"no issuer":              {drop("--token-issuer"), "--token-issuer is required"},
 		"no audience":            {drop("--token-audience"), "--token-audience is required"},
-		"a bare audience":        {set("--token-audience", "audit-seal"), "is not audit-seal.<project>"},
-		"a cloud audience":       {set("--token-audience", "sts.amazonaws.com"), "is not audit-seal.<project>"},
+		"a bare audience":        {set("--token-audience", "audit-seal"), "is not audit-seal.<installation>"},
+		"a cloud audience":       {set("--token-audience", "sts.amazonaws.com"), "is not audit-seal.<installation>"},
 		"a socket group":         {set("--socket-gid", "2000"), "go with --socket"},
 		"no self":                {drop("--self"), "--self is required"},
 		"a self that is no SA":   {set("--self", "audit-seal"), "--self"},
-		"self as a caller":       {append(append([]string(nil), good...), "--caller", selfSA+"=emitter"), "own ServiceAccount"},
-		"a default SA":           {append(append([]string(nil), good...), "--caller", "sa:example-c/default=emitter"), "default ServiceAccount"},
-		"a default SA as writer": {append(drop("--caller"), "--caller", "sa:example-a/default=writer"), "default ServiceAccount"},
-		"a wildcard":             {append(append([]string(nil), good...), "--caller", "sa:example-c/*=emitter"), "wildcard"},
-		"a namespace wildcard":   {append(append([]string(nil), good...), "--caller", "sa:*/app=emitter"), "wildcard"},
-		"a second writer":        {append(append([]string(nil), good...), "--caller", otherWriter+"=writer"), "2 writers"},
-		"no writer":              {append(drop("--caller"), "--caller", emitterSA+"=emitter"), "no ServiceAccount is the writer"},
-		"a uid on the network":   {append(drop("--caller"), "--caller", "10001=writer"), "by ServiceAccount"},
-		"a uid beside an SA":     {append(append([]string(nil), good...), "--caller", "10001=emitter"), "beside a ServiceAccount"},
+		"self as a caller":       {append(append([]string(nil), good...), "--caller", selfSA+"=emitter:project-c"), "own ServiceAccount"},
+		"a default SA":           {append(append([]string(nil), good...), "--caller", "sa:example-c/default=emitter:project-c"), "default ServiceAccount"},
+		"a default SA as writer": {append(drop("--caller"), "--caller", "sa:example-a/default=writer:project-a"), "default ServiceAccount"},
+		"a wildcard":             {append(append([]string(nil), good...), "--caller", "sa:example-c/*=emitter:project-c"), "wildcard"},
+		"a namespace wildcard":   {append(append([]string(nil), good...), "--caller", "sa:*/app=emitter:project-c"), "wildcard"},
+		"a second writer":        {append(append([]string(nil), good...), "--caller", otherWriter+"=writer:project-a"), "two writers"},
+		"another audience":       {set("--token-audience", audienceB), "names another installation"},
+		"no writer":              {append(drop("--caller"), "--caller", emitterSA+"=emitter:project-c"), "no ServiceAccount is a writer"},
+		"a uid on the network":   {append(drop("--caller"), "--caller", "10001=writer:project-a"), "by ServiceAccount"},
+		"a uid beside an SA":     {append(append([]string(nil), good...), "--caller", "10001=emitter:project-c"), "beside a ServiceAccount"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stderr bytes.Buffer
@@ -391,17 +451,17 @@ func TestNetworkUsage(t *testing.T) {
 	}
 
 	// The socket refuses the network's flags and callers.
-	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--key-driver", "software", "--key-dir", "/tmp/keys",
+	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", "/tmp/keys",
 		"--store-driver", "socket", "--store-socket", "/tmp/store.sock"}
 	for name, tc := range map[string]struct {
 		args []string
 		want string
 	}{
 		"neither switch":          {sock[2:], "one of --socket and --listen"},
-		"an SA on the socket":     {append(append([]string(nil), sock...), "--caller", writerSA+"=writer"), "by uid"},
-		"a token on the socket":   {append(append([]string(nil), sock...), "--caller", "10001=writer", "--token-audience", audienceA), "--token-audience goes with --listen"},
-		"self on the socket":      {append(append([]string(nil), sock...), "--caller", "10001=writer", "--self", selfSA), "--self goes with --listen"},
-		"a health port on socket": {append(append([]string(nil), sock...), "--caller", "10001=writer", "--health-listen", ":8081"), "--health-listen goes with --listen"},
+		"an SA on the socket":     {append(append([]string(nil), sock...), "--caller", writerSA+"=writer:project-a"), "by uid"},
+		"a token on the socket":   {append(append([]string(nil), sock...), "--caller", "10001=writer:project-a", "--token-audience", audienceA), "--token-audience goes with --listen"},
+		"self on the socket":      {append(append([]string(nil), sock...), "--caller", "10001=writer:project-a", "--self", selfSA), "--self goes with --listen"},
+		"a health port on socket": {append(append([]string(nil), sock...), "--caller", "10001=writer:project-a", "--health-listen", ":8081"), "--health-listen goes with --listen"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stderr bytes.Buffer

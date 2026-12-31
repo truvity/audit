@@ -37,7 +37,7 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Pseudonym** | A keyed stand-in for a person, `p1.<epoch>.<value>`, made under the tenant's `pseudonym` key. |
 | **Quarantine** | The place in a project's bucket where a refused message is kept whole. |
 | **Reader** | The piece that serves the audit API. |
-| **Scope** | The unit of keys and policy. One audit serves one scope. |
+| **Scope** | The unit of keys and policy: one vendor and one client company. One audit serves one scope. |
 | **Seal** (verb) | To encrypt a record under a tenant's key through atoom's `seal` block. Also the batch's seal: the signing of a checkpoint. |
 | **`seal` block** | atoom's block for keys: purposes, data keys, wraps, `Seal`, `Open`, `Mac` and signing by purpose. It was called `keyring` in the first plan. |
 | **Seal entry** | The entry that ends a batch, in clear, with its counts and the clock check. |
@@ -50,5 +50,5 @@ The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the
 | **Usage class** | The class of records for what was used. Never dropped ([0006](../decisions/0006-the-usage-class.md)). |
 | **Verifier** | Whoever checks a log from the store alone, with the keys they pinned. |
 | **Witness** | A party that cosigns checkpoints. Optional. |
-| **Wrapping key** | The P-384 key-agreement key of the `seal` block, for which every data key is wrapped. In a cloud environment one KMS key serves every project's seal hosts ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
+| **Wrapping key** | The P-384 key-agreement key of the `seal` block, for which every data key is wrapped. In a cloud environment one KMS key may serve the seal hosts of every installation ([0032](../decisions/0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md)). |
 | **Writer** | The piece that validates, deduplicates and seals messages into the logs of one project. |

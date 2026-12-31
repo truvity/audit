@@ -29,12 +29,12 @@ func TestARequestOverTheReadLimitIsRefused(t *testing.T) {
 	storeSock := filepath.Join(dir, "store.sock")
 	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), storeSock)
 	sock := filepath.Join(dir, "seal.sock")
-	startSeal(t, sock, "--installation", "example-a", "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "socket", "--store-socket", storeSock, "--caller", ownUID()+"=writer")
+	startSeal(t, sock, "--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
+		"--store-driver", "socket", "--store-socket", storeSock, "--caller", ownUID()+"=writer:project-a")
 	c := sealClient(sock)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	addr := []string{"example-a", "project-a", "audit-quarantine", "message-1"}
+	addr := []string{testScope, "example-a", "audit-quarantine", "project-a/quarantine/main/message-1"}
 	seals := func(n int) error {
 		_, err := c.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: "example-a", Address: addr, Plaintext: make([]byte, n)}))
 		return err

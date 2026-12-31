@@ -1,0 +1,77 @@
+{
+  "comment": "One example of each kind of entry. The key, the nonces and the content are made up. See docs/reference/record-format.md.",
+  "seal_domain": "atoom-seal-v1",
+  "data_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "vectors": [
+    {
+      "name": "record",
+      "entry": "{\"activity_id\":1,\"actor\":{\"user\":{\"type_id\":1}},\"class_uid\":6003,\"entry\":\"record\",\"metadata\":{\"tenant_uid\":\"example-tenant\",\"uid\":\"019b76da-a800-7000-8000-000000000001\"},\"sealed\":\"AQIAAAABAQEBAQEBAQEBAQEBDOGIUBzkDAegNUUiY0UmvaUP4a/O9n+40eElieVok0HAs087g/g7XSwA2/1HzOpSscd4PHedti+ZFwlf/xK78j1fcIioHfld1RBwZhjbFYbMkbCgV/5/WMFir9CUR3KnoP0Jp5yQpJ7LyMTwfXEaG3SmauK14U1GU5oKrSKd\",\"status_id\":1,\"time\":1767225600000,\"writer\":{\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "01d6",
+      "leaf_hash": "qnk2j7+gw8kEmwmn6HhRV6iQE0IylgDLbb+wCu/Sr/g=",
+      "address": [
+        "dev",
+        "example-tenant",
+        "audit-entry",
+        "example-a/audit/main/019b76da-a800-7000-8000-000000000001"
+      ],
+      "plaintext": "{\"metadata\":{\"tenant_uid\":\"example-tenant\",\"uid\":\"019b76da-a800-7000-8000-000000000001\"},\"time\":1767225600000}"
+    },
+    {
+      "name": "usage",
+      "entry": "{\"entry\":\"usage\",\"id\":\"019b76da-a800-7000-8000-000000000001/0\",\"metadata\":{\"tenant_uid\":\"example-tenant\",\"uid\":\"019b76da-a800-7000-8000-000000000001\"},\"sealed\":\"AQIAAAABAgICAgICAgICAgIC4Apw35vjE2v6vMDPBR27Pn3Rn1y5Y0jBcnPpM0dbZPLgyOhSLwbD6Olas57a2mK6BqB8+GST+gF0syfCcXxAJrmyJghMXiyzl9KTxUQlmjVEORQVF2x2aLs=\",\"time\":1767225600000,\"type\":\"example.requests\",\"writer\":{\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "019f",
+      "leaf_hash": "UN2ClTibhfaULKVOnHmiRxRtBuAuO/+2V3FJdWRX/kI=",
+      "address": [
+        "dev",
+        "example-tenant",
+        "audit-entry",
+        "example-a/usage/main/019b76da-a800-7000-8000-000000000001/0"
+      ],
+      "plaintext": "{\"id\":\"019b76da-a800-7000-8000-000000000001/0\",\"type\":\"example.requests\"}"
+    },
+    {
+      "name": "record-no-tenant",
+      "entry": "{\"activity_id\":1,\"actor\":{\"user\":{\"type_id\":1}},\"class_uid\":6003,\"entry\":\"record\",\"metadata\":{\"uid\":\"019b76da-a800-7000-8000-000000000001\"},\"sealed\":\"AQIAAAABAwMDAwMDAwMDAwMDlWlRs3/zNneqPCREtoghbn50zNLqyQXTtYsifClDkWKrLgvulbda3XibdCNbew0qw+ZHnJuSdpscgGAz84aRP2XwtZ9i6RawZf10f/hodBms8la7hPfqyKE6eUkNjUnI\",\"status_id\":1,\"time\":1767225600000,\"writer\":{\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "0190",
+      "leaf_hash": "r2NWORunYZWDob27XDIH0xBMkGRDcETqbVOAGZFdrNg=",
+      "address": [
+        "dev",
+        "-",
+        "audit-entry",
+        "example-a/audit/main/019b76da-a800-7000-8000-000000000001"
+      ],
+      "plaintext": "{\"metadata\":{\"uid\":\"019b76da-a800-7000-8000-000000000001\"},\"time\":1767225600000}"
+    },
+    {
+      "name": "usage-no-tenant",
+      "entry": "{\"entry\":\"usage\",\"id\":\"019b76da-a800-7000-8000-000000000001/0\",\"metadata\":{\"uid\":\"019b76da-a800-7000-8000-000000000001\"},\"sealed\":\"AQIAAAABBAQEBAQEBAQEBAQEH6Wn7Atvs637PDlcE5nALfVhPVRfvlfdJwIEkD0kRruNRRZRYwJJG5PRGjNN/HHDSp+l+7+Q6KLMxmCxfJ76f9EIjmUvE0Y6DIx5Sqc0vpp4NJUEV+5wBfg=\",\"time\":1767225600000,\"type\":\"example.requests\",\"writer\":{\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "0181",
+      "leaf_hash": "ddx4sh+3MimhXzB5KpCLa3/ySLM0kNZvjDCrbiaVZmk=",
+      "address": [
+        "dev",
+        "-",
+        "audit-entry",
+        "example-a/usage/main/019b76da-a800-7000-8000-000000000001/0"
+      ],
+      "plaintext": "{\"id\":\"019b76da-a800-7000-8000-000000000001/0\",\"type\":\"example.requests\"}"
+    },
+    {
+      "name": "seal",
+      "entry": "{\"clock\":{\"observed\":true,\"offset_us\":-12,\"synced\":true},\"duplicates\":0,\"entry\":\"seal\",\"records\":1,\"refused\":0,\"time_checks\":{\"run\":true},\"writer\":{\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "00c7",
+      "leaf_hash": "va8fEbTyLKiyxX6jq00g4pk7ZGO40pSIBnQxXo3kr1g="
+    },
+    {
+      "name": "seal-lease-refusals",
+      "entry": "{\"clock\":{\"observed\":true,\"offset_us\":-12,\"synced\":true},\"duplicates\":2,\"entry\":\"seal\",\"records\":1,\"refused\":3,\"refused_by\":[{\"count\":2,\"reason\":\"release\"},{\"count\":1,\"reason\":\"stale\"}],\"time_checks\":{\"run\":true},\"writer\":{\"epoch\":2,\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "011c",
+      "leaf_hash": "FPWZeNSuffJiAAiRypx4377W8eUzerihq0LOHA3suOQ="
+    },
+    {
+      "name": "seal-void-no-clock",
+      "entry": "{\"clock\":{\"observed\":false},\"duplicates\":0,\"entry\":\"seal\",\"records\":0,\"refused\":0,\"time_checks\":{\"run\":false,\"why\":\"unobserved\"},\"void\":[\"019b76da-a800-7000-8000-000000000001/0\"],\"writer\":{\"epoch\":2,\"instance\":\"writer-0\",\"recorded_at\":1767225601500}}",
+      "bundle_length_hex": "00fa",
+      "leaf_hash": "9h7rhcWxWv2bbhfhwTWc55gOFparS0tZSKlG7t5eh2k="
+    }
+  ]
+}

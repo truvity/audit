@@ -44,6 +44,7 @@
 mod canonical;
 mod declared;
 mod names;
+mod original;
 mod policy;
 mod record;
 mod table;
@@ -277,7 +278,7 @@ pub struct Event {
     /// The product object, `unmapped.<product>`: the product's own facts that OCSF has no attribute
     /// for (record 0004, "One product object"). Strings, booleans, integers within +-(2^53-1), lists
     /// of strings and nested objects. A float, a null or a list of anything else is refused, and so
-    /// is the member `lost`, which only the emitter writes.
+    /// are the members `lost` and `original_id`, which only the emitter writes.
     pub product_object: Map<String, Value>,
     /// The correlation id for `metadata.correlation_uid`. When `None`, the emitter asks
     /// [`Config::correlation`] for the id of the call being served, so a handler need not pass it.
@@ -336,6 +337,13 @@ pub struct Event {
     /// [`OCCURRED_AT_MAX_AGE_MS`] behind the clock and [`OCCURRED_AT_MAX_AHEAD_MS`] ahead of it; anything else is refused
     /// with `failed_precondition` (reason `occurred_at`).
     pub occurred_at: Option<SystemTime>,
+    /// Set on a repair only (record 0050): the id of the message whose row was too old to be sent, which this event stands
+    /// for. That id was made at the action, so its time is the time of use. It is written as `original_id` of the product
+    /// object, beside `lost`, and as `data.original_id` of each usage event. It is a UUIDv7 in the canonical lower-case form
+    /// whose time is earlier than the message id's; anything else is refused with `failed_precondition` (reason
+    /// `original_id`). `None`, the event is not a repair. A gauge sample is not repaired: that is the product's rule, and the
+    /// emitter does not hold it.
+    pub original_id: Option<String>,
 }
 
 /// One `Mac` of the `pseudonym` purpose: what the emitter asks of the host of atoom's `seal` block
@@ -967,6 +975,12 @@ impl Emitter {
         // event carries one.
         let now_ms = unix_ms((self.now)());
         let time_ms = record_time(&ev, now_ms)?;
+        // Record 0050: the original id of a repair is older than the id of the message. Without an id of the caller's, the
+        // id that is made below is of `time_ms` or later, so a value older than that is older than it.
+        if let Some(original) = &ev.original_id {
+            let message_ms = ev.message_id.as_deref().and_then(parse_uuid_v7);
+            original::check_original_id(original, message_ms.unwrap_or(time_ms))?;
+        }
         let pseudonym = match &ev.subject {
             Some(s) => match self.pseudonym(s, time_ms).await {
                 Ok(p) => Some(p),
@@ -1021,6 +1035,7 @@ impl Emitter {
                 status: ev.status,
                 meters,
                 usage: u,
+                original_id: ev.original_id.as_deref().unwrap_or(""),
             })?,
             None => Vec::new(),
         };
@@ -1079,6 +1094,8 @@ fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
 mod name_tests;
 #[cfg(test)]
 mod occurred_tests;
+#[cfg(test)]
+mod original_tests;
 #[cfg(test)]
 mod table_tests;
 #[cfg(test)]

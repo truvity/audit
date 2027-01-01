@@ -198,6 +198,8 @@ type UsageInput struct {
 	Status    Status  // the outcome of the action
 	Meters    []Meter // the meters of the action's row
 	Usage     Usage
+	// OriginalID is data.original_id of each event of a repair (record 0050), as Event.OriginalID; "" for none.
+	OriginalID string
 }
 
 // BuildUsage checks a usage part and lays out its usage events, each as RFC 8785 bytes, in order. Only a use whose meter
@@ -206,6 +208,11 @@ type UsageInput struct {
 func BuildUsage(in UsageInput) ([][]byte, error) {
 	if err := validateUsage(&in.Usage, in.Meters); err != nil {
 		return nil, err
+	}
+	if in.OriginalID != "" {
+		if err := CheckOriginalID(in.OriginalID, in.UID); err != nil {
+			return nil, err
+		}
 	}
 	u := in.Usage
 	subject := u.Key
@@ -230,6 +237,9 @@ func BuildUsage(in UsageInput) ([][]byte, error) {
 		}
 		if u.RequestID != "" {
 			data["request_id"] = u.RequestID
+		}
+		if in.OriginalID != "" {
+			data[originalIDKey] = in.OriginalID
 		}
 		ev := map[string]any{
 			"specversion":     "1.0",

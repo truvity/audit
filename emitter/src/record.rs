@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::canonical::{MAX_DEPTH, MAX_SAFE_INT, canonical, invalid};
 use crate::names::{refuse_form, sender_name, valid_tenant};
+use crate::original::ORIGINAL_ID_KEY;
 use crate::{Decision, Event, LostNote, OCSF_VERSION, RECORD_MAX, Result, STRING_MAX};
 
 /// The member of the product object, `unmapped.<product>`, that carries the loss note:
@@ -293,6 +294,10 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
     if ev.product_object.contains_key(LOST_KEY) {
         return Err(invalid("schema", &format!("{root}.{LOST_KEY}")));
     }
+    // `original_id` is the emitter's own too (record 0050): it comes from `Event::original_id`.
+    if ev.product_object.contains_key(ORIGINAL_ID_KEY) {
+        return Err(invalid("schema", &format!("{root}.{ORIGINAL_ID_KEY}")));
+    }
     // A member name of the product object is the caller's own, so no refusal shows one: the path ends at `*`.
     check_object(&ev.product_object, &format!("{root}.*"), 0)
 }
@@ -435,15 +440,20 @@ pub(crate) fn build_record(inp: &RecordInput<'_>) -> Result<Vec<u8>> {
         CLASS_AUTHENTICATION => rec["service"] = json!({"name": inp.component}),
         _ => {}
     }
-    let with_lost;
-    let object = if inp.lost.total > 0 {
+    let with_own;
+    let object = if inp.lost.total > 0 || ev.original_id.is_some() {
         let mut m = ev.product_object.clone();
-        m.insert(
-            LOST_KEY.into(),
-            json!({"process": inp.lost.process, "total": inp.lost.total, "since": inp.lost.since}),
-        );
-        with_lost = m;
-        &with_lost
+        if inp.lost.total > 0 {
+            m.insert(
+                LOST_KEY.into(),
+                json!({"process": inp.lost.process, "total": inp.lost.total, "since": inp.lost.since}),
+            );
+        }
+        if let Some(original) = &ev.original_id {
+            m.insert(ORIGINAL_ID_KEY.into(), original.clone().into());
+        }
+        with_own = m;
+        &with_own
     } else {
         &ev.product_object
     };

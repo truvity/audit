@@ -1,0 +1,36 @@
+{
+ "comment": "Vectors for original_id, the id of the message that a repair stands for (record 0050), read by the Rust crate, the Go package and the writer. Each case is a value of original_id beside a message whose id is message_id. ok says that it is taken: a UUIDv7 in the canonical lower-case form whose time is earlier than the message id's, to the millisecond. A refusal of the emitter's event is failed_precondition with the reason original_id and the path. The validators of a record (the schemas of the emitters and of the writer) refuse the same values at unmapped.example.original_id, whether or not the schema of the action names the member, and the writer refuses them in a usage event at usage[0].data.original_id. A value that is not a string, and the empty string, have no event: an event with an empty original_id has none. row is one event with an original_id, built at the clock now_ms by the emitter of the row of occurred-at-vectors.json: record and usage_events are the bytes of its message.",
+ "now_ms": 1793750400000,
+ "message_id": "01a1a3da-fc00-7000-8011-223344556677",
+ "cases": [
+  {"name": "13 days before the message", "original_id": "01a160e8-5000-7000-8011-223344556677", "ok": true},
+  {"name": "one millisecond before the message", "original_id": "01a1a3da-fbff-7000-8011-223344556677", "ok": true},
+  {"name": "years before the message", "original_id": "018bcfe5-6800-7000-8011-223344556677", "ok": true},
+  {"name": "the message id itself", "original_id": "01a1a3da-fc00-7000-8011-223344556677", "ok": false, "path": "original_id.time"},
+  {"name": "another id of the same millisecond", "original_id": "01a1a3da-fc00-7000-8011-000000000000", "ok": false, "path": "original_id.time"},
+  {"name": "one millisecond after the message", "original_id": "01a1a3da-fc01-7000-8011-223344556677", "ok": false, "path": "original_id.time"},
+  {"name": "a word of the product's own", "original_id": "order-1234", "ok": false, "path": "original_id"},
+  {"name": "upper case", "original_id": "01A160E8-5000-7000-8011-223344556677", "ok": false, "path": "original_id"},
+  {"name": "version 4", "original_id": "01a160e8-5000-4000-8011-223344556677", "ok": false, "path": "original_id"},
+  {"name": "another variant", "original_id": "01a160e8-5000-7000-c011-223344556677", "ok": false, "path": "original_id"},
+  {"name": "no hyphens", "original_id": "01a160e85000700080112233445566 77", "ok": false, "path": "original_id"},
+  {"name": "in braces", "original_id": "{01a160e8-5000-7000-8011-223344556677}", "ok": false, "path": "original_id"},
+  {"name": "the id of a usage event", "original_id": "01a160e8-5000-7000-8011-223344556677/0", "ok": false, "path": "original_id"},
+  {"name": "the empty string", "original_id": "", "ok": false, "path": "original_id"},
+  {"name": "a number", "original_id": 7, "ok": false, "path": "original_id"},
+  {"name": "a list", "original_id": ["01a160e8-5000-7000-8011-223344556677"], "ok": false, "path": "original_id"},
+  {"name": "an object", "original_id": {"id": "01a160e8-5000-7000-8011-223344556677"}, "ok": false, "path": "original_id"}
+ ],
+ "row": {
+  "original_id": "01a1660e-ac7b-7000-8011-223344556677",
+  "message_id": "01a1a3da-fc00-7000-8011-223344556677",
+  "tenant": "acme",
+  "customer_id": "cust-42",
+  "product_id": "example",
+  "amount": 2,
+  "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"tenant_uid\":\"acme\",\"uid\":\"01a1a3da-fc00-7000-8011-223344556677\",\"version\":\"1.9.0\"},\"resources\":[{\"type\":\"person\",\"uid\":\"p1.202611.AAECAwQFBgcICQoLDA0ODw\"}],\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399,\"unmapped\":{\"example\":{\"original_id\":\"01a1660e-ac7b-7000-8011-223344556677\"}}}",
+  "usage_events": [
+   "{\"data\":{\"amount\":2,\"customer_id\":\"cust-42\",\"original_id\":\"01a1660e-ac7b-7000-8011-223344556677\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01a1a3da-fc00-7000-8011-223344556677/0\",\"source\":\"key\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-11-04T00:00:00.000Z\",\"type\":\"example.requests\"}"
+  ]
+ }
+}

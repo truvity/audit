@@ -293,6 +293,7 @@ fn event_of(v: &Value) -> Event {
         usage: None,
         message_id: None,
         occurred_at: None,
+        original_id: None,
     }
 }
 

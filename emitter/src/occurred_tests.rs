@@ -26,10 +26,10 @@ fn fixed_now() -> SystemTime {
 
 /// The transport: it keeps what was sent.
 #[derive(Default)]
-struct Sent(Mutex<Vec<EmitRequest>>);
+pub(crate) struct Sent(Mutex<Vec<EmitRequest>>);
 
 impl Sent {
-    fn reqs(&self) -> Vec<EmitRequest> {
+    pub(crate) fn reqs(&self) -> Vec<EmitRequest> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -49,10 +49,10 @@ impl Sink for Sent {
 
 /// The host of the Mac: the bytes 0 to 47, and the epochs it was asked for.
 #[derive(Default)]
-struct Keys(Mutex<Vec<String>>);
+pub(crate) struct Keys(Mutex<Vec<String>>);
 
 impl Keys {
-    fn epochs(&self) -> Vec<String> {
+    pub(crate) fn epochs(&self) -> Vec<String> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -71,7 +71,7 @@ impl Mac for Keys {
 }
 
 /// The emitter of the row of the vectors.
-fn emitter(sent: &Arc<Sent>, keys: &Arc<Keys>) -> Emitter {
+pub(crate) fn emitter(sent: &Arc<Sent>, keys: &Arc<Keys>) -> Emitter {
     static ROWS: &[Row] = &[Row {
         name: "key.sign",
         component: "key",
@@ -113,7 +113,7 @@ fn emitter(sent: &Arc<Sent>, keys: &Arc<Keys>) -> Emitter {
     e
 }
 
-fn event(message_id: &str, occurred_at_ms: Option<i64>) -> Event {
+pub(crate) fn event(message_id: &str, occurred_at_ms: Option<i64>) -> Event {
     Event {
         caller: "signer".into(),
         operation: "Sign".into(),

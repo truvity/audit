@@ -44,6 +44,7 @@
 mod caller_lost;
 mod canonical;
 mod declared;
+mod lost;
 mod names;
 mod original;
 mod policy;
@@ -344,11 +345,11 @@ pub struct Event {
     /// with `failed_precondition` (reason `occurred_at`).
     pub occurred_at: Option<SystemTime>,
     /// Set on a repair only (record 0050): the id of the message whose row was too old to be sent, or whose content a person
-    /// had to correct, which this event stands for. That id was made at the action, so its time is the time of use. It is written as `original_id` of the product
-    /// object, beside `lost`, and as `data.original_id` of each usage event. It is a UUIDv7 in the canonical lower-case form
-    /// whose time is earlier than the message id's; anything else is refused with `failed_precondition` (reason
-    /// `original_id`). `None`, the event is not a repair. A gauge sample is not repaired: that is the product's rule, and the
-    /// emitter does not hold it.
+    /// had to correct, which this event stands for. That id was made at the action, so its time is the time of use. It is
+    /// written as `original_id` of the product object, beside `lost`, and as `data.original_id` of each usage event. It is a
+    /// UUIDv7 in the canonical lower-case form whose time is earlier than the message id's; anything else is refused with
+    /// `failed_precondition` (reason `original_id`). `None`, the event is not a repair. A gauge sample is not repaired: that
+    /// is the product's rule, and the emitter does not hold it.
     pub original_id: Option<String>,
     /// The release of the product that did the action (record 0052): `metadata.product.version`, in the form of
     /// [`Config::release`] and refused as it is (reason `schema` or `bound`, path `release`). Empty, [`Config::release`] is
@@ -1156,6 +1157,8 @@ fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
 
 #[cfg(test)]
 mod correlation_tests;
+#[cfg(test)]
+mod lost_tests;
 #[cfg(test)]
 mod name_tests;
 #[cfg(test)]

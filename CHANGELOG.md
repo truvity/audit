@@ -9,6 +9,8 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 ### Upgrade
 
 - **Update in this order: the writer, then the process that serves the emitter service, then the product.** A serving process older than the fields `release` and `caller_lost` refuses them as `unknown_field`, and an older writer refuses a record with `caller_lost`. A product that uses neither needs no change.
+- **Update the writer first** also for `lost`: the emitters now send a record whose `lost` the action's schema does not name, and an older writer still holds such a record to the schema and puts it into quarantine, where before the emitter refused the call.
+- **Going back is the reverse order:** the product first, then the serving process, the writer last, because an older writer refuses a record that holds `caller_lost`, or a `lost` that the schema does not name.
 - **The member `caller_lost` of a product object is reserved.** An event that sets it is refused.
 - **Rust:** `Event` has the new fields `release` and `caller_lost`. A struct literal of `Event` needs `..Event::default()`.
 - **Rust: a `correlation_id` of an event that is not 1 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-` is now refused** (`invalid_argument`, path `correlation_id`). It was dropped without a word. An empty one now means none, so the id of the call is taken; it used to leave the record without one. The id of the call is dropped as before.
@@ -20,6 +22,10 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - **The kind of a refusal, for a product with stored rows:** [`refusal-kind-vectors.json`](emitter/vectors/refusal-kind-vectors.json), with `RefusalKindOf` in Go and `refusal_kind` in Rust.
 - **An event may name its correlation id** in Go (`Event.CorrelationID`) and in the emitter service (`correlation_id`), as it could in Rust. It wins over the id of the call.
 - **Three cases in the conformance kit:** the release of an event, a caller's count, and a correlation id.
+
+### Fixed
+
+- **A schema that does not name `lost` takes it.** `lost` is checked and set aside before the record is held to the action's schema, as `original_id` and `caller_lost` are. Before, one lost best-effort fact made every following record of that tenant fail against a closed product object that did not declare `lost`. A schema that declares it keeps working.
 
 ### Changed
 

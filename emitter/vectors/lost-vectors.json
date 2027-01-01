@@ -1,0 +1,15 @@
+{
+  "about": "lost, the emitter's own note, as a validator holds it whatever the schema of the action names: ok, or refused with the reason schema at unmapped.<product>.lost and the suffix `at`.",
+  "cases": [
+    {"name": "a note", "lost": {"process": "0123456789abcdef", "total": 3, "since": 1793750400000}, "ok": true},
+    {"name": "the bounds", "lost": {"process": "0000000000000000", "total": 9007199254740991, "since": 0}, "ok": true},
+    {"name": "not an object", "lost": "3", "at": ""},
+    {"name": "a member missing", "lost": {"process": "0123456789abcdef", "total": 3}, "at": ""},
+    {"name": "a member more", "lost": {"process": "0123456789abcdef", "total": 3, "since": 1, "more": 1}, "at": ""},
+    {"name": "a short process", "lost": {"process": "0123456789abcde", "total": 3, "since": 1}, "at": ".process"},
+    {"name": "a process that is a number", "lost": {"process": 1, "total": 3, "since": 1}, "at": ".process"},
+    {"name": "a total of zero", "lost": {"process": "0123456789abcdef", "total": 0, "since": 1}, "at": ".total"},
+    {"name": "a total that is a string", "lost": {"process": "0123456789abcdef", "total": "3", "since": 1}, "at": ".total"},
+    {"name": "a since before zero", "lost": {"process": "0123456789abcdef", "total": 3, "since": -1}, "at": ".since"}
+  ]
+}

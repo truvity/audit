@@ -89,25 +89,43 @@ func ParseSchemas(files map[string]string) (*Schemas, error) {
 	return s, nil
 }
 
-// Validate checks a record (RFC 8785 bytes) against the document of the given name. The original_id of a repair (record
-// 0050) and the caller_lost of a caller (record 0052) are checked here and not by the document, which need not name them
-// (setAsideOriginalID, setAsideCallerLost).
+// Validate checks a record (RFC 8785 bytes) against the document of the given name. The members of the product object
+// that are not the product's own are checked here and set aside before the document sees the record, so that no document
+// need name them: the original_id of a repair (record 0050), the caller_lost of a caller (record 0052) and the emitter's
+// lost (record 0005).
 func (s *Schemas) Validate(name string, record []byte) error {
 	sch, ok := s.compiled[name]
 	if !ok {
 		return &SchemaError{"unknown-schema", recordPath}
 	}
-	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(record))
+	// read gives the record without original_id and caller_lost.
+	read := func() (any, error) {
+		inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(record))
+		if err != nil {
+			return nil, &SchemaError{"json", recordPath}
+		}
+		if err := setAsideOriginalID(inst); err != nil {
+			return nil, err
+		}
+		return inst, setAsideCallerLost(inst)
+	}
+	inst, err := read()
 	if err != nil {
-		return &SchemaError{"json", recordPath}
-	}
-	if err := setAsideOriginalID(inst); err != nil {
 		return err
 	}
-	if err := setAsideCallerLost(inst); err != nil {
+	lost, err := setAsideLost(inst)
+	if err != nil {
 		return err
 	}
-	if err := sch.Validate(inst); err != nil {
+	err = sch.Validate(inst)
+	// A document may itself declare lost, and require it or make a rule depend on it. Such a document is given the record
+	// with lost, as it was before lost was set aside, so that what it accepted it still accepts.
+	if err != nil && lost {
+		if whole, readErr := read(); readErr == nil && sch.Validate(whole) == nil {
+			return nil
+		}
+	}
+	if err != nil {
 		var ve *jsonschema.ValidationError
 		if errors.As(err, &ve) {
 			// The first cause of the first cause, down to the failure itself, but not into an anyOf: which branch a record meant

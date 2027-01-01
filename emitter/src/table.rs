@@ -18,6 +18,7 @@ use serde_json::Value;
 
 use crate::caller_lost;
 use crate::declared;
+use crate::lost;
 use crate::names::valid_action_name;
 use crate::original;
 use crate::usage::{Meter, check_meters};
@@ -252,14 +253,22 @@ impl Table {
         if !profile_ok(&v, 0) {
             return Err(bad("record"));
         }
-        // The original_id of a repair (record 0050) and the caller_lost of a caller (record 0052) are checked here and not by
-        // the document, which need not name them.
+        // The members of the product object that are not the product's own are checked here and set aside before the
+        // document sees the record, so that no document need name them: the original_id of a repair (record 0050), the
+        // caller_lost of a caller (record 0052) and the emitter's lost (record 0005).
         original::set_aside(&mut v).map_err(|path| bad(&path))?;
         caller_lost::set_aside(&mut v).map_err(|path| bad(&path))?;
+        let whole = v.clone();
+        let has_lost = lost::set_aside(&mut v).map_err(|path| bad(&path))?;
         let name = v["metadata"]["event_code"].as_str().unwrap_or("");
         let Some(validator) = self.validators.get(name) else {
             return Err(bad("metadata.event_code"));
         };
+        // A document may itself declare lost, and require it or make a rule depend on it. Such a document is given the
+        // record with lost, as it was before lost was set aside, so that what it accepted it still accepts.
+        if has_lost && !validator.is_valid(&v) && validator.is_valid(&whole) {
+            return Ok(());
+        }
         validator.validate(&v).map_err(|e| {
             // The place of a member name that fails `propertyNames` is not a place in the record.
             if matches!(e.kind(), ValidationErrorKind::PropertyNames { .. }) {

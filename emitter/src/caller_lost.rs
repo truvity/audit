@@ -14,7 +14,7 @@ use crate::canonical::MAX_SAFE_INT;
 pub(crate) const CALLER_LOST_KEY: &str = "caller_lost";
 
 /// 16 lower-case hex digits, the form of the process of `lost`.
-fn process_id(s: &str) -> bool {
+pub(crate) fn process_id(s: &str) -> bool {
     s.len() == 16 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
 }
 

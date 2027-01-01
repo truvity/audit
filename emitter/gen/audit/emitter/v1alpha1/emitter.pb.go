@@ -17,6 +17,8 @@
 //   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
 //   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
 //   failed_precondition   message_id   the message id is not a UUIDv7 in the canonical form, or is too far from the clock, or does not match the payload
+//   failed_precondition   occurred_at  the time of the action comes without a message id (path message_id), or is more than 13 days behind the
+//                                       clock (path occurred_at.past) or more than 2 minutes ahead of it (path occurred_at.future)
 //   failed_precondition   call         a best-effort call carries a usage part
 //   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
@@ -42,6 +44,7 @@ package emitterv1alpha1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -801,8 +804,12 @@ type Event struct {
 	SubjectBestEffort bool                   `protobuf:"varint,12,opt,name=subject_best_effort,json=subjectBestEffort,proto3" json:"subject_best_effort,omitempty"` // the record is written without its subject when the pseudonym cannot be made; for a refusal only
 	Usage             *Usage                 `protobuf:"bytes,13,opt,name=usage,proto3" json:"usage,omitempty"`                                                     // optional; see the calls that accept it
 	MessageId         string                 `protobuf:"bytes,14,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`                            // the id the caller chooses: a UUIDv7 in the canonical lower-case form; empty, the emitter makes one
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The time at which the action occurred, for an event that is built later than its action: the record's time, in whole milliseconds.
+	// Unset, the emitter takes its clock. It is valid only with message_id, whose time is then held to it; it may be 13 days behind the
+	// emitter's clock and 2 minutes ahead of it.
+	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Event) Reset() {
@@ -931,6 +938,13 @@ func (x *Event) GetMessageId() string {
 		return x.MessageId
 	}
 	return ""
+}
+
+func (x *Event) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
 }
 
 type EmitRequest struct {
@@ -1441,7 +1455,7 @@ var File_audit_emitter_v1alpha1_emitter_proto protoreflect.FileDescriptor
 
 const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"\n" +
-	"$audit/emitter/v1alpha1/emitter.proto\x12\x16audit.emitter.v1alpha1\"\x7f\n" +
+	"$audit/emitter/v1alpha1/emitter.proto\x12\x16audit.emitter.v1alpha1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x7f\n" +
 	"\x06Action\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1b\n" +
 	"\tclass_uid\x18\x02 \x01(\x05R\bclassUid\x12\x1f\n" +
@@ -1494,7 +1508,7 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"request_id\x18\x04 \x01(\tR\trequestId\x12\x10\n" +
 	"\x03key\x18\x05 \x01(\tR\x03key\x12/\n" +
 	"\x04uses\x18\x06 \x03(\v2\x1b.audit.emitter.v1alpha1.UseR\x04usesB\x12\n" +
-	"\x10_organization_id\"\xfc\x04\n" +
+	"\x10_organization_id\"\xb9\x05\n" +
 	"\x05Event\x126\n" +
 	"\x06action\x18\x01 \x01(\v2\x1e.audit.emitter.v1alpha1.ActionR\x06action\x126\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1e.audit.emitter.v1alpha1.StatusR\x06status\x12\x1f\n" +
@@ -1512,7 +1526,9 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"\x13subject_best_effort\x18\f \x01(\bR\x11subjectBestEffort\x123\n" +
 	"\x05usage\x18\r \x01(\v2\x1d.audit.emitter.v1alpha1.UsageR\x05usage\x12\x1d\n" +
 	"\n" +
-	"message_id\x18\x0e \x01(\tR\tmessageId\"B\n" +
+	"message_id\x18\x0e \x01(\tR\tmessageId\x12;\n" +
+	"\voccurred_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\"B\n" +
 	"\vEmitRequest\x123\n" +
 	"\x05event\x18\x01 \x01(\v2\x1d.audit.emitter.v1alpha1.EventR\x05event\"\x0e\n" +
 	"\fEmitResponse\"J\n" +
@@ -1592,6 +1608,7 @@ var file_audit_emitter_v1alpha1_emitter_proto_goTypes = []any{
 	(*SendMessageRequest)(nil),             // 22: audit.emitter.v1alpha1.SendMessageRequest
 	(*SendMessageResponse)(nil),            // 23: audit.emitter.v1alpha1.SendMessageResponse
 	nil,                                    // 24: audit.emitter.v1alpha1.ProductObject.MembersEntry
+	(*timestamppb.Timestamp)(nil),          // 25: google.protobuf.Timestamp
 }
 var file_audit_emitter_v1alpha1_emitter_proto_depIdxs = []int32{
 	1,  // 0: audit.emitter.v1alpha1.PolicyRef.decision:type_name -> audit.emitter.v1alpha1.Decision
@@ -1606,29 +1623,30 @@ var file_audit_emitter_v1alpha1_emitter_proto_depIdxs = []int32{
 	8,  // 9: audit.emitter.v1alpha1.Event.product_object:type_name -> audit.emitter.v1alpha1.ProductObject
 	5,  // 10: audit.emitter.v1alpha1.Event.entity:type_name -> audit.emitter.v1alpha1.Entity
 	10, // 11: audit.emitter.v1alpha1.Event.usage:type_name -> audit.emitter.v1alpha1.Usage
-	11, // 12: audit.emitter.v1alpha1.EmitRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 13: audit.emitter.v1alpha1.EmitRequiredRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 14: audit.emitter.v1alpha1.EmitBlockingRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 15: audit.emitter.v1alpha1.EmitBlockingBestEffortRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 16: audit.emitter.v1alpha1.BuildMessageRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	7,  // 17: audit.emitter.v1alpha1.ProductObject.MembersEntry.value:type_name -> audit.emitter.v1alpha1.ProductValue
-	12, // 18: audit.emitter.v1alpha1.EmitterService.Emit:input_type -> audit.emitter.v1alpha1.EmitRequest
-	14, // 19: audit.emitter.v1alpha1.EmitterService.EmitRequired:input_type -> audit.emitter.v1alpha1.EmitRequiredRequest
-	16, // 20: audit.emitter.v1alpha1.EmitterService.EmitBlocking:input_type -> audit.emitter.v1alpha1.EmitBlockingRequest
-	18, // 21: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:input_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortRequest
-	20, // 22: audit.emitter.v1alpha1.EmitterService.BuildMessage:input_type -> audit.emitter.v1alpha1.BuildMessageRequest
-	22, // 23: audit.emitter.v1alpha1.EmitterService.SendMessage:input_type -> audit.emitter.v1alpha1.SendMessageRequest
-	13, // 24: audit.emitter.v1alpha1.EmitterService.Emit:output_type -> audit.emitter.v1alpha1.EmitResponse
-	15, // 25: audit.emitter.v1alpha1.EmitterService.EmitRequired:output_type -> audit.emitter.v1alpha1.EmitRequiredResponse
-	17, // 26: audit.emitter.v1alpha1.EmitterService.EmitBlocking:output_type -> audit.emitter.v1alpha1.EmitBlockingResponse
-	19, // 27: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:output_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortResponse
-	21, // 28: audit.emitter.v1alpha1.EmitterService.BuildMessage:output_type -> audit.emitter.v1alpha1.BuildMessageResponse
-	23, // 29: audit.emitter.v1alpha1.EmitterService.SendMessage:output_type -> audit.emitter.v1alpha1.SendMessageResponse
-	24, // [24:30] is the sub-list for method output_type
-	18, // [18:24] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	25, // 12: audit.emitter.v1alpha1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 13: audit.emitter.v1alpha1.EmitRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	11, // 14: audit.emitter.v1alpha1.EmitRequiredRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	11, // 15: audit.emitter.v1alpha1.EmitBlockingRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	11, // 16: audit.emitter.v1alpha1.EmitBlockingBestEffortRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	11, // 17: audit.emitter.v1alpha1.BuildMessageRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	7,  // 18: audit.emitter.v1alpha1.ProductObject.MembersEntry.value:type_name -> audit.emitter.v1alpha1.ProductValue
+	12, // 19: audit.emitter.v1alpha1.EmitterService.Emit:input_type -> audit.emitter.v1alpha1.EmitRequest
+	14, // 20: audit.emitter.v1alpha1.EmitterService.EmitRequired:input_type -> audit.emitter.v1alpha1.EmitRequiredRequest
+	16, // 21: audit.emitter.v1alpha1.EmitterService.EmitBlocking:input_type -> audit.emitter.v1alpha1.EmitBlockingRequest
+	18, // 22: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:input_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortRequest
+	20, // 23: audit.emitter.v1alpha1.EmitterService.BuildMessage:input_type -> audit.emitter.v1alpha1.BuildMessageRequest
+	22, // 24: audit.emitter.v1alpha1.EmitterService.SendMessage:input_type -> audit.emitter.v1alpha1.SendMessageRequest
+	13, // 25: audit.emitter.v1alpha1.EmitterService.Emit:output_type -> audit.emitter.v1alpha1.EmitResponse
+	15, // 26: audit.emitter.v1alpha1.EmitterService.EmitRequired:output_type -> audit.emitter.v1alpha1.EmitRequiredResponse
+	17, // 27: audit.emitter.v1alpha1.EmitterService.EmitBlocking:output_type -> audit.emitter.v1alpha1.EmitBlockingResponse
+	19, // 28: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:output_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortResponse
+	21, // 29: audit.emitter.v1alpha1.EmitterService.BuildMessage:output_type -> audit.emitter.v1alpha1.BuildMessageResponse
+	23, // 30: audit.emitter.v1alpha1.EmitterService.SendMessage:output_type -> audit.emitter.v1alpha1.SendMessageResponse
+	25, // [25:31] is the sub-list for method output_type
+	19, // [19:25] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_audit_emitter_v1alpha1_emitter_proto_init() }

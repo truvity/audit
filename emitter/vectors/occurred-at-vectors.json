@@ -1,0 +1,35 @@
+{
+ "comment": "Vectors for the time of the action that an event may carry (record 0046), read by the Rust crate, the Go package and the block of emitter/. Each case builds an event at the clock now_ms, with the message id and the time of the action given: occurred_at_ms null is an event without one, and an empty message_id one without an id. ok says the emitter builds it, and record_time_ms is then the record's time; null is the emitter's clock. A refusal is failed_precondition with the reason and the path. row is one stored row built late: the emitter of product example, component key, scope dev and release 0.0.0-test, whose action key.sign has the count meter example.requests in the unit requests, a Mac that answers the bytes 0 to 47, and no correlation id. record and usage_events are the bytes of the message, each time the row is built.",
+ "now_ms": 1793750400000,
+ "max_age_ms": 1123200000,
+ "max_ahead_ms": 120000,
+ "cases": [
+  {"name": "no time and no id", "occurred_at_ms": null, "message_id": "", "ok": true, "record_time_ms": null},
+  {"name": "no time, an id made at the clock", "occurred_at_ms": null, "message_id": "01a1a3da-fc00-7000-8011-223344556677", "ok": true, "record_time_ms": null},
+  {"name": "no time, an id made twelve days before the clock", "occurred_at_ms": null, "message_id": "01a1660e-ac7b-7000-8011-223344556677", "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "twelve days late", "occurred_at_ms": 1792713600123, "message_id": "01a1660e-ac7b-7000-8011-223344556677", "ok": true, "record_time_ms": 1792713600123},
+  {"name": "the id is 120000 ms before the time", "occurred_at_ms": 1792713600123, "message_id": "01a1660c-d7bb-7000-8011-223344556677", "ok": true, "record_time_ms": 1792713600123},
+  {"name": "the id is 120001 ms before the time", "occurred_at_ms": 1792713600123, "message_id": "01a1660c-d7ba-7000-8011-223344556677", "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "the id is 120000 ms after the time", "occurred_at_ms": 1792713600123, "message_id": "01a16610-813b-7000-8011-223344556677", "ok": true, "record_time_ms": 1792713600123},
+  {"name": "the id is 120001 ms after the time", "occurred_at_ms": 1792713600123, "message_id": "01a16610-813c-7000-8011-223344556677", "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "the id is made at the clock and the time is earlier", "occurred_at_ms": 1792713600123, "message_id": "01a1a3da-fc00-7000-8011-223344556677", "ok": false, "reason": "message_id", "path": "message_id.time"},
+  {"name": "13 days before the clock", "occurred_at_ms": 1792627200000, "message_id": "01a160e8-5000-7000-8011-223344556677", "ok": true, "record_time_ms": 1792627200000},
+  {"name": "13 days and 1 ms before the clock", "occurred_at_ms": 1792627199999, "message_id": "01a160e8-4fff-7000-8011-223344556677", "ok": false, "reason": "occurred_at", "path": "occurred_at.past"},
+  {"name": "120000 ms after the clock", "occurred_at_ms": 1793750520000, "message_id": "01a1a3dc-d0c0-7000-8011-223344556677", "ok": true, "record_time_ms": 1793750520000},
+  {"name": "120001 ms after the clock", "occurred_at_ms": 1793750520001, "message_id": "01a1a3dc-d0c1-7000-8011-223344556677", "ok": false, "reason": "occurred_at", "path": "occurred_at.future"},
+  {"name": "a time without a message id", "occurred_at_ms": 1792713600123, "message_id": "", "ok": false, "reason": "occurred_at", "path": "message_id"},
+  {"name": "a time of the clock without a message id", "occurred_at_ms": 1793750400000, "message_id": "", "ok": false, "reason": "occurred_at", "path": "message_id"},
+  {"name": "a time with an id that is not a UUIDv7", "occurred_at_ms": 1792713600123, "message_id": "order-1234", "ok": false, "reason": "message_id", "path": "message_id"}
+ ],
+ "row": {
+  "message_id": "01a1660e-ac7b-7000-8011-223344556677",
+  "occurred_at_ms": 1792713600123,
+  "tenant": "acme",
+  "person": "person-1",
+  "customer_id": "cust-42",
+  "product_id": "example",
+  "amount": 2,
+  "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"tenant_uid\":\"acme\",\"uid\":\"01a1660e-ac7b-7000-8011-223344556677\",\"version\":\"1.9.0\"},\"resources\":[{\"type\":\"person\",\"uid\":\"p1.202610.AAECAwQFBgcICQoLDA0ODw\"}],\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1792713600123,\"type_uid\":600399}",
+  "usage_events": ["{\"data\":{\"amount\":2,\"customer_id\":\"cust-42\",\"product_id\":\"example\",\"unit\":\"requests\"},\"datacontenttype\":\"application/json\",\"id\":\"01a1660e-ac7b-7000-8011-223344556677/0\",\"source\":\"key\",\"specversion\":\"1.0\",\"subject\":\"acme\",\"time\":\"2026-10-23T00:00:00.123Z\",\"type\":\"example.requests\"}"]
+ }
+}

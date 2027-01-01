@@ -102,6 +102,37 @@ pub fn check_message_id(id: &str, time_ms: i64) -> Result<()> {
     Ok(())
 }
 
+/// How far behind the emitter's clock [`Event::occurred_at`] may be, in milliseconds: 13 days (record 0046). The writer
+/// quarantines after 14 days, where the product does not see it: one day is the margin.
+pub const OCCURRED_AT_MAX_AGE_MS: i64 = 13 * 24 * 60 * 60 * 1000;
+/// How far ahead of the emitter's clock [`Event::occurred_at`] may be, in milliseconds.
+pub const OCCURRED_AT_MAX_AHEAD_MS: i64 = 120_000;
+
+/// The time of the record of an event that is built at the clock `now_ms`: [`Event::occurred_at`] when the event carries
+/// it, and `now_ms` otherwise. It holds the caller's message id to that time (record 0034), and the time to the bounds of
+/// record 0046. Every refusal is `failed_precondition` and holds no value.
+fn record_time(ev: &Event, now_ms: i64) -> Result<i64> {
+    let Some(at) = ev.occurred_at else {
+        if let Some(id) = &ev.message_id {
+            check_message_id(id, now_ms)?;
+        }
+        return Ok(now_ms);
+    };
+    let refuse = |path| refusal(ErrorCode::FailedPrecondition, "occurred_at", path);
+    let Some(id) = &ev.message_id else {
+        return Err(refuse("message_id"));
+    };
+    let at_ms = unix_ms(at);
+    check_message_id(id, at_ms)?;
+    if at_ms < now_ms.saturating_sub(OCCURRED_AT_MAX_AGE_MS) {
+        return Err(refuse("occurred_at.past"));
+    }
+    if at_ms > now_ms.saturating_add(OCCURRED_AT_MAX_AHEAD_MS) {
+        return Err(refuse("occurred_at.future"));
+    }
+    Ok(at_ms)
+}
+
 /// The result of every call: a Connect error with atoom's `Refusal` detail, whose reason and field
 /// path name a rule and a member, never a value.
 pub type Result<T> = std::result::Result<T, ConnectError>;
@@ -295,6 +326,13 @@ pub struct Event {
     /// that cannot repeat its effect builds the message once, at the time of the action, and sends the stored bytes later with
     /// [`Emitter::send_message`]: the clock is not asked then.
     pub message_id: Option<String>,
+    /// The time at which the action occurred (record 0046), for an event that is built later than its action: the relay of a
+    /// product that stored a plain row. It is the record's time and the time of its usage events, in whole milliseconds, and
+    /// the month of a pseudonym. `None`, the emitter takes its clock. It is valid only with
+    /// [`message_id`](Self::message_id), whose time is then held to it and not to the clock, and it may be
+    /// [`OCCURRED_AT_MAX_AGE_MS`] behind the clock and [`OCCURRED_AT_MAX_AHEAD_MS`] ahead of it; anything else is refused
+    /// with `failed_precondition` (reason `occurred_at`).
+    pub occurred_at: Option<SystemTime>,
 }
 
 /// One `Mac` of the `pseudonym` purpose: what the emitter asks of the host of atoom's `seal` block
@@ -911,17 +949,16 @@ impl Emitter {
             // anything is asked of the Mac.
             usage::validate_usage(u, meters)?;
         }
-        let time_ms = unix_ms((self.now)());
-        if let Some(id) = &ev.message_id {
-            // Record 0034: a caller's id is checked before anything is asked of the Mac, and before a record is built that the
-            // writer would quarantine.
-            check_message_id(id, time_ms)?;
-        }
+        // Records 0034 and 0046: a caller's id and time are checked before anything is asked of the Mac, and before a record
+        // is built that the writer would quarantine. `time_ms` is the time of the record, which is not the clock when the
+        // event carries one.
+        let now_ms = unix_ms((self.now)());
+        let time_ms = record_time(&ev, now_ms)?;
         let pseudonym = match &ev.subject {
             Some(s) => match self.pseudonym(s, time_ms).await {
                 Ok(p) => Some(p),
                 Err(_) if ev.subject_best_effort => {
-                    self.lost.warn_subject_unnamed(time_ms, &ev.action.name);
+                    self.lost.warn_subject_unnamed(now_ms, &ev.action.name);
                     None
                 }
                 Err(e) => return Err(e),
@@ -1027,6 +1064,8 @@ fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
 
 #[cfg(test)]
 mod name_tests;
+#[cfg(test)]
+mod occurred_tests;
 #[cfg(test)]
 mod table_tests;
 #[cfg(test)]

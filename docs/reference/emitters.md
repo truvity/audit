@@ -42,7 +42,7 @@ A call may carry the message id ([0034](../decisions/0034-a-product-supplies-the
 
 - **A product that retries an operation passes the same id each time.** A fresh id for each call is a new message to the writer, and a retry after an uncertain answer would be stored twice. The product makes the id once, with `NewUUIDv7` or `new_uuid_v7`, when it builds the message, and keeps it with the operation. For the required call that is when the operation begins. For the outbox it is the action that the message records ([0035](../decisions/0035-the-message-id-is-made-when-the-message-is-built.md); [example](#a-message-id-made-when-the-message-is-built)).
 - **The form is a UUIDv7 in the lower-case text form of RFC 9562.** Any other spelling of it, another version and a word of the product's own are refused, so the writer never has to refuse them.
-- **The id is made near the time of the record.** The writer quarantines a message whose id and record are more than two minutes apart, in either direction ([writer state](writer-state.md)). The emitter refuses an id that is further from its clock than that, with reason `message_id` and path `message_id.time`, so that the caller learns it at once and not from a quarantine report. A call that builds again more than two minutes after the id was made is refused.
+- **The id is made near the time of the record.** The writer quarantines a message whose id and record are more than two minutes apart, in either direction ([writer state](writer-state.md)). The emitter refuses an id that is further from its clock than that, with reason `message_id` and path `message_id.time`, so that the caller learns it at once and not from a quarantine report. A call that builds again more than two minutes after the id was made is refused, unless the event carries [the time of its action](#an-event-that-says-when-it-occurred).
 - **A message that was built earlier is sent as it is.** A product whose effect cannot be undone makes the id and builds the whole message at the time of the action, never at an earlier reservation or attempt (`Message` in Go, `message` in Rust, with the caller's id), stores the id and the payload bytes in its outbox row in the same transaction, and a relay sends them later with `SendMessage` (Go) or `send_message` (Rust): blocking, with the stored id, the bytes unchanged ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md#the-outbox-is-an-exception-to-the-required-call)). The call checks the frame and not the clock: a UUIDv7 id, a payload that is a record or an envelope, a record that validates against its action's schema, `metadata.uid` equal to the id, and the id's time within two minutes of the record's. So the two-minute rule holds, a relay that sends hours after the action or after a crash is accepted, and the writer takes the message as late until its stale window of 14 days ([writer state](writer-state.md)). It counts nothing as lost, and a repeat is the same id and the same bytes, so the writer stores it once.
 - **The id is checked before anything is asked of the `seal` host,** and a refusal sends nothing.
 - **The id is never in the error.** The reason and the path name the rule.
@@ -57,6 +57,56 @@ An example of a product that reserves, makes a long call to a provider, and then
 4. **The relay** reads the row later and sends the stored bytes, unchanged, with `SendMessage` (`send_message` in Rust).
 
 Had the product used the reservation's id as the message id, the id's time would be hours from the record's time, and the emitter would refuse it (reason `message_id`, path `message_id.time`). The two-minute rule is unchanged.
+
+## An event that says when it occurred
+
+An event may carry the time at which its action occurred ([0046](../decisions/0046-an-event-may-say-when-it-occurred.md)): `Event.OccurredAt` in Go, `Event.occurred_at` in Rust, `occurred_at` in the [emitter block](emitter-block.md). It is the record's time and the time of its usage events, in whole milliseconds, and the month of a pseudonym. Without it the emitter takes its clock. With it, a product whose effect cannot be undone needs no emitter inside the transaction of its action:
+
+1. **At the action,** in one transaction, the product does its work and writes a plain row: a new UUIDv7, the time, and what happened. For a use that is the customer, the meter and the amount.
+2. **Later,** its relay reads the row, builds the event from it alone, and makes one call, `EmitRequired` (`emit_required`) with the row's id and time.
+3. **The relay deletes the row** when the call succeeds.
+
+The id and the time are both made at the action, never at an earlier reservation. The emitter refuses, each with `failed_precondition` and nothing sent:
+
+| Refused | Reason | Path |
+|---|---|---|
+| A time without a message id | `occurred_at` | `message_id` |
+| A message id that is not a UUIDv7 in the canonical form | `message_id` | `message_id` |
+| A message id more than 120000 ms from the time given | `message_id` | `message_id.time` |
+| A time more than 13 days before the emitter's clock | `occurred_at` | `occurred_at.past` |
+| A time more than 120000 ms after the emitter's clock | `occurred_at` | `occurred_at.future` |
+
+What the product keeps to:
+
+- **The relay builds from the row alone,** the same for each try: the same id, the same time, the same usage events in the same order. The writer drops a repeat by its id and does not compare the bytes, so the first one that was stored counts. Usage events that a crash split from their record are matched by their place in the message ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)).
+- **An action or a meter is not removed while rows that name it may wait.** The emitter would refuse them.
+- **A row that is refused is an alert of the product.** It stays in the table until a person repairs it or writes it off. A relay never drops one in silence.
+
+A mistake in an event shows at the relay and not in the transaction. `metadata.product.version` names the release that sent the record, and the correlation id is that of the relay's call unless the row keeps the first one (`Event.correlation_id` in Rust; in Go, the context of the call). A use that arrives more than 72 hours late counts at the time it was recorded, marked `time_adjusted` ([0007](../decisions/0007-meters.md)). An effect that can be undone or repeated still uses the required call at the time of the action, and `Message` with `SendMessage` stays for a product that wants the message checked inside its transaction.
+
+### A plain row in the product's transaction
+
+```go
+// In the transaction of the action. No emitter is needed here.
+now := time.Now().Truncate(time.Millisecond)
+_, err := tx.ExecContext(ctx,
+	`INSERT INTO use_outbox (id, occurred_at_ms, tenant, customer, meter, amount) VALUES ($1, $2, $3, $4, $5, $6)`,
+	emitter.NewUUIDv7(now), now.UnixMilli(), tenant, customer, "example.requests", amount)
+
+// In the relay, later: the event is made from the row and nothing else.
+err = e.EmitRequired(ctx, emitter.Event{
+	Action: emitter.Action{Name: "example.read", ClassUID: 6003, ActivityID: 99, ActivityName: "Read"},
+	Status: emitter.StatusSuccess, Tenant: row.Tenant, Caller: "relay", Operation: "read",
+	MessageID: row.ID, OccurredAt: time.UnixMilli(row.OccurredAtMS),
+	Usage: &emitter.Usage{CustomerID: row.Customer, ProductID: "example", Uses: []emitter.Use{{Meter: row.Meter, Amount: row.Amount}}},
+})
+if err == nil {
+	// delete the row
+}
+// Otherwise the row stays: try again later, and alert when the emitter refuses it.
+```
+
+A product that is not in Go makes the UUIDv7 with any library of its language.
 
 ## The three calls
 
@@ -80,6 +130,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | A usage part without uses, or with more than 64; without the customer or the product; with an empty organisation; a customer, organisation or product that is not of its form ([0049](../decisions/0049-the-names-in-a-usage-event-have-one-form.md)); a request id or key that is not an id of 1 to 256 characters of `[A-Za-z0-9._:/+=@~*-]`; or any of them that holds an `@` between two non-empty parts or a pseudonym (`p1.<YYYYMM>.<22 base64url characters>`) anywhere | [usage event](usage-event.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md) |
 | A usage part on a best-effort or wait-never-fail call | [0006](../decisions/0006-the-usage-class.md) |
 | A message id from the caller that is not a UUIDv7 in the canonical form (`failed_precondition`, reason `message_id`, path `message_id`), or whose time is more than 120000 ms from the time of the record (path `message_id.time`) | [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) |
+| A time of the action without a message id, more than 13 days before the clock or more than 120000 ms after it (reason `occurred_at`) | [0046](../decisions/0046-an-event-may-say-when-it-occurred.md), [above](#an-event-that-says-when-it-occurred) |
 | A string with the shape of an e-mail address | [0004](../decisions/0004-the-record-format.md) |
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
 | A verified caller (`VerifiedCaller`, `verified_caller`) that is not a canonical workload name; an unverified caller (`UnverifiedCaller`, `unverified_caller`) beside a verified caller, on a class other than 6003 API Activity, or with the status Success (reason `schema`, path `actor.user.uid`) | [Record format](record-format.md#a-verified-workload-caller), [0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md), [0039](../decisions/0039-the-receiving-gate-records-the-verified-caller.md) |
@@ -136,3 +187,5 @@ It does not check repeats, the sealing, the queue or the settings of your deploy
 ## Built and planned
 
 Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Built in both, in step 2 of [the plan](../plan.md): the usage part, the envelope and the meters of a row. The writer's side of the usage part is built too ([usage event](usage-event.md#what-the-writer-checks)).
+
+Built in both, and in the emitter block: [an event that says when it occurred](#an-event-that-says-when-it-occurred). The writer and the formats did not change for it.

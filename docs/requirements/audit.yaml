@@ -2782,6 +2782,96 @@ requirements:
   verification:
   - kind: test-vectors
     ref: emitter/vectors/message-id-vectors.json, checked by the Go and Rust emitters (TestMessageIDVectors, message_ids_match_the_vectors); a supplied id is the record's metadata.uid and the prefix of each usage event, two attempts under one id build the same payload, and a refused id sends nothing and asks the seal host for nothing, in Go and Rust; a message built an hour earlier is refused by a call that builds it again and accepted by SendMessage and send_message, which send its bytes unchanged under its id, and refuse a frame whose id is not the record's, is far from its time, or whose record does not validate (TestAMessagePrebuiltAnHourEarlierIsSentUnchangedUnderItsOwnID, TestSendMessageRefusesAFrameThatTheWriterWouldNotTake and their Rust twins); the writer seals a message built hours or 13 days earlier once and quarantines one of 15 days as stale (TestAMessageBuiltHoursEarlierIsSealedLateOnceAndStaleOnlyPastTheWindow)
+- id: REQ-AUDIT-330
+  area: AUDIT
+  statement: The emitter MUST give the time of the action that an event carries to its record and to its usage events.
+  rationale: A product that stores a plain row builds the message later, and the use counts when the action occurred (record 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the record's time of each case of emitter/vectors/occurred-at-vectors.json and the bytes of its row, in Go and Rust (TestOccurredAtVectors, TestARowBuiltLateIsTheSameEachTime, the_occurred_at_vectors, a_row_built_late_is_the_same_each_time)
+- id: REQ-AUDIT-331
+  area: AUDIT
+  statement: The emitter MUST refuse a time of an action that comes without a message id of the caller.
+  rationale: A row built twice under two fresh ids would be stored twice (record 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: emitter/vectors/occurred-at-vectors.json, reason occurred_at at path message_id (TestOccurredAtVectors, the_occurred_at_vectors)
+- id: REQ-AUDIT-332
+  area: AUDIT
+  statement: The emitter MUST refuse a message id whose time is more than 120000 ms from the time of the action that the event carries.
+  rationale: The writer holds the id to the record's time, and an id made at an earlier reservation is not the id of the action (records 0035 and 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: both edges and one step past each in emitter/vectors/occurred-at-vectors.json (TestOccurredAtVectors, the_occurred_at_vectors)
+- id: REQ-AUDIT-333
+  area: AUDIT
+  statement: The emitter MUST refuse a time of an action that is more than 13 days before its clock.
+  rationale: The writer quarantines after 14 days, where the product does not see it (record 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: 13 days is taken and 13 days and 1 ms refused, reason occurred_at at path occurred_at.past (TestOccurredAtVectors, the_occurred_at_vectors)
+- id: REQ-AUDIT-334
+  area: AUDIT
+  statement: The emitter MUST refuse a time of an action that is more than 120000 ms after its clock.
+  rationale: An action has not occurred later than it is recorded, beyond the difference of two clocks (record 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: 120000 ms is taken and 120001 ms refused, reason occurred_at at path occurred_at.future (TestOccurredAtVectors, the_occurred_at_vectors)
+- id: REQ-AUDIT-335
+  area: AUDIT
+  statement: The emitter MUST build the same bytes for an event that carries the time of its action each time, when its configuration, the correlation id and the note of lost facts are the same.
+  rationale: A relay builds from the row alone for each try, and the writer stores the first that arrives (record 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the row of emitter/vectors/occurred-at-vectors.json built twice, to the same bytes in Go and Rust (TestARowBuiltLateIsTheSameEachTime, a_row_built_late_is_the_same_each_time)
+- id: REQ-AUDIT-336
+  area: AUDIT
+  statement: The emitter MUST make the pseudonym of a subject with the key of the month of the time of the action that the event carries.
+  rationale: The key's epoch is the month of the record (record 0011), and a row built twice names its subject the same way.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: a row of October built in November asks for the epoch 202610 (TestARowBuiltLateIsTheSameEachTime, a_row_built_late_is_the_same_each_time)
+- id: REQ-AUDIT-337
+  area: AUDIT
+  statement: The emitter block MUST give the time of the action that a request carries to the emitter.
+  rationale: A product that is not in Go builds from its row through the block (records 0040 and 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the shared vectors through the contract, and the kit's case of a late event (TestOccurredAtVectorsThroughTheBlock, a_late_event_is_built_at_the_time_of_its_action)
+- id: REQ-AUDIT-338
+  area: AUDIT
+  statement: The writer MUST accept a record and its usage events that a relay built 12 days after the time of their action.
+  rationale: The record's time and its id's time are the action's, and both are inside the writer's window of 14 days (record 0046).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a message built at a clock 12 days after its action is sealed with its usage and nothing is refused (TestARecordBuiltTwelveDaysAfterItsActionIsAccepted)
 - id: REQ-AUDIT-273
   area: AUDIT
   statement: A writer that is given a consumption stream MUST publish each usage event of a message it stored, in clear and unchanged, to that stream, with the event's id as the message id.

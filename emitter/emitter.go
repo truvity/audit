@@ -188,6 +188,12 @@ type Event struct {
 	// that cannot repeat its effect builds the message once, at the time of the action, and sends the stored bytes later with
 	// SendMessage: the clock is not asked then.
 	MessageID string
+	// OccurredAt is the time at which the action occurred (record 0046), for an event that is built later than its action: the
+	// relay of a product that stored a plain row. It is the record's time and the time of its usage events, in whole
+	// milliseconds, and the month of a pseudonym. Zero, the emitter takes its clock. It is valid only with MessageID, whose
+	// time is then held to it and not to the clock, and it may be OccurredAtMaxAge behind the clock and OccurredAtMaxAhead
+	// ahead of it; anything else is refused with failed_precondition (reason `occurred_at`).
+	OccurredAt time.Time
 }
 
 // A MacRequest is one Mac of the pseudonym purpose: what the emitter asks of the host of atoom's seal block (record 0011,
@@ -566,7 +572,7 @@ func (e *Emitter) reported(tenant string, n lostNote) {
 type RecordInput struct {
 	Product, Component, Scope, Release string // as in Config
 	UID                                string // metadata.uid, a UUIDv7
-	TimeMS                             int64  // time, in Unix milliseconds
+	TimeMS                             int64  // time, in Unix milliseconds; Event.OccurredAt is not read here
 	Correlation                        string // metadata.correlation_uid; "" for none
 	Pseudonym                          string // the pseudonym of the event's subject; "" for none
 	Event                              Event
@@ -624,13 +630,12 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 			return nil, "", lostNote{}, nil, err
 		}
 	}
-	t := e.now()
-	if ev.MessageID != "" {
-		// Record 0034: a caller's id is checked before anything is asked of the Mac, and before a record is built that the writer
-		// would quarantine.
-		if err := CheckMessageID(ev.MessageID, t); err != nil {
-			return nil, "", lostNote{}, nil, err
-		}
+	// Records 0034 and 0046: a caller's id and time are checked before anything is asked of the Mac, and before a record is
+	// built that the writer would quarantine. t is the time of the record, which is not the clock when the event carries one.
+	now := e.now()
+	t, err := recordTime(ev, now)
+	if err != nil {
+		return nil, "", lostNote{}, nil, err
 	}
 	var pseudonym string
 	if ev.Subject != nil {
@@ -639,7 +644,7 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 		case err == nil:
 			pseudonym = p
 		case ev.SubjectBestEffort:
-			e.warnSubjectUnnamed(t, ev.Action.Name)
+			e.warnSubjectUnnamed(now, ev.Action.Name)
 		default:
 			return nil, "", lostNote{}, nil, err
 		}

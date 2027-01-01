@@ -1,6 +1,6 @@
 # 0046. An event may say when it occurred, so that a use is recorded with one later call
 
-Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): the outbox holds the built message, and the relay never builds one. Partly supersedes [0035](0035-the-message-id-is-made-when-the-message-is-built.md): the id is made when the message is built. Not built yet.
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): the outbox holds the built message, and the relay never builds one. Partly supersedes [0035](0035-the-message-id-is-made-when-the-message-is-built.md): the id is made when the message is built. Built: the new reason is `occurred_at` ([emitters](../reference/emitters.md#an-event-that-says-when-it-occurred)).
 
 ## Context
 

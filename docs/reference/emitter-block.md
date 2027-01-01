@@ -34,6 +34,7 @@ The message `Event` is `emitter.Event`, field for field. A field that is unset i
 | `action` | `Action` | name, class, activity, activity name |
 | `status` | `Status` | `STATUS_SUCCESS` is 1 and `STATUS_FAILURE` is 2; unspecified is refused |
 | `status_code`, `tenant`, `facts`, `caller`, `operation`, `subject_best_effort`, `message_id` | the field of the same name | `caller` is `src_endpoint.name` of an API Activity action, the source of the fact and not the identity of the calling process |
+| `occurred_at` | `OccurredAt` | a `google.protobuf.Timestamp`, unset for the emitter's clock; only with `message_id` ([an event that says when it occurred](emitters.md#an-event-that-says-when-it-occurred)). The record holds whole milliseconds |
 | `subject`, `policy`, `entity` | `Subject`, `Policy`, `Entity` | unset is nil; `decision` of a policy is `DECISION_UNSPECIFIED` (none), allowed or denied |
 | `product_object` | `ProductObject` | a `ProductValue` is a string, a bool, an `int64`, a list of strings or a nested object; one with nothing set is refused with the path of its member |
 | `usage` | `Usage` | `organization_id` is `optional`: unset leaves it out, set and empty is refused ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) |
@@ -92,7 +93,7 @@ client, stop := b.InProcess() // or the generated client over atoom's in-memory 
 
 ## The kit
 
-`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the count of lost facts, and the host's rules. The repository runs it through the handler in-process and through a UNIX socket.
+`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the time of an action, the count of lost facts, and the host's rules. The repository runs it through the handler in-process and through a UNIX socket.
 
 ## Built and planned
 

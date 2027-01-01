@@ -95,7 +95,7 @@ REQ-AUDIT-377 to 388 and 390 to 397 are new in audit and planned ([0051](../deci
 
 REQ-AUDIT-389 is new in audit and planned ([0053](../decisions/0053-a-signature-that-leaves-the-product-waits-for-its-record.md)): a signature that leaves the product waits for its record.
 
-REQ-AUDIT-400 to 407 are new in audit and planned ([0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): a caller may send a ready pseudonym in place of a person's identifier, what the server refuses of it, the public way to make one, and the scope that the receiver shows.
+REQ-AUDIT-400 to 407 are new in audit, planned only 405 and 407 ([0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): a caller may send a ready pseudonym in place of a person's identifier, what the server refuses of it, the public way to make one, and the scope that the receiver shows.
 
 ## Rows that stay in sluis
 

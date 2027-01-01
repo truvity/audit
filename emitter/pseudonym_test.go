@@ -52,7 +52,7 @@ func pseudonymVectors(t *testing.T) pseudonymFile {
 	return f
 }
 
-// verifies: REQ-AUDIT-405
+// verifies: REQ-AUDIT-406
 //
 // The public input and form, from an identifier and a test key to the pseudonym, as the shared file has it.
 func TestPseudonymInputAndFormMakeTheSharedPseudonyms(t *testing.T) {

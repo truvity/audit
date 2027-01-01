@@ -44,7 +44,15 @@ An emitter that has no organisation leaves the member out. It sends no empty val
 
 ## The idempotency key
 
-The key is `source` plus `id`, as CloudEvents and OpenMeter deduplicate. A bare message id would give two meters of one message one `id`. The writer removes duplicate messages by `metadata.uid`, so a usage fact is written exactly as often as its security record. The write fails if the record cannot be stored.
+The key of an event is `source` plus `id`, as CloudEvents and OpenMeter deduplicate. A bare message id would give two meters of one message one `id`.
+
+| Who removes repeats | By |
+|---|---|
+| The writer | The message id, `metadata.uid`, which it remembers for 14 days. So a usage fact is written exactly as often as its security record. |
+| The [consumption stream](#the-consumption-stream) | The event's `id`, inside its duplicate window |
+| A consumer of that stream | `source` and `id` |
+
+The emitter's call fails if the transport does not accept the message durably.
 
 ## What the writer checks
 

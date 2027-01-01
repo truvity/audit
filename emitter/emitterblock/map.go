@@ -22,6 +22,9 @@ func eventOf(m *pb.Event) emitter.Event {
 		SubjectBestEffort: m.GetSubjectBestEffort(),
 		MessageID:         m.GetMessageId(),
 	}
+	if t := m.GetOccurredAt(); t != nil {
+		ev.OccurredAt = t.AsTime()
+	}
 	if s := m.GetSubject(); s != nil {
 		ev.Subject = &emitter.Subject{Tenant: s.GetTenant(), Kind: s.GetKind(), Value: s.GetValue()}
 	}

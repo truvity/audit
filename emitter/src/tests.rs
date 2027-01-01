@@ -292,6 +292,7 @@ fn event_of(v: &Value) -> Event {
         operation: text(v, "operation").into(),
         usage: None,
         message_id: None,
+        occurred_at: None,
     }
 }
 

@@ -109,6 +109,35 @@ emitter.emit_required(Event {
 | `EncodePayload`, `SplitPayload` / `encode_payload`, `split_payload` | The payload of a message: the bare record, or the envelope of the record and its events |
 | `Message` / `message` | The payload an event makes, without sending it |
 
+### A use stored as a plain row
+
+A product whose effect cannot be undone writes a plain row in the transaction of the action (a new UUIDv7, the time, the customer, the meter and the amount), and needs no emitter there. Its relay later makes one call from the row alone, with the row's id and time, and deletes the row when the call succeeds ([an event that says when it occurred](../docs/reference/emitters.md#an-event-that-says-when-it-occurred)).
+
+```go
+err = e.EmitRequired(ctx, emitter.Event{
+	Action: action, Status: emitter.StatusSuccess, Tenant: row.Tenant,
+	MessageID: row.ID, OccurredAt: time.UnixMilli(row.OccurredAtMS), // the time of the action, at most 13 days back
+	Usage: &emitter.Usage{CustomerID: row.Customer, ProductID: "example", Uses: []emitter.Use{{Meter: row.Meter, Amount: row.Amount}}},
+})
+```
+
+```rust
+emitter.emit_required(Event {
+    action,
+    status: Status::Success,
+    tenant: row.tenant,
+    message_id: Some(row.id),
+    occurred_at: Some(UNIX_EPOCH + Duration::from_millis(row.occurred_at_ms)),
+    usage: Some(Usage {
+        customer_id: row.customer,
+        product_id: "example".into(),
+        uses: vec![Use { meter: row.meter, amount: row.amount }],
+        ..Usage::default()
+    }),
+    ..Event::default()
+}).await?;
+```
+
 Adding the usage part adds the field `meters` to the Rust `Row` and `usage` to the Rust `Event`: a struct literal of either names it (`meters: &[]`, `..Event::default()`).
 
 ## What a product configures
@@ -132,6 +161,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 - **The label has no default.** It is the product's ([0018](../docs/decisions/0018-the-pseudonym-domain-label-is-the-products.md)): a label is part of every pseudonym, so each product names its own, and sluis keeps `sluis-pseudonym-v1`.
 - **A summary that stands for several facts** says so in `Event.Facts` (Go): when it is lost, the total of lost facts counts them all ([0005](../docs/decisions/0005-the-security-class.md)). The Rust crate has no such field yet, as sluis's had none.
 - **The message id is the caller's when it gives one** (`Event.MessageID` in Go, `Event.message_id` in Rust): a UUIDv7 in the canonical lower-case form, made when the message is built: at the time of the call, or, for an outbox, at the action that the message records and never at an earlier reservation or attempt (that earlier id may travel in the event as `data.request_id`). A product that retries an operation passes the id of the first attempt, so the writer stores the message once ([0034](../docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md); when the id is made, [0035](../docs/decisions/0035-the-message-id-is-made-when-the-message-is-built.md)). The emitter refuses any other id with `failed_precondition`, reason `message_id`. Without one, it makes a fresh UUIDv7 for each call, as before. `NewUUIDv7`, `ParseUUIDv7` and `CheckMessageID` (Go) and `new_uuid_v7`, `parse_uuid_v7` and `check_message_id` (Rust) are exported for the product that makes the id first. The Rust `Event` gained a field, so a literal needs `..Event::default()`.
+- **An event may say when its action occurred** (`Event.OccurredAt` in Go, `Event.occurred_at` in Rust; [0046](../docs/decisions/0046-an-event-may-say-when-it-occurred.md)): only with a message id of the caller, made at the action too. It is the record's time and the time of its usage events, and it may be 13 days behind the emitter's clock and two minutes ahead. The emitter refuses anything else with `failed_precondition`, reason `occurred_at`, or `message_id` for an id that is far from the time. The Rust `Event` gained a field, so a literal needs `..Event::default()`.
 - **A message built earlier is sent as it is** (`SendMessage` in Go, `send_message` in Rust). The outbox of a product whose effect cannot be undone makes the id and builds the message at the time of the action, and stores the id and the payload bytes that `Message` (`message` in Rust) returned, and its relay sends them later, minutes or hours on, with the same id. The call is blocking, counts nothing as lost, and checks the frame (a UUIDv7 id, a record or an envelope, the schema of the record's action, `metadata.uid` equal to the id, the id's time within two minutes of the record's) and not the clock. The writer takes such a message as late, until its stale window of 14 days ([0034](../docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)).
 - **A caller that a gate or a seal host verified is the actor** (`Event.VerifiedCaller` in Go, `Event.verified_caller` in Rust; [0038](../docs/decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). The value is the canonical workload name, `spiffe://<trust-domain>/k8s/<cluster>/ns/<namespace>/sa/<sa>`, and the record then has `actor.user.uid` as that name, in clear and never a pseudonym, and `actor.user.type_id` 4 ("workload or client", an extension beyond OCSF 1.9.0's user types 0, 1, 2, 3 and 99). Empty, the actor is the emitting component with type 3, as before. The emitter verifies nothing; the component that sets it has. A name that is not canonical (a pseudonym, an e-mail address, a component name, a wildcard, another shape, above 256 bytes) is refused with the reason `schema` and the path `actor.user.uid`. `CanonicalWorkloadName` and `UserTypeWorkload` (Go), `is_canonical_workload_name` and `USER_TYPE_WORKLOAD` (Rust) are exported. The issuer that verified the caller goes in the product object, as an optional member that the product's table declares (`issuer`, of the type `ident`, in the examples). A workload or a client that a record concerns is still a `Subject` and a pseudonym. The Rust `Event` gained a field, so a literal needs `..Event::default()`.
 - **A receiving gate's refusal of a caller it could not verify names no verified caller** (`Event.UnverifiedCaller` in Go, `Event.unverified_caller` in Rust; [0039](../docs/decisions/0039-the-receiving-gate-records-the-verified-caller.md), [0042](../docs/decisions/0042-a-gate-refusal-has-nine-closed-reasons-and-names-a-caller-that-verified.md)). A token that did not verify has no canonical name, so the record then has `actor.user.uid` `unknown` and `actor.user.type_id` 0 (Unknown), as [0004](../docs/decisions/0004-the-record-format.md#the-attributes-a-class-requires) says for a record that established no subject; the closed reason goes in `StatusCode`. It is taken only on class 6003 API Activity with the status Failure, and never beside `VerifiedCaller`; any other use is refused with the reason `schema` and the path `actor.user.uid`. A refusal that comes after the caller verified names it in `VerifiedCaller`, type 4, which the writer takes on a failure too. The emitter never sets it; left false, the actor is the component or the verified caller, as before. The writer takes this actor only from an emitter on its `--workload-emitters` list ([record format](../docs/reference/record-format.md#a-verified-workload-caller)). The Rust `Event` gained a field, so a literal needs `..Event::default()`.
@@ -152,6 +182,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 | `usage-vectors.json` | Usage events built from resolved inputs, with and without an organisation, several in one message and the outcomes a meter records; the refusals of a usage part; the payloads of the envelope and the payloads a reader refuses. The meters are the example meters `example.*`. |
 | `usage-names.json` | The names of a usage event: values that the forms of a meter, a unit, a product and a customer accept and refuse ([0049](../docs/decisions/0049-the-names-in-a-usage-event-have-one-form.md)). The writer and the configuration loader read it too, and another program may copy it. |
 | `message-id-vectors.json` | The message id a caller supplies ([0034](../docs/decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)): the canonical UUIDv7 form, and the 120000 ms the time of the id may be from the time of the record. |
+| `occurred-at-vectors.json` | An event that says when it occurred ([0046](../docs/decisions/0046-an-event-may-say-when-it-occurred.md)): the edges of the time and of the id's distance from it, the refusals, and the bytes of one stored row built late. The emitter block is held to it too. |
 | `merkle-vectors.json`, `merkle-vectors.py` | RFC 6962 trees: the roots of every size and every inclusion and consistency proof of a tree of thirteen leaves, made by the Python program beside it, which shares no code with the product. The writer's tests read it ([writer/](../writer/README.md)); sluis's Rust indexer reads its copy until the indexer moves here. Moved from sluis's `kits/conformance/audit` with the writer. |
 
 ## Run the tests

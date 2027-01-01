@@ -17,6 +17,8 @@
 //   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
 //   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
 //   failed_precondition   message_id   the message id is not a UUIDv7 in the canonical form, or is too far from the clock, or does not match the payload
+//   failed_precondition   occurred_at  the time of the action comes without a message id (path message_id), or is more than 13 days behind the
+//                                       clock (path occurred_at.past) or more than 2 minutes ahead of it (path occurred_at.future)
 //   failed_precondition   call         a best-effort call carries a usage part
 //   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short

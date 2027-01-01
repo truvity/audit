@@ -18,7 +18,8 @@ message AuditLog {
   Bucket bucket = 3;
   // The logs of the project: at least one, each kind and id once.
   repeated Log logs = 4;
-  // The product names that the project's writer accepts in `metadata.product.name`: at least one, each once.
+  // The product names that the project's writer accepts in `metadata.product.name`: exactly one, equal to `project`, which is the only
+  // name the writer accepts (records 0002 and 0047).
   repeated string products = 5;
 }
 

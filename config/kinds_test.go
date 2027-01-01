@@ -80,6 +80,10 @@ func TestAuditLogPayloads(t *testing.T) {
 		}, "logs[0].tiers[0].storage_class"},
 		{"a profile twice", func(p map[string]any) { logOf(p, 0)["profiles"] = []string{"dora", "dora"} }, "logs[0].profiles[1]"},
 		{"no products", func(p map[string]any) { delete(alOf(p), "products") }, "products"},
+		{"an empty list of products", func(p map[string]any) { alOf(p)["products"] = []string{} }, "products"},
+		{"a product that is not the project", func(p map[string]any) { alOf(p)["products"] = []string{"example-b"} }, "products"},
+		{"a second product", func(p map[string]any) { alOf(p)["products"] = []string{testProject, "example-b"} }, "products"},
+		{"the project twice", func(p map[string]any) { alOf(p)["products"] = []string{testProject, testProject} }, "products"},
 		{"a negative retention", func(p map[string]any) { logOf(p, 0)["retention_days"] = -1 }, ""},
 	})
 }

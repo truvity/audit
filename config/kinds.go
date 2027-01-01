@@ -253,10 +253,11 @@ func decodeAuditLog(payload []byte) (*configv1alpha1.AuditLog, error) {
 		}
 		c.list(f+".profiles", l.GetProfiles(), profileRE, "must be the id of a profile")
 	}
-	if len(al.GetProducts()) == 0 {
-		c.fail("products", "needs at least one product")
+	// The writer does not read the list: it accepts only a metadata.product.name equal to the project, one writer for each project
+	// (records 0002 and 0047). Any other list would say that a name is accepted that is refused.
+	if ps := al.GetProducts(); len(ps) != 1 || ps[0] != al.GetProject() {
+		c.fail("products", "must hold exactly one name, the project's own: the writer accepts no other metadata.product.name")
 	}
-	c.list("products", al.GetProducts(), nameRE, "must be printable ASCII without a space")
 	return al, c.err
 }
 

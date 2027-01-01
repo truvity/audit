@@ -208,6 +208,7 @@ func TestNoWriterStartsOnDocumentsItCannotTake(t *testing.T) {
 		}, want: "AuditLog: document: kind is not the kind asked for"},
 		"another project": {edit: withLog(func(al map[string]any) {
 			al["project"] = "billing"
+			al["products"] = []string{"billing"}
 			al["logs"] = []any{map[string]any{"kind": "audit", "id": "main", "origin": "audit.example.com/dev/billing/audit/main", "retention_days": 400}}
 		}), want: `AuditLog item "default": project: is not the host's project`},
 		"another scope": {edit: withLog(func(al map[string]any) {

@@ -182,14 +182,14 @@ func (r *reloadCase) reload(t *testing.T, want Result) Outcome {
 func TestAReloadAppliesANewerDocument(t *testing.T) {
 	r := newReloadCase(t)
 	al := auditLogItem()
-	al["products"] = []string{"example", "example-two"}
+	al["bucket"].(map[string]any)["name"] = "example-b-audit"
 	r.c.put(KindAuditLog, 2, one(al))
 	out := r.reload(t, Applied)
 	if !slices.Equal(out.Changed, []Kind{KindAuditLog}) {
 		t.Fatalf("changed %v", out.Changed)
 	}
-	if got := r.l.Current().AuditLog().GetProducts(); len(got) != 2 {
-		t.Fatalf("products %v", got)
+	if got := r.l.Current().AuditLog().GetBucket().GetName(); got != "example-b-audit" {
+		t.Fatalf("bucket %q", got)
 	}
 	if d, _ := r.l.Current().Document(KindAuditLog); d.Seq != 2 {
 		t.Fatalf("seq %d", d.Seq)
@@ -265,7 +265,7 @@ func TestTheSequenceMustNotGoBack(t *testing.T) {
 		t.Fatalf("an older seq: %v", out.Err)
 	}
 	al := auditLogItem()
-	al["products"] = []string{"example-two"}
+	al["bucket"].(map[string]any)["name"] = "example-b-audit"
 	r.c.put(KindAuditLog, 5, one(al))
 	if out := r.reload(t, Rejected); !errors.Is(out.Err, ErrConflict) {
 		t.Fatalf("the same seq with another payload: %v", out.Err)

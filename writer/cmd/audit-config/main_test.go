@@ -34,7 +34,7 @@ func auditLogItem() map[string]any {
 		"logs": []any{map[string]any{
 			"kind": "audit", "id": "main", "origin": "audit.example.com/dev/example-a/audit/main", "retention_days": 400, "floors": "report",
 		}},
-		"products": []string{"example"},
+		"products": []string{testProject},
 	}
 }
 

@@ -71,6 +71,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0046](0046-an-event-may-say-when-it-occurred.md) | An event may say when it occurred | An event may carry the time of its action, only with a message id of the caller, so that a product stores a plain row and a relay makes one call later. Partly supersedes 0034 and 0035. Not built yet. |
 | [0047](0047-the-products-of-one-scope-share-a-seal-host-and-a-reader.md) | The products of one scope share a seal host and a reader | One installation for each scope and environment; each project keeps its own writer, bucket and role; a caller of the seal host acts for its own project, with limits. Partly supersedes 0031, 0032, 0037 and 0038. |
 | [0048](0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md) | An installation keeps a list of the tenants whose keys are erased | The kind `AuditErasure` lists the erased tenants; the seal host refuses every call under an erased key, and the writer refuses late messages and goes on. Partly supersedes 0045 and 0015. |
+| [0049](0049-the-names-in-a-usage-event-have-one-form.md) | The names in a usage event have one form in every program | A meter, a unit, a product, a customer and an organisation each have one form in both emitters, the writer and the configuration loader, tested from one file. Partly supersedes 0021, 0022 and 0023. |
 
 ## Records changed by a later record
 
@@ -121,6 +122,9 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md) A seal host accepts workload tokens from a list of issuers | [0047](0047-the-products-of-one-scope-share-a-seal-host-and-a-reader.md) | The audience names the installation, and a seal host has a writer for each project. |
 | [0045](0045-every-data-key-has-a-recovery-key.md) Every data key has a recovery key | [0048](0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md) | The open question on what a restore brings back is closed: a list of erased tenants, checked at every call. |
 | [0015](0015-configuration-kinds.md) Configuration kinds | [0048](0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md) | A fifth kind, `AuditErasure`. |
+| [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) The identifiers of a usage event | [0049](0049-the-names-in-a-usage-event-have-one-form.md) | The three identifiers have narrower forms. Their names stand. |
+| [0022](0022-the-usage-envelope.md) The usage envelope | [0049](0049-the-names-in-a-usage-event-have-one-form.md) | The names in a usage event have narrower forms. The envelope stands. |
+| [0023](0023-the-fields-of-the-configuration-kinds.md) The fields of the configuration kinds | [0049](0049-the-names-in-a-usage-event-have-one-form.md) | A meter's name and unit have narrower forms in a `Meter` document. |
 
 ## What each record replaces
 

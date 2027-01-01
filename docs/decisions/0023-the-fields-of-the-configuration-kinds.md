@@ -1,6 +1,6 @@
 # 0023. The fields of the configuration kinds
 
-Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly supersedes [0015](0015-configuration-kinds.md). Partly superseded by [0028](0028-the-catalogue-names-the-meters-of-each-action.md): `AuditCatalogue` also carries `action_meters`, the meters of each action.
+Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly supersedes [0015](0015-configuration-kinds.md). Partly superseded by [0028](0028-the-catalogue-names-the-meters-of-each-action.md): `AuditCatalogue` also carries `action_meters`, the meters of each action. Partly superseded by [0049](0049-the-names-in-a-usage-event-have-one-form.md): the forms of a meter's name and unit in a `Meter` document are narrower.
 
 ## Context
 

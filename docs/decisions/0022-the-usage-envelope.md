@@ -1,6 +1,6 @@
 # 0022. The usage envelope: one version byte, 4-byte big-endian lengths, a count, at most 64 events
 
-Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30).
+Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly superseded by [0049](0049-the-names-in-a-usage-event-have-one-form.md): the forms of the names in a usage event are narrower.
 
 ## Context
 

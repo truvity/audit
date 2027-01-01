@@ -87,6 +87,27 @@ func TestAResetConnectionIsNoAnswer(t *testing.T) {
 	}
 }
 
+// Over HTTP/2 a stream that the server resets arrives as internal, without a reason: no answer, too.
+func TestAResetStreamIsNoAnswer(t *testing.T) {
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		panic(http.ErrAbortHandler) // resets the stream, and logs nothing
+	}))
+	s.EnableHTTP2 = true
+	s.StartTLS()
+	defer s.Close()
+	cl := emitterv1alpha1connect.NewEmitterServiceClient(s.Client(), s.URL)
+	_, err := cl.Emit(context.Background(), connect.NewRequest(&pb.EmitRequest{}))
+	if code := connect.CodeOf(err); code != connect.CodeInternal {
+		t.Fatalf("%v: code %s, not internal", err, code)
+	}
+	if got := RefusalKindOf(err); got != KindNoAnswer {
+		t.Fatalf("%v: %s", err, got)
+	}
+}
+
+// verifies: REQ-AUDIT-372
+//
 // The reasons of the table in the header of the contract are the reasons of the file: a new one without a kind fails here.
 func TestEveryReasonOfTheContractHasAKind(t *testing.T) {
 	proto, err := os.ReadFile("proto/audit/emitter/v1alpha1/emitter.proto")

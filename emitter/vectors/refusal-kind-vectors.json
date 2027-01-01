@@ -36,7 +36,7 @@
   {"code": "unauthenticated", "reason": "", "kind": "all_rows_wait"},
   {"code": "unimplemented", "reason": "", "kind": "all_rows_wait"},
   {"code": "permission_denied", "reason": "", "kind": "all_rows_wait"},
-  {"code": "internal", "reason": "", "kind": "all_rows_wait"},
+  {"code": "internal", "reason": "", "kind": "no_answer"},
   {"code": "invalid_argument", "reason": "", "kind": "all_rows_wait"},
   {"code": "failed_precondition", "reason": "", "kind": "all_rows_wait"},
   {"code": "resource_exhausted", "reason": "", "kind": "all_rows_wait"},

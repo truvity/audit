@@ -1,6 +1,8 @@
 package emitterblock
 
 import (
+	"time"
+
 	"github.com/truvity/audit/emitter"
 	pb "github.com/truvity/audit/emitter/gen/audit/emitter/v1alpha1"
 )
@@ -24,6 +26,11 @@ func eventOf(m *pb.Event) emitter.Event {
 	}
 	if t := m.GetOccurredAt(); t != nil {
 		ev.OccurredAt = t.AsTime()
+		if t.CheckValid() != nil || ev.OccurredAt.IsZero() {
+			// A time that is given is never read as none: one that is no time, and the zero time of Go, which the library reads
+			// as none, go on as a time of the first year, which the emitter refuses as it refuses any time so far back.
+			ev.OccurredAt = time.Time{}.Add(time.Nanosecond)
+		}
 	}
 	if s := m.GetSubject(); s != nil {
 		ev.Subject = &emitter.Subject{Tenant: s.GetTenant(), Kind: s.GetKind(), Value: s.GetValue()}

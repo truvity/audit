@@ -93,7 +93,7 @@ func TestExportFixture(t *testing.T) {
 // own reader, and opened.json names every record entry of the log, at the address the writer seals it at, with a plaintext
 // that is a canonical record of that id.
 //
-// verifies: REQ-SEC-018
+// verifies: REQ-SEC-018, REQ-AUDIT-026
 func TestTheGoWriterFixtureIsALogOfThisWriter(t *testing.T) {
 	vkey, err := os.ReadFile(filepath.Join(fixtureDir, "vkey"))
 	if err != nil {

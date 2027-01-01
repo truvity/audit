@@ -22,6 +22,8 @@ var allowed = map[string]bool{
 
 // TestEveryRoleCallAndPurpose decides every role, every operation of the block and every purpose (and none, and one audit does not
 // declare), in the installation's own scope and in a tenant's, against the table above.
+//
+// verifies: REQ-AUDIT-206, REQ-AUDIT-207
 func TestEveryRoleCallAndPurpose(t *testing.T) {
 	roles := []seal.Role{seal.RoleWriter, seal.RoleEmitter, seal.RoleIndexer, seal.RoleReader, "", "auditor"}
 	ops := []atoomseal.Op{atoomseal.OpSeal, atoomseal.OpOpen, atoomseal.OpMac, atoomseal.OpSign, atoomseal.OpPublicKey,

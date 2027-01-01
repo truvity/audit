@@ -114,7 +114,7 @@ fn the_usage_vectors() {
     }
 }
 
-/// verifies: REQ-AUDIT-132, REQ-AUDIT-193, REQ-AUDIT-194, REQ-AUDIT-195
+/// verifies: REQ-AUDIT-132, REQ-AUDIT-193, REQ-AUDIT-194, REQ-AUDIT-195, REQ-AUDIT-242
 #[test]
 fn the_usage_refusal_vectors() {
     let v = parse(USAGE);
@@ -140,6 +140,7 @@ fn the_usage_refusal_vectors() {
     }
 }
 
+/// verifies: REQ-AUDIT-240
 #[test]
 fn the_envelope_vectors() {
     let v = parse(USAGE);

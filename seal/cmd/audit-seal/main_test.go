@@ -221,6 +221,8 @@ func checkCalls(t *testing.T, role string, c sealv1alpha1connect.SealServiceClie
 // TestServeOverASocket runs audit-seal end to end over real UNIX sockets: key/software in its process, and a strict store beside it.
 // The writer signs and seals and opens nothing; an emitter hashes and does nothing else; a uid with no role is refused at the socket;
 // and what the writer sealed opens under the same keys and wraps, so the wraps were kept in the store.
+//
+// verifies: REQ-AUDIT-205, REQ-AUDIT-206, REQ-AUDIT-207
 func TestServeOverASocket(t *testing.T) {
 	skipForbiddenUID(t)
 	dir := shortDir(t)
@@ -349,6 +351,8 @@ func openWith(t *testing.T, keyDir, storeSock string, addr []string, sealed map[
 
 // TestRulesRefuseAPeerWithNoRole holds the rules' own check of the peer, behind a socket whose guard admits every uid: the kernel's
 // peer of the call has no role in the rules, so every call is refused with the reason rule, not caller.
+//
+// verifies: REQ-AUDIT-205
 func TestRulesRefuseAPeerWithNoRole(t *testing.T) {
 	dir := shortDir(t)
 	keyDir := filepath.Join(dir, "keys")
@@ -399,6 +403,8 @@ func TestRulesRefuseAPeerWithNoRole(t *testing.T) {
 
 // TestALossyStoreIsRefused: a store that declares lossy durability, none, or no Capabilities at all is refused at the start, and the
 // socket is never served.
+//
+// verifies: REQ-AUDIT-204
 func TestALossyStoreIsRefused(t *testing.T) {
 	for name, tc := range map[string]struct {
 		store *testStore

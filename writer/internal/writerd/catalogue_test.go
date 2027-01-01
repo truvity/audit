@@ -169,7 +169,7 @@ func TestTheWriterAcceptsTheExampleOfEveryActionAgainstTheCatalogue(t *testing.T
 	}
 }
 
-// verifies: REQ-AUDIT-113
+// verifies: REQ-AUDIT-002, REQ-AUDIT-113
 //
 // The negative cases of the product object through the writer: a member the action lacks, a required member missing, a
 // value of the wrong type or shape, `lost` of the wrong shape. The refusal names the member and never a value.

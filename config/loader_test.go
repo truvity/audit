@@ -52,6 +52,7 @@ func TestAValidSetIsLoadedAndTyped(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-219
 func TestAllFourKinds(t *testing.T) {
 	c := newConfigDir(t)
 	c.writerSet()
@@ -77,7 +78,7 @@ func TestAllFourKinds(t *testing.T) {
 // A start does not go on without a valid set: a document that is missing, one that is not a plain document of its kind, and one whose
 // payload does not fit its kind each stop it.
 //
-// verifies: REQ-AUDIT-278
+// verifies: REQ-AUDIT-212, REQ-AUDIT-278
 func TestColdStartRefusesWithoutAValidSet(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -127,6 +128,7 @@ func invalidField(field string) func(error) bool {
 	}
 }
 
+// verifies: REQ-AUDIT-214
 func TestTheDocumentMustNameTheHostsProjectAndScope(t *testing.T) {
 	for _, f := range []string{"project", "scope"} {
 		t.Run(f, func(t *testing.T) {
@@ -360,6 +362,7 @@ func TestAnUnavailableSourceKeepsTheLastGoodSet(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-217
 func TestWitnessesMustNameALogOfTheAuditLog(t *testing.T) {
 	c := newConfigDir(t)
 	c.writerSet()
@@ -395,6 +398,7 @@ func TestOptionsAreChecked(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-208
 func TestTheSourceIsExactlyOne(t *testing.T) {
 	cases := map[string]SourceOptions{
 		"neither": {},

@@ -49,7 +49,7 @@ func TestTheEmitterRefusesAnActionThatIsNotInTheTable(t *testing.T) {
 	}
 }
 
-// verifies: REQ-AUDIT-099
+// verifies: REQ-AUDIT-002, REQ-AUDIT-099
 //
 // An event whose record the schema of its action refuses is not emitted: a member the row lacks, a required member
 // missing, a value of the wrong shape. The refusal is invalid_argument, names the path and never the value, and nothing

@@ -56,6 +56,8 @@ func TestVersionAndUnknownCommands(t *testing.T) {
 }
 
 // Every switch of record 0020 is exactly one, and the start-up settings it names are required.
+//
+// verifies: REQ-AUDIT-208
 func TestTheFlagsAreRefusedUnlessEverySwitchIsExactlyOne(t *testing.T) {
 	b := base(t)
 	if _, err := parse("serve", b, &bytes.Buffer{}); err != nil {

@@ -36,6 +36,7 @@ func logOf(p map[string]any, i int) map[string]any {
 	return alOf(p)["logs"].([]any)[i].(map[string]any)
 }
 
+// verifies: REQ-AUDIT-213, REQ-AUDIT-215
 func TestAuditLogPayloads(t *testing.T) {
 	valid := func() map[string]any { return one(auditLogItem()) }
 	runPayloadCases(t, KindAuditLog, valid, []payloadCase{
@@ -106,6 +107,7 @@ func TestAuditLogDefaults(t *testing.T) {
 
 func catOf(p map[string]any) map[string]any { return p[DefaultItem].(map[string]any) }
 
+// verifies: REQ-AUDIT-213, REQ-AUDIT-216, REQ-AUDIT-243
 func TestAuditCataloguePayloads(t *testing.T) {
 	valid := func() map[string]any { return one(catalogueItem()) }
 	schema := func(name, json string) map[string]any { return map[string]any{"name": name, "json": json} }
@@ -177,6 +179,7 @@ func meters(action string, names ...string) map[string]any {
 	return map[string]any{"action": action, "meters": append([]string{}, names...)}
 }
 
+// verifies: REQ-AUDIT-213, REQ-AUDIT-217
 func TestAuditWitnessesPayloads(t *testing.T) {
 	valid := func() map[string]any {
 		return map[string]any{"audit/main": witnessesItem(), "usage/main": witnessesItem()}
@@ -209,6 +212,7 @@ func TestAuditWitnessesPayloads(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-213, REQ-AUDIT-218
 func TestMeterPayloads(t *testing.T) {
 	valid := func() map[string]any {
 		g := meterItem("example.storage.bytes")

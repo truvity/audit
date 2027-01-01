@@ -524,6 +524,10 @@ func TestTheWarningThatASubjectWentUnnamedIsLimited(t *testing.T) {
 	}
 }
 
+// The emitter's one way out is the transport port: with no writer anywhere, each call hands the record to the transport and
+// returns.
+//
+// verifies: REQ-AUDIT-032
 func TestEmitAndEmitBlockingSetTheFlagAndSendTheRecordOnce(t *testing.T) {
 	tr := &fakeTransport{}
 	e := newTestEmitter(t, tr, nil)

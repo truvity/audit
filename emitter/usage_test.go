@@ -140,7 +140,7 @@ func TestUsageVectors(t *testing.T) {
 	}
 }
 
-// verifies: REQ-AUDIT-132, REQ-AUDIT-193, REQ-AUDIT-194, REQ-AUDIT-195
+// verifies: REQ-AUDIT-132, REQ-AUDIT-193, REQ-AUDIT-194, REQ-AUDIT-195, REQ-AUDIT-242
 func TestUsageRefusalVectors(t *testing.T) {
 	f, meters := readUsageVectors(t)
 	for _, c := range f.Refusals {
@@ -154,6 +154,7 @@ func TestUsageRefusalVectors(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-240
 func TestEnvelopeVectors(t *testing.T) {
 	f, _ := readUsageVectors(t)
 	for _, c := range f.Envelopes {
@@ -232,7 +233,7 @@ func meteredEvent(status Status, uses ...Use) Event {
 	return ev
 }
 
-// verifies: REQ-AUDIT-108, REQ-AUDIT-110, REQ-AUDIT-189
+// verifies: REQ-AUDIT-108, REQ-AUDIT-110, REQ-AUDIT-189, REQ-AUDIT-240
 func TestOneCallBuildsTheRecordAndItsUsageEventsUnderOneMessageID(t *testing.T) {
 	tr := &fakeTransport{}
 	e := meteredEmitter(t, tr)
@@ -297,6 +298,7 @@ func TestOneCallBuildsTheRecordAndItsUsageEventsUnderOneMessageID(t *testing.T) 
 	}
 }
 
+// verifies: REQ-AUDIT-240
 func TestAMessageWithoutUsageEventsIsTheBareRecord(t *testing.T) {
 	tr := &fakeTransport{}
 	e := meteredEmitter(t, tr)

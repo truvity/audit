@@ -14,22 +14,22 @@ import (
 // verifies: REQ-AUDIT-295
 func TestTheTenantOfARecordThatDoesNotParse(t *testing.T) {
 	for name, tc := range map[string]struct{ rec, want string }{
-		"a record":                         {`{"metadata":{"tenant_uid":"acme"}}`, "acme"},
-		"a float":                          {`{"a":1.5,"metadata":{"tenant_uid":"acme"}}`, "acme"},
-		"a duplicate key":                  {`{"metadata":{"tenant_uid":"acme"},"x":1,"x":2}`, "acme"},
-		"the same tenant twice":            {`{"metadata":{"tenant_uid":"acme","tenant_uid":"acme"}}`, "acme"},
-		"data after the record":            {`{"metadata":{"tenant_uid":"acme"}}{"metadata":{"tenant_uid":"other"}}`, "acme"},
-		"a break after the member":         {`{"metadata":{"tenant_uid":"acme"},"x":`, "acme"},
-		"a list before the member":         {`{"x":[{"metadata":{"tenant_uid":"other"}}],"metadata":{"a":{"tenant_uid":"other"},"tenant_uid":"acme"},"y":1.5}`, "acme"},
-		"two tenants":                      {`{"metadata":{"tenant_uid":"acme","tenant_uid":"other"}}`, ""},
-		"two metadata objects":             {`{"metadata":{"tenant_uid":"acme"},"metadata":{"tenant_uid":"other"}}`, ""},
-		"a break before the member":        {`{"x":],"metadata":{"tenant_uid":"acme"}}`, ""},
-		"not a tenant id":                  {`{"metadata":{"tenant_uid":"A B"},"x":1.5}`, ""},
-		"a value that is no string":        {`{"metadata":{"tenant_uid":{"tenant_uid":"acme"}},"x":1.5}`, ""},
-		"a name that reads as the member":  {`{"metadata":{"x":"tenant_uid","y":"acme"},"z":1.5}`, ""},
-		"an envelope that does not split":  {"\x01\x00", ""},
-		"a list for the record":            {`[{"metadata":{"tenant_uid":"acme"}}]`, ""},
-		"nothing":                          {``, ""},
+		"a record":                        {`{"metadata":{"tenant_uid":"acme"}}`, "acme"},
+		"a float":                         {`{"a":1.5,"metadata":{"tenant_uid":"acme"}}`, "acme"},
+		"a duplicate key":                 {`{"metadata":{"tenant_uid":"acme"},"x":1,"x":2}`, "acme"},
+		"the same tenant twice":           {`{"metadata":{"tenant_uid":"acme","tenant_uid":"acme"}}`, "acme"},
+		"data after the record":           {`{"metadata":{"tenant_uid":"acme"}}{"metadata":{"tenant_uid":"other"}}`, "acme"},
+		"a break after the member":        {`{"metadata":{"tenant_uid":"acme"},"x":`, "acme"},
+		"a list before the member":        {`{"x":[{"metadata":{"tenant_uid":"other"}}],"metadata":{"a":{"tenant_uid":"other"},"tenant_uid":"acme"},"y":1.5}`, "acme"},
+		"two tenants":                     {`{"metadata":{"tenant_uid":"acme","tenant_uid":"other"}}`, ""},
+		"two metadata objects":            {`{"metadata":{"tenant_uid":"acme"},"metadata":{"tenant_uid":"other"}}`, ""},
+		"a break before the member":       {`{"x":],"metadata":{"tenant_uid":"acme"}}`, ""},
+		"not a tenant id":                 {`{"metadata":{"tenant_uid":"A B"},"x":1.5}`, ""},
+		"a value that is no string":       {`{"metadata":{"tenant_uid":{"tenant_uid":"acme"}},"x":1.5}`, ""},
+		"a name that reads as the member": {`{"metadata":{"x":"tenant_uid","y":"acme"},"z":1.5}`, ""},
+		"an envelope that does not split": {"\x01\x00", ""},
+		"a list for the record":           {`[{"metadata":{"tenant_uid":"acme"}}]`, ""},
+		"nothing":                         {``, ""},
 	} {
 		if got := recordTenant([]byte(tc.rec)); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)

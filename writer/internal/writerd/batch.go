@@ -114,12 +114,13 @@ func (s *Server) sortAndWrite(ctx context.Context, ds []*transportv1alpha1.Deliv
 			}
 			rej = &rejection{reasonSchema, "record"}
 		}
-		if rej != nil {
+		if rej != nil && rej.Reason != reasonErased {
 			refused = append(refused, refusedMessage{d, rej})
 			continue
 		}
-		// Only a message the checks took is looked up, and by then its time is inside the window: a refusal never
-		// reads a segment, so a damaged one cannot make a message that would be quarantined fatal.
+		// Only a message the checks took, or one refused for nothing but its tenant's erased keys, is looked up, and by then its
+		// time is inside the window: no other refusal reads a segment, so a damaged one cannot make a message that would be
+		// quarantined fatal. An erased tenant's message that is stored already is a repeat, and not refused (record 0048).
 		seen, err := s.state.seenID(ctx, m.GetId())
 		if err != nil {
 			if errors.Is(err, ErrSeenSegment) {
@@ -133,6 +134,10 @@ func (s *Server) sortAndWrite(ctx context.Context, ds []*transportv1alpha1.Deliv
 				repeats = append(repeats, accepted{d, info, info.tenant, rec, usage})
 			}
 			dupes++
+			continue
+		}
+		if rej != nil {
+			refused = append(refused, refusedMessage{d, rej})
 			continue
 		}
 		// REQ-AUDIT-020: a record of no tenant is sealed under the scope's own evidence key, the seal scope "" (audit's

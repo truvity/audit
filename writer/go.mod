@@ -5,18 +5,18 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/blob v0.44.0
-	atoom.id/blob/s3 v0.44.0
-	atoom.id/blocks/seal v0.44.0
-	atoom.id/common v0.44.0
-	atoom.id/socket v0.44.0
-	atoom.id/source/appconfig v0.44.0
-	atoom.id/store v0.44.0
-	atoom.id/store/dynamodb v0.44.0
-	atoom.id/store/postgres v0.44.0
-	atoom.id/transport v0.44.0
-	atoom.id/transport/nats v0.44.0
-	atoom.id/transport/sqs v0.44.0
+	atoom.id/blob v0.45.0
+	atoom.id/blob/s3 v0.45.0
+	atoom.id/blocks/seal v0.45.0
+	atoom.id/common v0.45.0
+	atoom.id/socket v0.45.0
+	atoom.id/source/appconfig v0.45.0
+	atoom.id/store v0.45.0
+	atoom.id/store/dynamodb v0.45.0
+	atoom.id/store/postgres v0.45.0
+	atoom.id/transport v0.45.0
+	atoom.id/transport/nats v0.45.0
+	atoom.id/transport/sqs v0.45.0
 	connectrpc.com/connect v1.21.1
 	filippo.io/torchwood v0.10.0
 	github.com/aws/aws-sdk-go-v2 v1.48.2
@@ -25,7 +25,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.0
-	github.com/jackc/pgx/v5 v5.12.0
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.55.0
 	github.com/transparency-dev/formats v0.1.1
@@ -36,11 +36,11 @@ require (
 )
 
 require (
-	atoom.id/driver v0.44.0 // indirect
-	atoom.id/key v0.44.0 // indirect
-	atoom.id/source v0.44.0 // indirect
-	atoom.id/store/memory v0.44.0 // indirect
-	atoom.id/strictjson v0.44.0 // indirect
+	atoom.id/driver v0.45.0 // indirect
+	atoom.id/key v0.45.0 // indirect
+	atoom.id/source v0.45.0 // indirect
+	atoom.id/store/memory v0.45.0 // indirect
+	atoom.id/strictjson v0.45.0 // indirect
 	filippo.io/mldsa v0.0.0-20260215214346-43d0283efc3e // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect

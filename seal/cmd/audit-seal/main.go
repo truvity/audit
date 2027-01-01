@@ -13,7 +13,10 @@
 //	                 --config-dir DIR | --source-appconfig APP/ENV
 //	                 --key-driver software --key-dir DIR | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
 //	                 --store-driver dynamodb --dynamodb-table NAME | --store-driver socket --store-socket PATH
+//	                 [--recovery-key FILE]... [--require-recovery-key]
 //	audit-seal key-purposes   the declaration the key driver holds (the wrapping key and the log key), as JSON
+//	audit-seal wrapping-key   the host's own wrapping public key (SPKI PEM) to stdout and its recipient label to stderr, with the key
+//	                          driver's flags of serve; it makes no key
 //	audit-seal version        (also --version)
 //
 // The start-up settings are these flags and nothing else; no environment variable carries one (records 0016 and 0020). The AWS
@@ -33,13 +36,19 @@
 // never opens again.
 //
 // serve protects the memory of the process before it opens a key (atoom's common/harden): no core file, no reading by another process
-// of the same user, no debug page, and no swap. It does not start when a step fails, and no flag skips one.
+// of the same user, no debug page, and no swap. It does not start when a step fails, and no flag skips one. wrapping-key does the same.
+//
+// Every data key the host makes is wrapped for its own wrapping key and for each recovery key of --recovery-key, a file with the public
+// half of a P-384 key (record 0045). A host with none says so at its start, and --require-recovery-key refuses such a start.
 //
 // Every wrap is a proven wrap: it says which seal host made it, and one that no listed host made does not open. The exit status is 0 on success, 1 on a failure, 2 on a usage error.
 package main
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
@@ -67,6 +76,7 @@ import (
 	"atoom.id/common/call"
 	"atoom.id/common/harden"
 	"atoom.id/key/awskms"
+	keyv1alpha1 "atoom.id/key/gen/atoom/key/v1alpha1"
 	"atoom.id/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
 	"atoom.id/key/purpose"
 	"atoom.id/key/software"
@@ -78,6 +88,12 @@ import (
 
 	"github.com/truvity/audit/config"
 	"github.com/truvity/audit/seal"
+)
+
+// The lines of the recovery keys (record 0045), in fixed words: an operator alarms on the first.
+const (
+	noRecoveryKey    = "audit-seal has no recovery key: if the wrapping key is lost, no record can be opened"
+	recoveryKeyGiven = "a recovery key is given: new data keys are wrapped for it; data keys made before do not get it"
 )
 
 // version is stamped at build time (-ldflags "-X main.version=..."); a build without it reports the module version.
@@ -136,7 +152,7 @@ func main() {
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: audit-seal serve|key-purposes|version")
+		_, _ = fmt.Fprintln(stderr, "usage: audit-seal serve|key-purposes|wrapping-key|version")
 		return 2
 	}
 	switch args[0] {
@@ -145,6 +161,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "key-purposes":
 		return keyPurposes(args[1:], stdout, stderr)
+	case "wrapping-key":
+		return wrappingKey(ctx, args[1:], stdout, stderr)
 	case "serve":
 		f, err := parseServe(args[1:], stderr)
 		if err != nil {
@@ -165,7 +183,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "audit-seal: unknown command %q (serve, key-purposes or version)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "audit-seal: unknown command %q (serve, key-purposes, wrapping-key or version)\n", args[0])
 		return 2
 	}
 }
@@ -216,6 +234,98 @@ func keyPurposes(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// wrappingKey prints the host's own wrapping public key as SPKI PEM to stdout and its recipient label to stderr. A backup of the wraps
+// opens nothing under a recovery key without this key (record 0045). It reads the key from the key driver and makes none.
+func wrappingKey(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	f := serveFlags{kmsKeys: map[string]string{}}
+	fs := flag.NewFlagSet("audit-seal wrapping-key", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	keyDriverFlags(fs, &f)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	problems := keyDriverProblems(f)
+	if fs.NArg() != 0 {
+		problems = append(problems, "no arguments after the flags")
+	}
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintln(stderr, "audit-seal wrapping-key:", strings.Join(problems, "; "))
+		return 2
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	// The software driver reads the private key to give the public one, so the process is protected first, as serve is.
+	if err := protect(stop); err != nil {
+		_, _ = fmt.Fprintln(stderr, "audit-seal:", err)
+		return 1
+	}
+	pub, err := ownWrappingKey(ctx, f)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "audit-seal wrapping-key:", err)
+		return 1
+	}
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err == nil {
+		err = pem.Encode(stdout, &pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "audit-seal wrapping-key:", err)
+		return 1
+	}
+	_, _ = fmt.Fprintln(stderr, "recipient:", seal.Fingerprint(pub))
+	return 0
+}
+
+// ownWrappingKey reads the public half of the wrapping key from the key driver, which makes no key for it.
+func ownWrappingKey(ctx context.Context, f serveFlags) (*ecdh.PublicKey, error) {
+	keys, stop, err := openKeys(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	defer stop()
+	res, err := keys.PublicKey(ctx, connect.NewRequest(&keyv1alpha1.PublicKeyRequest{Purpose: atoomseal.DefaultWrappingPurpose}))
+	if err != nil {
+		return nil, fmt.Errorf("the key driver gives no wrapping key (with --key-driver software, serve makes it at its first start): %w", err)
+	}
+	pub, err := seal.ParsePublicKey(res.Msg.GetSpkiDer())
+	if err != nil {
+		return nil, fmt.Errorf("the wrapping key of the key driver %w", err)
+	}
+	return pub, nil
+}
+
+// keyDriverFlags are the flags of the key driver, which serve and wrapping-key share.
+func keyDriverFlags(fs *flag.FlagSet, f *serveFlags) {
+	fs.StringVar(&f.keyDriver, "key-driver", "", "the key driver of the wrapping key and the log key: software or awskms (required)")
+	fs.StringVar(&f.keyDir, "key-dir", "", "the state directory of the software key driver, mode 0700 (required with --key-driver software)")
+	fs.StringVar(&f.kmsAliasPrefix, "kms-alias-prefix", "", "the prefix of the KMS aliases, alias/<prefix>/<purpose>; empty is the driver's default")
+	fs.Var(kmsKeyFlag{f.kmsKeys}, "kms-key", "the KMS key of a purpose, PURPOSE=KEY (a key ID, key ARN or alias name), over its alias (repeatable)")
+}
+
+// keyDriverProblems checks the flags of the key driver.
+func keyDriverProblems(f serveFlags) []string {
+	var problems []string
+	add := func(s string) { problems = append(problems, s) }
+	switch f.keyDriver {
+	case keySoftware:
+		if f.keyDir == "" {
+			add("--key-dir is required with --key-driver software")
+		}
+		if f.kmsAliasPrefix != "" || len(f.kmsKeys) > 0 {
+			add("--kms-alias-prefix and --kms-key go with --key-driver awskms")
+		}
+	case keyAWSKMS:
+		if f.keyDir != "" {
+			add("--key-dir goes with --key-driver software")
+		}
+	case "":
+		add("--key-driver is required: software or awskms")
+	default:
+		add(fmt.Sprintf("unknown --key-driver %q: software or awskms", f.keyDriver))
+	}
+	return problems
+}
+
 // serveFlags are the start-up settings of serve: the socket, or the network listener.
 type serveFlags struct {
 	socket       atoomsocket.Config
@@ -244,6 +354,10 @@ type serveFlags struct {
 	storeDriver string
 	table       string
 	storeSocket string
+
+	// recoveryFiles are the files of the recovery keys (record 0045); requireRecovery refuses a start without one.
+	recoveryFiles   []string
+	requireRecovery bool
 }
 
 // issuerFlag is the repeatable --issuer, and subjectFlag the repeatable --issuer-subject.
@@ -354,10 +468,16 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	fs.IntVar(&f.newKeysPerHour, "caller-new-keys-per-hour", seal.DefaultNewKeysPerHour, "the data keys each caller may make in an hour, in this process")
 	fs.StringVar(&f.configDir, "config-dir", "", "the directory of the configuration documents: audit-erasure.json, the tenants whose keys are erased (this or --source-appconfig)")
 	fs.StringVar(&f.appConfig, "source-appconfig", "", "the AppConfig application and environment of the configuration documents, as APP/ENV")
-	fs.StringVar(&f.keyDriver, "key-driver", "", "the key driver of the wrapping key and the log key: software or awskms (required)")
-	fs.StringVar(&f.keyDir, "key-dir", "", "the state directory of the software key driver, mode 0700 (required with --key-driver software)")
-	fs.StringVar(&f.kmsAliasPrefix, "kms-alias-prefix", "", "the prefix of the KMS aliases, alias/<prefix>/<purpose>; empty is the driver's default")
-	fs.Var(kmsKeyFlag{f.kmsKeys}, "kms-key", "the KMS key of a purpose, PURPOSE=KEY (a key ID, key ARN or alias name), over its alias (repeatable)")
+	keyDriverFlags(fs, &f)
+	fs.Func("recovery-key", "a file with the public half of a P-384 recovery key (SPKI PEM): every new data key is wrapped for it too "+
+		"(repeatable; record 0045)", func(s string) error {
+		if s == "" {
+			return errors.New("the name of a file")
+		}
+		f.recoveryFiles = append(f.recoveryFiles, s)
+		return nil
+	})
+	fs.BoolVar(&f.requireRecovery, "require-recovery-key", false, "do not start without a --recovery-key: for a production host")
 	fs.StringVar(&f.storeDriver, "store-driver", "", "the store of the wraps: dynamodb (linked) or socket (a driver beside this process) (required)")
 	fs.StringVar(&f.table, "dynamodb-table", "", "the DynamoDB table of the wraps (required with --store-driver dynamodb)")
 	fs.StringVar(&f.storeSocket, "store-socket", "", "the UNIX socket of the store driver (required with --store-driver socket)")
@@ -400,22 +520,12 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	if (f.configDir == "") == (f.appConfig == "") {
 		add("exactly one of --config-dir and --source-appconfig is required: the AuditErasure document says whose keys are erased")
 	}
-	switch f.keyDriver {
-	case keySoftware:
-		if f.keyDir == "" {
-			add("--key-dir is required with --key-driver software")
-		}
-		if f.kmsAliasPrefix != "" || len(f.kmsKeys) > 0 {
-			add("--kms-alias-prefix and --kms-key go with --key-driver awskms")
-		}
-	case keyAWSKMS:
-		if f.keyDir != "" {
-			add("--key-dir goes with --key-driver software")
-		}
-	case "":
-		add("--key-driver is required: software or awskms")
-	default:
-		add(fmt.Sprintf("unknown --key-driver %q: software or awskms", f.keyDriver))
+	problems = append(problems, keyDriverProblems(f)...)
+	if n := len(f.recoveryFiles); n > seal.MaxRecoveryKeys {
+		add(seal.TooManyRecoveryKeys(n).Error())
+	}
+	if f.requireRecovery && len(f.recoveryFiles) == 0 {
+		add("--require-recovery-key: no --recovery-key is given, and a production seal host has at least one (record 0045)")
 	}
 	switch f.storeDriver {
 	case storeDynamo:
@@ -621,6 +731,11 @@ func serve(ctx context.Context, f serveFlags) error {
 			s()
 		}
 	}()
+	// The recovery keys are read first, so that a refused file stops the start before a key is made.
+	recovery, err := seal.ReadRecoveryKeys(f.recoveryFiles)
+	if err != nil {
+		return err
+	}
 	keys, stop, err := openKeys(ctx, f)
 	if err != nil {
 		return err
@@ -640,16 +755,34 @@ func serve(ctx context.Context, f serveFlags) error {
 	}
 	stops = append(stops, stop)
 	limits := seal.NewLimits(f.callsPerSecond, f.newKeysPerHour)
+	// own is the host's wrapping key, which the block gives once it is made. The block asks for the recipients at a call, never in New.
+	var own *ecdh.PublicKey
+	var recipients atoomseal.Recipients // nil: the host alone
+	if len(recovery) > 0 {
+		recipients = func(context.Context) ([]*ecdh.PublicKey, error) {
+			list := []*ecdh.PublicKey{own}
+			for _, k := range recovery {
+				list = append(list, k.Public)
+			}
+			return list, nil
+		}
+	}
 	b, err := atoomseal.New(ctx, atoomseal.Options{
 		Keys: keys, Items: items, Purposes: seal.Purposes(), Rules: f.callers.Rules(f.serves, limits, erased), Installation: f.installation,
 		// Proven wraps from the first record on, and no OpenFirstFormUntil: a wrap that does not say who made it never opens.
-		Wraps:   atoomseal.WrapsProven,
-		Observe: observer(f.callers, limits),
+		Wraps:      atoomseal.WrapsProven,
+		Recipients: recipients,
+		Observe:    observer(f.callers, limits),
 	})
 	if err != nil {
 		return err
 	}
 	stops = append(stops, b.Close)
+	own = b.WrappingKey()
+	if err := seal.CheckRecoveryKeys(own, recovery); err != nil {
+		return err
+	}
+	sayRecovery(recovery)
 	path, h := b.Handler()
 	h = limits.Handler(f.callers.Name, h)
 	if f.listen != "" {
@@ -659,6 +792,17 @@ func serve(ctx context.Context, f serveFlags) error {
 		"callers", f.callers.String(), "scope", f.serves.Scope, "recipient", b.Recipient())
 	f.socket.ReadMaxBytes = seal.RequestMax
 	return atoomsocket.Serve(ctx, f.socket, path, h)
+}
+
+// sayRecovery logs which recovery keys the host wraps for, and warns when there is none.
+func sayRecovery(keys []seal.RecoveryKey) {
+	if len(keys) == 0 {
+		slog.Warn(noRecoveryKey)
+		return
+	}
+	for _, k := range keys {
+		slog.Info(recoveryKeyGiven, "recipient", seal.Fingerprint(k.Public), "file", k.File)
+	}
 }
 
 // serveNetwork serves the block on atoom's network listener (record 0031): TLS 1.3 with the certificate the cluster's issuer renews,

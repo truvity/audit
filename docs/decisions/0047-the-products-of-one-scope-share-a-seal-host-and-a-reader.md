@@ -49,6 +49,8 @@ The keys no longer separate the projects of an installation, so the rules of the
 - **Each caller has a limit of new data keys in an hour.** Without it a broken writer could fill the store of wraps with keys for tenants that do not exist. A call that needs one more key is refused, and calls for the keys that exist go on.
 - Both are counted in each process. The defaults, 1000 and 1000, are guesses until the first deployment has been measured.
 
+Note (2027-01-01): "calls for the keys that exist go on" is about calls, not about a writer's batch. The writer acknowledges a batch as a whole. When one batch asks for more new tenants' keys than the writer's share allows, the whole batch is delivered again until the share has refilled enough, and the records under keys that exist wait with it. Only the parts of a large batch that were stored before the refusal stay stored, and come again as repeats. The keys made before the refusal stay, so each delivery gets further. [Writer or witness outage](../runbooks/writer-or-witness-outage.md#2-restore-the-part) says what an operator does.
+
 ### What stays
 
 - The writer cannot open anything, and no caller may erase, rotate or wrap keys again.

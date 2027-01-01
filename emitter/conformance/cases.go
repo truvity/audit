@@ -34,6 +34,7 @@ func Cases() []Case {
 		{Name: "an_event_may_name_its_release", Run: releaseCase},
 		{Name: "a_callers_count_of_lost_facts_is_in_the_record_and_not_stored", Run: callerLostCase},
 		{Name: "an_event_may_name_its_correlation_id", Run: correlationCase},
+		{Name: "a_ready_pseudonym_is_written_as_it_is", Run: pseudonymCase},
 	}
 }
 

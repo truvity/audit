@@ -229,6 +229,32 @@ func New(cfg Config) (*Server, error) {
 // Init reads the documents the writer needs (AuditLog, AuditCatalogue) and the public half of the log key. A missing
 // document or key is no start.
 func (s *Server) Init(ctx context.Context) error {
+	if err := s.readDocuments(ctx); err != nil {
+		return err
+	}
+
+	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
+	if err != nil {
+		return fmt.Errorf("the public key of the log key: %w", err)
+	}
+	if pk.Msg.GetAlgorithm() != logKeyAlgorithm {
+		return errors.New("the log key is not an ES256 key")
+	}
+	// One log key signs both logs (REQ-AUDIT-167). Each log's verifier key is named by its origin, so a checkpoint of one log does
+	// not verify as one of the other (REQ-AUDIT-126).
+	for _, l := range s.logs() {
+		if l.key, err = newLogKey(l.origin, pk.Msg.GetSpkiDer()); err != nil {
+			return err
+		}
+		// The verifier key is public; an auditor needs it to verify the log.
+		slog.Info("the log key", "log", l.name, "origin", l.origin, "verifier_key", l.key.verifierKey())
+	}
+	return nil
+}
+
+// readDocuments reads and checks the documents, and builds from them what the checks of a message need (verdict.go). It asks
+// nothing of the seal port, the blob, the lease or the transport, so that a trial (trial.go) runs it too.
+func (s *Server) readDocuments(ctx context.Context) error {
 	al, err := s.docs.AuditLog(ctx)
 	if err != nil {
 		return fmt.Errorf("auditlog: %w", err)
@@ -293,23 +319,6 @@ func (s *Server) Init(ctx context.Context) error {
 	}
 	s.chk = checker{scope: s.cfg.Scope, project: s.project, actions: actions, schemas: schemas, running: new(atomic.Int32),
 		declared: declaredOf(cat.Schemas), actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
-
-	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
-	if err != nil {
-		return fmt.Errorf("the public key of the log key: %w", err)
-	}
-	if pk.Msg.GetAlgorithm() != logKeyAlgorithm {
-		return errors.New("the log key is not an ES256 key")
-	}
-	// One log key signs both logs (REQ-AUDIT-167). Each log's verifier key is named by its origin, so a checkpoint of one log does
-	// not verify as one of the other (REQ-AUDIT-126).
-	for _, l := range s.logs() {
-		if l.key, err = newLogKey(l.origin, pk.Msg.GetSpkiDer()); err != nil {
-			return err
-		}
-		// The verifier key is public; an auditor needs it to verify the log.
-		slog.Info("the log key", "log", l.name, "origin", l.origin, "verifier_key", l.key.verifierKey())
-	}
 	return nil
 }
 

@@ -123,6 +123,16 @@ The emitter talks to atoom's [transport port](https://github.com/truvity/atoom/b
 
 The name a transport driver gives an emitter is `<component>@<scope>`, from the same two values as the emitter's configuration. It is also the actor of the emitter's records (`actor.user.uid`), and the writer refuses a record whose actor is another name than the sender's (but for a [verified caller](record-format.md#a-verified-workload-caller)). A host passes the function's result to its driver and never writes the name by hand: `SenderName(component, scope)` or `Emitter.SenderName()` in Go, `sender_name(component, scope)` or `Emitter::sender_name` in Rust. The emitter does not compare the name with the transport.
 
+## Test your messages in CI
+
+The emitter cannot know what the writer knows: the published catalogue and meters, and the sender name that your transport driver gives. So test both in the product's own CI, in any language, with [`audit-writer try`](../../writer/README.md#audit-writer-try), which judges by the writer's own checks and stores nothing.
+
+1. Take the configuration documents that your writer reads: `audit-log.json`, `audit-catalogue.json` and, with usage, `meter.json`.
+2. In the test, emit one message of each action through **the transport driver that you deploy, with its settings**, receive it on the consumer side of the transport port, and write each delivery as one line of JSON. Do not type the sender name: a name written by hand proves nothing about the driver.
+3. Run `audit-writer try` over those lines. Any exit status but 0 fails the job, an empty input included.
+
+It does not check repeats, the sealing, the queue or the settings of your deployed driver.
+
 ## Built and planned
 
 Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Built in both, in step 2 of [the plan](../plan.md): the usage part, the envelope and the meters of a row. The writer's side of the usage part is built too ([usage event](usage-event.md#what-the-writer-checks)).

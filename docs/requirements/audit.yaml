@@ -3404,11 +3404,13 @@ requirements:
   statement: '`SendMessage` MUST refuse a message whose id is more than 13 days behind the emitter''s clock, with a reason of its own.'
   rationale: The writer quarantines after 14 days, where the product does not see it, so the row would look sent and the use would never be counted (record 0050).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned, in Go and in Rust
+    ref: a message 13 days old is sent and one a millisecond older is refused, with the emitter's clock injected, in Go (TestSendMessageRefusesAMessageMoreThanThirteenDaysOld) and in Rust (send_message_refuses_a_message_more_than_thirteen_days_old), and through the block by the conformance kit (TestKitInProcess, case a_message_too_old_is_not_sent)
+  - kind: integration-test
+    ref: the writer takes a message as old as the oldest one a relay still sends (TestTheWriterTakesTheOldestMessageThatARelayStillSends)
 - id: REQ-AUDIT-347
   area: AUDIT
   statement: A relay MUST NOT delete a row that was not sent.
@@ -3434,21 +3436,21 @@ requirements:
   statement: The emitter MUST write the `original_id` of an event into the record and into each of its usage events, and refuse one that is not a canonical UUIDv7 older than the message id.
   rationale: A repair has a new id and today's time, and the old id says which use it is and when it happened (record 0050).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned, in Go and in Rust
+    ref: emitter/vectors/original-id-vectors.json in Go (TestTheOriginalIDOfAnEventVectors, TestTheRecordAndTheUsageEventsCarryTheOriginalID) and in Rust (the_original_id_of_an_event_vectors, the_record_and_the_usage_events_carry_the_original_id), and through the block by the conformance kit (TestKitInProcess, case a_repair_carries_the_original_id)
 - id: REQ-AUDIT-350
   area: AUDIT
   statement: The writer MUST accept a record and usage events that carry a well-formed `original_id`.
   rationale: A writer that refuses the member would quarantine every repair (record 0050).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the writer's checks
+    ref: the running writer stores a repair and its usage entry (TestTheRunningWriterStoresARepair), the record and the usage event check over the shared vectors (TestTheWriterTakesAWellFormedOriginalIDOfARecord, TestTheWriterTakesAWellFormedOriginalIDOfAUsageEvent), and `audit-writer try` (TestTryJudgesARepair)
 - id: REQ-AUDIT-351
   area: AUDIT
   statement: A reader of the usage log MUST NOT count a repair whose `original_id` is already in the log.

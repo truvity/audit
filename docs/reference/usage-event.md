@@ -25,6 +25,7 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../dec
 | `customer_id` | The customer: who pays the product for the use. **Required.** An opaque id, never personal data: 1 to 128 characters of `[A-Za-z0-9._:+=@~*-]` |
 | `product_id` | The product. **Required.** A lower-case letter, then at most 62 of `a-z`, `0-9` and `-` |
 | `organization_id` | The organisation. **Optional.** An opaque id in the form of `customer_id`. Carried when the emitting product knows the organisation, and left out otherwise. |
+| `original_id` | **Optional, on a repair only.** The message id of the row that was refused as too old: a canonical UUIDv7 made before the message id of the event. The emitter writes it on each usage event of the message ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md), [emitters](emitters.md#a-repair-names-the-message-it-stands-for)). |
 
 The member names are fixed by [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): `_id` like `request_id`, and the US spelling of OCSF, CloudEvents and OpenMeter in the name, while the prose says "organisation".
 
@@ -68,6 +69,7 @@ The writer reads the envelope with the emitter module's `SplitPayload` ([0022](.
 - the meter is one that the catalogue's `action_meters` names for the record's action ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)) and a `Meter` document declares, not retired, recording the record's outcome, with the event's unit;
 - the amount is an integer within plus or minus (2^53 - 1);
 - the customer and the product are present, and the organisation, if present, is not empty;
+- `original_id`, if present, is a canonical UUIDv7 made before the record's `metadata.uid`. The writer does not compare it with the record's own `original_id`, and does not look the old id up;
 - no field holds personal data: the customer, the organisation and the product have their form above, the `subject` and the request id have the form of an id (the type `ident` of [the action table](action-table-and-catalogue.md#value-types)), and none holds an `@` between two non-empty parts, with or without a dot after it, or a pseudonym anywhere in it ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)).
 
 A message that fails any of these fails whole, security part included. It is refused with the reason `usage`, and the path names the member at fault (`usage[<n>].data.customer_id`), never a value. An envelope that `SplitPayload` refuses, and any envelope when the `AuditLog` declares no usage log, is refused with the path `usage`.
@@ -130,4 +132,4 @@ The writer's flags are in [writer/](../../writer/README.md); the ids that owe a 
 
 ## Built and planned
 
-Built: the consumption stream of the writer, off by default; the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3).
+Built: the consumption stream of the writer, off by default; the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3), and the reader's rule for a repair: it does not count one whose `original_id` is already in the log ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)).

@@ -328,7 +328,7 @@ pub struct Event {
     /// the record: its time and the record's may differ by [`MESSAGE_ID_SKEW_MS`] at most, as the writer holds them to. An
     /// id that is not a UUIDv7, or is too far from the clock, is refused with `failed_precondition` (reason `message_id`). A product
     /// that cannot repeat its effect builds the message once, at the time of the action, and sends the stored bytes later with
-    /// [`Emitter::send_message`]: the clock is not asked then.
+    /// [`Emitter::send_message`]: the clock is asked then only for the age of the id ([`OCCURRED_AT_MAX_AGE_MS`]).
     pub message_id: Option<String>,
     /// The time at which the action occurred (record 0046), for an event that is built later than its action: the relay of a
     /// product that stored a plain row. It is the record's time and the time of its usage events, in whole milliseconds, and

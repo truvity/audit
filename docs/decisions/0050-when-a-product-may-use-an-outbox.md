@@ -1,6 +1,6 @@
 # 0050. When a product may use an outbox
 
-Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0006](0006-the-usage-class.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) and [0046](0046-an-event-may-say-when-it-occurred.md) ([which words](#which-words-it-overtakes)). Nothing of it is built (see [Built and planned](#built-and-planned)).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0006](0006-the-usage-class.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) and [0046](0046-an-event-may-say-when-it-occurred.md) ([which words](#which-words-it-overtakes)). The library and writer part is built (see [Built and planned](#built-and-planned)).
 
 ## Context
 
@@ -108,6 +108,6 @@ The exit of [0048](0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-a
 
 ## Built and planned
 
-Built: nothing of this record. The outbox of 0034 and 0046 works as those records say.
+Built: the age check of `SendMessage` in both emitters and in the emitter block (`too_old`, path `message_id.time`); `original_id` in the emitters, the emitter block, the writer and the formats; the pages that say what the emitters and the writer do. The writer and the emitters set the member aside before the schema of the action, so a catalogue made before it takes a repair. The rows are REQ-AUDIT-346, 349 and 350, each `done`.
 
-Planned: the age check of `SendMessage` in both emitters and in the emitter block; `original_id` in the emitters, the writer and the formats; the rule of the reader; the pages that tell a product what to do. The rows are REQ-AUDIT-345 to 353, each `planned`.
+Planned: the rule of the reader, and the rules that a product keeps. The rows are REQ-AUDIT-345, 347, 348 and 351 to 353, each `planned`.

@@ -3519,11 +3519,11 @@ requirements:
   statement: '`audit-receiver` MUST NOT start with a list that has a wildcard, a `default` service account or one caller with two components.'
   rationale: A wildcard or a shared identity would give one component to many workloads (record 0052).
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
-    ref: 'planned with audit-receiver: each such list stops the start'
+    ref: 'built in receiver/internal/receiverd, where each such list stops the start (TestRefusals); the program audit-receiver is planned'
 - id: REQ-AUDIT-358
   area: AUDIT
   statement: '`audit-receiver` MUST refuse a stored message that was not built for the caller''s component, product and scope.'

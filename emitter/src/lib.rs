@@ -41,6 +41,7 @@
 //! The Go package of the same directory produces the same bytes from the same input, and the
 //! shared vectors of `vectors/` keep the two in step.
 
+mod caller_lost;
 mod canonical;
 mod declared;
 mod names;
@@ -278,7 +279,7 @@ pub struct Event {
     /// The product object, `unmapped.<product>`: the product's own facts that OCSF has no attribute
     /// for (record 0004, "One product object"). Strings, booleans, integers within +-(2^53-1), lists
     /// of strings and nested objects. A float, a null or a list of anything else is refused, and so
-    /// are the members `lost` and `original_id`, which only the emitter writes.
+    /// are the members `lost`, `caller_lost` and `original_id`, which only the emitter writes.
     pub product_object: Map<String, Value>,
     /// The correlation id for `metadata.correlation_uid`. When `None`, the emitter asks
     /// [`Config::correlation`] for the id of the call being served, so a handler need not pass it.
@@ -337,13 +338,35 @@ pub struct Event {
     /// [`OCCURRED_AT_MAX_AGE_MS`] behind the clock and [`OCCURRED_AT_MAX_AHEAD_MS`] ahead of it; anything else is refused
     /// with `failed_precondition` (reason `occurred_at`).
     pub occurred_at: Option<SystemTime>,
-    /// Set on a repair only (record 0050): the id of the message whose row was too old to be sent, which this event stands
-    /// for. That id was made at the action, so its time is the time of use. It is written as `original_id` of the product
+    /// Set on a repair only (record 0050): the id of the message whose row was too old to be sent, or whose content a person
+    /// had to correct, which this event stands for. That id was made at the action, so its time is the time of use. It is written as `original_id` of the product
     /// object, beside `lost`, and as `data.original_id` of each usage event. It is a UUIDv7 in the canonical lower-case form
     /// whose time is earlier than the message id's; anything else is refused with `failed_precondition` (reason
     /// `original_id`). `None`, the event is not a repair. A gauge sample is not repaired: that is the product's rule, and the
     /// emitter does not hold it.
     pub original_id: Option<String>,
+    /// The release of the product that did the action (record 0052): `metadata.product.version`, in the form of
+    /// [`Config::release`] and refused as it is (reason `schema` or `bound`, path `release`). Empty, [`Config::release`] is
+    /// used; an emitter that has none ([`Emitter::new_without_release`]) refuses an event without one.
+    pub release: String,
+    /// The caller's own count of lost facts (record 0052). Only the four emit calls and [`Emitter::record`] take it:
+    /// [`Emitter::message`] refuses it (`failed_precondition`, reason `call`, path `caller_lost`), because a stored message
+    /// is sent later and its count would be an old one.
+    pub caller_lost: Option<CallerLost>,
+}
+
+/// A caller's own count of the best-effort facts of the record's tenant that it lost (record 0052): before a call (for example
+/// one that it could not build, such as without a pseudonym of its own) or without an answer. A call that the serving process
+/// answered is that process's to count, in `lost`. The record holds this one as `unmapped.<product>.caller_lost`, beside
+/// `lost`. The emitter counts nothing in it and adds nothing to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CallerLost {
+    /// 16 lower-case hex digits, random for the life of one process of the caller.
+    pub process: String,
+    /// The running total of that process, from 1 to 2^53-1.
+    pub total: i64,
+    /// The time of the first loss not yet reported, in Unix milliseconds, from 0 to 2^53-1.
+    pub since: i64,
 }
 
 /// One `Mac` of the `pseudonym` purpose: what the emitter asks of the host of atoom's `seal` block
@@ -401,7 +424,8 @@ pub struct Config {
     /// The product: `metadata.product.name`, and the name of the product object
     /// `unmapped.<product>` (record 0003).
     pub product: String,
-    /// The release of the product: `metadata.product.version`.
+    /// The release of the product: `metadata.product.version`. An event may name its own ([`Event::release`]). Empty only
+    /// with [`Emitter::new_without_release`].
     pub release: String,
     /// The scope the record belongs to: `metadata.log_name`, and the second half of
     /// `actor.user.uid` (`<component>@<scope>`).
@@ -690,10 +714,36 @@ impl Emitter {
     /// a scope that no log can have, and a component and scope whose [`sender_name`] is above 255
     /// bytes.
     pub fn new(cfg: Config) -> Result<Self> {
+        Self::build_new(cfg, true)
+    }
+
+    /// As [`new`](Self::new), for an emitter that has no release of its own on purpose, so that every event must carry one
+    /// ([`Event::release`], record 0052): a process that serves many releases of a product, such as a receiver.
+    /// [`Config::release`] must be empty.
+    ///
+    /// # Errors
+    ///
+    /// As [`new`](Self::new), and `invalid_argument`, reason `schema`, path `release`, when a release is configured.
+    pub fn new_without_release(cfg: Config) -> Result<Self> {
+        if !cfg.release.is_empty() {
+            return Err(refusal(ErrorCode::InvalidArgument, "schema", "release"));
+        }
+        Self::build_new(cfg, false)
+    }
+
+    fn build_new(cfg: Config, own_release: bool) -> Result<Self> {
         let label = cfg.pseudonyms.as_ref().map_or("-", |p| p.label.as_str());
         for (v, path) in [
             (cfg.product.as_str(), "product"),
-            (cfg.release.as_str(), "release"),
+            // Without a release of its own there is none to check.
+            (
+                if own_release {
+                    cfg.release.as_str()
+                } else {
+                    "-"
+                },
+                "release",
+            ),
             (cfg.scope.as_str(), "scope"),
             (cfg.component.as_str(), "component"),
             (label, "pseudonyms.label"),
@@ -705,7 +755,7 @@ impl Emitter {
                 return Err(refusal(ErrorCode::InvalidArgument, "bound", path));
             }
         }
-        names::check_config_forms(&cfg)?;
+        names::check_config_forms(&cfg, own_release)?;
         let t = atoom_socket::dial(&cfg.transport_socket);
         let transport: Arc<dyn Sink> =
             Arc::new(TransportServiceClient::new(t.transport(), t.config()));
@@ -943,12 +993,20 @@ impl Emitter {
 
     /// Builds the payload of an event without sending it, as [`emit_required`](Self::emit_required) would send it: the
     /// bare record, or the envelope of the record and its usage events, and the message id. It carries no note and
-    /// changes no total.
+    /// changes no total. An event with a [`CallerLost`] is refused (`failed_precondition`, reason `call`, path
+    /// `caller_lost`): the message is stored and sent later.
     ///
     /// # Errors
     ///
     /// A refusal of the event, or the [`Mac`]'s error.
     pub async fn message(&self, ev: Event) -> Result<(Vec<u8>, String)> {
+        if ev.caller_lost.is_some() {
+            return Err(refusal(
+                ErrorCode::FailedPrecondition,
+                "call",
+                caller_lost::CALLER_LOST_KEY,
+            ));
+        }
         let (rec, uid, _, events) = self.build(ev, LostNote::default()).await?;
         Ok((encode_payload(&rec, &events)?, uid))
     }
@@ -962,6 +1020,10 @@ impl Emitter {
         note: LostNote,
     ) -> Result<(Vec<u8>, String, LostNote, Vec<Vec<u8>>)> {
         record::validate_event(&ev, &self.product)?;
+        // Only an emitter that was made without a release has none here.
+        if ev.release.is_empty() && self.release.is_empty() {
+            return Err(refusal(ErrorCode::InvalidArgument, "schema", "release"));
+        }
         // REQ-AUDIT-022: an action that is not in the table has no schema to hold its record to.
         self.table.check_action(&ev.action)?;
         let meters: &[Meter] = self.table.row(&ev.action.name).map_or(&[], |r| r.meters);
@@ -1096,6 +1158,8 @@ mod name_tests;
 mod occurred_tests;
 #[cfg(test)]
 mod original_tests;
+#[cfg(test)]
+mod release_tests;
 #[cfg(test)]
 mod table_tests;
 #[cfg(test)]

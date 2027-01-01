@@ -90,7 +90,8 @@ func ParseSchemas(files map[string]string) (*Schemas, error) {
 }
 
 // Validate checks a record (RFC 8785 bytes) against the document of the given name. The original_id of a repair (record
-// 0050) is checked here and not by the document, which need not name it (setAsideOriginalID).
+// 0050) and the caller_lost of a caller (record 0052) are checked here and not by the document, which need not name them
+// (setAsideOriginalID, setAsideCallerLost).
 func (s *Schemas) Validate(name string, record []byte) error {
 	sch, ok := s.compiled[name]
 	if !ok {
@@ -101,6 +102,9 @@ func (s *Schemas) Validate(name string, record []byte) error {
 		return &SchemaError{"json", recordPath}
 	}
 	if err := setAsideOriginalID(inst); err != nil {
+		return err
+	}
+	if err := setAsideCallerLost(inst); err != nil {
 		return err
 	}
 	if err := sch.Validate(inst); err != nil {

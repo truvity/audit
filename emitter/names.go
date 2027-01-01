@@ -14,6 +14,9 @@ import (
 // configuration documents (config/) and of the writer (writer/), which the emitter does not import;
 // vectors/name-vectors.json keeps them, and the Rust crate, in step.
 
+// releaseForm says the form of a release, of the configuration and of an event.
+const releaseForm = "release must be a semantic version MAJOR.MINOR.PATCH, without a v"
+
 // senderNameMax is the longest sender name, in bytes: the bound of a transport driver.
 const senderNameMax = 255
 
@@ -46,8 +49,8 @@ func validTenant(t string) bool {
 // checkConfigForms refuses a configuration that no writer can accept. The values are present and bounded already.
 func checkConfigForms(cfg Config) error {
 	switch {
-	case !ValidRelease(cfg.Release):
-		return refuseForm("schema", "release", "release must be a semantic version MAJOR.MINOR.PATCH, without a v")
+	case !cfg.NoRelease && !ValidRelease(cfg.Release):
+		return refuseForm("schema", "release", releaseForm)
 	case !productRE.MatchString(cfg.Product):
 		return refuseForm("schema", "product", "product must be 1 to 64 of a-z, 0-9, '.', '_' or '-', starting with a letter or digit, "+
 			"because it is the writer's project")

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -128,6 +129,16 @@ type Entity struct {
 	Version string // a decimal number, such as the generation of a data key
 }
 
+// CallerLost is a caller's own count of the best-effort facts of the record's tenant that it lost (record 0052): before a call (for
+// example one that it could not build, such as without a pseudonym of its own) or without an answer. A call that the serving
+// process answered is that process's to count, in lost. The record holds this one as unmapped.<product>.caller_lost, beside
+// lost. The emitter counts nothing in it and adds nothing to it.
+type CallerLost struct {
+	Process string // 16 lower-case hex digits, random for the life of one process of the caller
+	Total   int64  // the running total of that process, from 1 to 2^53-1
+	Since   int64  // the time of the first loss not yet reported, in Unix milliseconds, from 0 to 2^53-1
+}
+
 // Event is one audit event.
 type Event struct {
 	Action     Action
@@ -138,7 +149,8 @@ type Event struct {
 	Policy     *PolicyRef // optional: the decision that gated this action
 	// ProductObject is the product object, unmapped.<product>: the product's own facts that OCSF has no attribute for
 	// (record 0004, "One product object"). Its values are string, bool, int64 (|v| <= 2^53-1), []string and nested
-	// map[string]any; anything else is refused, and so are the members "lost" and "original_id", which only the emitter writes.
+	// map[string]any; anything else is refused, and so are the members "lost", "caller_lost" and "original_id", which only the
+	// emitter writes.
 	ProductObject map[string]any
 	// Facts is the number of facts the event stands for, when it is more than one: a summary of a limiter folds the calls
 	// it did not report one by one. When the event is lost, the total of lost facts counts Facts and not one (record
@@ -194,13 +206,21 @@ type Event struct {
 	// time is then held to it and not to the clock, and it may be OccurredAtMaxAge behind the clock and OccurredAtMaxAhead
 	// ahead of it; anything else is refused with failed_precondition (reason `occurred_at`).
 	OccurredAt time.Time
-	// OriginalID is set on a repair only (record 0050): the id of the message whose row was too old to be sent, which this
-	// event stands for. That id was made at the action, so its time is the time of use. It is written as original_id of the
+	// OriginalID is set on a repair only (record 0050): the id of the message whose row was too old to be sent, or whose content a
+	// person had to correct, which this event stands for. That id was made at the action, so its time is the time of use. It is written as original_id of the
 	// product object, beside lost, and as data.original_id of each usage event. It is a UUIDv7 in the canonical lower-case form
 	// whose time is earlier than the message id's; anything else is refused with failed_precondition (reason `original_id`).
 	// Empty, the event is not a repair. A gauge sample is not repaired: that is the product's rule, and the emitter does not
 	// hold it.
 	OriginalID string
+	// Release is the release of the product that did the action (record 0052): metadata.product.version, in the form of
+	// Config.Release and refused as it is (reason `schema` or `bound`, path `release`). Empty, Config.Release is used; an
+	// emitter that is configured with none (Config.NoRelease) refuses an event without one.
+	Release string
+	// CallerLost is the caller's own count of lost facts (record 0052); nil for none. Only the four emit calls and Record take it:
+	// Message refuses it (failed_precondition, reason `call`, path `caller_lost`), because a stored message is sent later and
+	// its count would be an old one.
+	CallerLost *CallerLost
 }
 
 // A MacRequest is one Mac of the pseudonym purpose: what the emitter asks of the host of atoom's seal block (record 0011,
@@ -237,8 +257,13 @@ type Pseudonyms struct {
 type Config struct {
 	// Product is the product: metadata.product.name, and the name of the product object unmapped.<product>. Required.
 	Product string
-	// Release is the release of the product: metadata.product.version. Required.
+	// Release is the release of the product: metadata.product.version. Required, unless NoRelease says otherwise. An event may
+	// name its own (Event.Release).
 	Release string
+	// NoRelease says on purpose that this emitter has no release of its own, so that every event must carry one (record 0052):
+	// a process that serves many releases of a product, such as a receiver. Release is then empty; both together are refused
+	// (reason `schema`, path `release`). Without it an empty Release is refused by New, as always.
+	NoRelease bool
 	// Scope is the scope the record belongs to: metadata.log_name, and the second half of actor.user.uid
 	// (<component>@<scope>). Required.
 	Scope string
@@ -314,15 +339,20 @@ const maxLostTenants = 256
 // has not been reported yet; reported is the largest total a delivered record has carried.
 type tenantLoss struct{ total, since, reported int64 }
 
-// New returns an Emitter. Product, Release, Scope, Component, Table and Transport are required, and so are the Mac and the
-// Label of Pseudonyms when it is given. Nothing is sent until the first emit.
+// New returns an Emitter. Product, Release (unless NoRelease), Scope, Component, Table and Transport are required, and so are
+// the Mac and the Label of Pseudonyms when it is given. Nothing is sent until the first emit.
 //
 // New also refuses what no writer can accept (invalid_argument, the path names the field): a Release that is not a semantic
 // version, a Product that no project can be named, a Scope that no log can have, and a Component and Scope whose sender
 // name (SenderName) is above 255 bytes.
 func New(cfg Config) (*Emitter, error) {
 	fields := []struct{ name, v string }{
-		{"product", cfg.Product}, {"release", cfg.Release}, {"scope", cfg.Scope}, {"component", cfg.Component},
+		{"product", cfg.Product}, {"scope", cfg.Scope}, {"component", cfg.Component},
+	}
+	if !cfg.NoRelease {
+		fields = slices.Insert(fields, 1, struct{ name, v string }{"release", cfg.Release})
+	} else if cfg.Release != "" {
+		return nil, refusal.New(connect.CodeInvalidArgument, "schema", "release")
 	}
 	if cfg.Pseudonyms != nil {
 		fields = append(fields, struct{ name, v string }{"pseudonyms.label", cfg.Pseudonyms.Label})
@@ -583,7 +613,7 @@ func (e *Emitter) reported(tenant string, n lostNote) {
 // A RecordInput is everything a record depends on, resolved: BuildRecord takes it, so that the bytes depend on no clock
 // and no Mac.
 type RecordInput struct {
-	Product, Component, Scope, Release string // as in Config
+	Product, Component, Scope, Release string // as in Config; Event.Release, when set, is the release instead
 	UID                                string // metadata.uid, a UUIDv7
 	TimeMS                             int64  // time, in Unix milliseconds; Event.OccurredAt is not read here
 	Correlation                        string // metadata.correlation_uid; "" for none
@@ -617,8 +647,12 @@ func (e *Emitter) Record(ctx context.Context, ev Event) ([]byte, string, error) 
 }
 
 // Message builds the payload of an event without sending it, as EmitRequired would send it: the bare record, or the envelope of
-// the record and its usage events, and the message id. It carries no note and changes no total.
+// the record and its usage events, and the message id. It carries no note and changes no total. An event with a CallerLost is
+// refused (failed_precondition, reason `call`, path `caller_lost`): the message is stored and sent later.
 func (e *Emitter) Message(ctx context.Context, ev Event) ([]byte, string, error) {
+	if ev.CallerLost != nil {
+		return nil, "", refusal.New(connect.CodeFailedPrecondition, "call", callerLostKey)
+	}
 	rec, uid, _, events, err := e.build(ctx, ev, lostNote{})
 	if err != nil {
 		return nil, "", err
@@ -633,6 +667,10 @@ func (e *Emitter) Message(ctx context.Context, ev Event) ([]byte, string, error)
 func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, string, lostNote, [][]byte, error) {
 	if err := validateEvent(ev, e.cfg.Product); err != nil {
 		return nil, "", lostNote{}, nil, err
+	}
+	// Only an emitter that was configured with no release (Config.NoRelease) has none here.
+	if ev.Release == "" && e.cfg.Release == "" {
+		return nil, "", lostNote{}, nil, refusal.New(connect.CodeInvalidArgument, "schema", "release")
 	}
 	// REQ-AUDIT-022: an action that is not in the table has no schema to hold its record to.
 	if err := e.table.CheckAction(ev.Action); err != nil {
@@ -816,6 +854,20 @@ func validateEvent(ev Event, product string) error {
 			return refusal.New(connect.CodeInvalidArgument, "schema", f.path)
 		}
 	}
+	if ev.Release != "" {
+		// The form and the refusals of Config.Release.
+		if len(ev.Release) > StringMax || !utf8.ValidString(ev.Release) {
+			return refusal.New(connect.CodeInvalidArgument, "bound", "release")
+		}
+		if !ValidRelease(ev.Release) {
+			return refuseForm("schema", "release", releaseForm)
+		}
+	}
+	if c := ev.CallerLost; c != nil {
+		if err := checkCallerLost(c.Process, c.Total, c.Since); err != nil {
+			return err
+		}
+	}
 	if !validTenant(ev.Tenant) {
 		// The writer quarantines a record whose tenant_uid is not a tenant id.
 		return refuseForm("schema", "tenant", "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'")
@@ -908,6 +960,10 @@ func validateEvent(ev Event, product string) error {
 	root := "unmapped." + product
 	if _, taken := ev.ProductObject[lostKey]; taken {
 		return refusal.New(connect.CodeInvalidArgument, "schema", root+"."+lostKey)
+	}
+	// caller_lost is the emitter's own too (record 0052): it comes from Event.CallerLost.
+	if _, taken := ev.ProductObject[callerLostKey]; taken {
+		return refusal.New(connect.CodeInvalidArgument, "schema", root+"."+callerLostKey)
 	}
 	// original_id is the emitter's own too (record 0050): it comes from Event.OriginalID.
 	if _, taken := ev.ProductObject[originalIDKey]; taken {
@@ -1050,10 +1106,14 @@ func actorUser(in recordInput) map[string]any {
 // and, from the security_control profile, policy and authorizations.
 func buildRecord(in recordInput) ([]byte, error) {
 	a := in.ev.Action
+	release := in.release
+	if in.ev.Release != "" {
+		release = in.ev.Release // the release that did the action (record 0052)
+	}
 	md := map[string]any{
 		"event_code": a.Name,
 		"log_name":   in.scope,
-		"product":    map[string]any{"name": in.product, "version": in.release},
+		"product":    map[string]any{"name": in.product, "version": release},
 		"uid":        in.uid,
 		"version":    OCSFVersion,
 	}
@@ -1130,13 +1190,16 @@ func buildRecord(in recordInput) ([]byte, error) {
 		rec["service"] = map[string]any{"name": in.component}
 	}
 	object := in.ev.ProductObject
-	if in.lost.total > 0 || in.ev.OriginalID != "" {
+	if in.lost.total > 0 || in.ev.CallerLost != nil || in.ev.OriginalID != "" {
 		object = maps.Clone(object) // the caller's map is theirs; a nil map clones to nil
 		if object == nil {
 			object = map[string]any{}
 		}
 		if in.lost.total > 0 {
 			object[lostKey] = map[string]any{"process": in.lost.process, "total": in.lost.total, "since": in.lost.since}
+		}
+		if c := in.ev.CallerLost; c != nil {
+			object[callerLostKey] = map[string]any{"process": c.Process, "total": c.Total, "since": c.Since}
 		}
 		if in.ev.OriginalID != "" {
 			object[originalIDKey] = in.ev.OriginalID

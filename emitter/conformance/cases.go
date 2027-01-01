@@ -31,6 +31,8 @@ func Cases() []Case {
 		{Name: "a_field_the_block_does_not_know_is_refused", Run: unknownCase},
 		{Name: "a_message_too_old_is_not_sent", Run: tooOldCase},
 		{Name: "a_repair_carries_the_original_id", Run: originalCase},
+		{Name: "an_event_may_name_its_release", Run: releaseCase},
+		{Name: "a_callers_count_of_lost_facts_is_in_the_record_and_not_stored", Run: callerLostCase},
 	}
 }
 

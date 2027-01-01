@@ -1,0 +1,29 @@
+{
+ "comment": "Vectors for caller_lost, a caller's own count of lost facts (record 0052), read by the Rust crate, the Go package and the writer. A case is a value that an event can hold; malformed are values that only a record can hold. The record is that of the row: an event with a release of its own and a caller_lost.",
+ "message_id": "01a1a3da-fc00-7000-8011-223344556677",
+ "row": {"release": "2.3.4", "caller_lost": {"process": "0123456789abcdef", "total": 3, "since": 1793750399000}, "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"2.3.4\"},\"uid\":\"01a1a3da-fc00-7000-8011-223344556677\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399,\"unmapped\":{\"example\":{\"caller_lost\":{\"process\":\"0123456789abcdef\",\"since\":1793750399000,\"total\":3}}}}"},
+ "cases": [
+  {"name": "as the emitter writes lost", "caller_lost": {"process": "0123456789abcdef", "total": 3, "since": 1793750399000}, "ok": true},
+  {"name": "the least total and since", "caller_lost": {"process": "0123456789abcdef", "total": 1, "since": 0}, "ok": true},
+  {"name": "the largest", "caller_lost": {"process": "0123456789abcdef", "total": 9007199254740991, "since": 9007199254740991}, "ok": true},
+  {"name": "process in upper case", "caller_lost": {"process": "0123456789ABCDEF", "total": 3, "since": 1793750399000}, "ok": false, "path": "process", "reason": "schema"},
+  {"name": "process too short", "caller_lost": {"process": "0123456789abcde", "total": 3, "since": 1793750399000}, "ok": false, "path": "process", "reason": "schema"},
+  {"name": "process too long", "caller_lost": {"process": "0123456789abcdef0", "total": 3, "since": 1793750399000}, "ok": false, "path": "process", "reason": "schema"},
+  {"name": "no process", "caller_lost": {"process": "", "total": 3, "since": 1793750399000}, "ok": false, "path": "process", "reason": "schema"},
+  {"name": "a total of zero", "caller_lost": {"process": "0123456789abcdef", "total": 0, "since": 1793750399000}, "ok": false, "path": "total", "reason": "schema"},
+  {"name": "a negative total", "caller_lost": {"process": "0123456789abcdef", "total": -1, "since": 1793750399000}, "ok": false, "path": "total", "reason": "schema"},
+  {"name": "a total above 2^53-1", "caller_lost": {"process": "0123456789abcdef", "total": 9007199254740992, "since": 1793750399000}, "ok": false, "path": "total", "reason": "bound"},
+  {"name": "a negative since", "caller_lost": {"process": "0123456789abcdef", "total": 3, "since": -1}, "ok": false, "path": "since", "reason": "schema"},
+  {"name": "a since above 2^53-1", "caller_lost": {"process": "0123456789abcdef", "total": 3, "since": 9007199254740992}, "ok": false, "path": "since", "reason": "bound"}
+ ],
+ "malformed": [
+  {"name": "a number", "value": 7},
+  {"name": "an empty object", "value": {}},
+  {"name": "a member more", "value": {"process": "0123456789abcdef", "total": 3, "since": 1793750399000, "more": 1}},
+  {"name": "a member less", "value": {"process": "0123456789abcdef", "total": 3}},
+  {"name": "a total that is a string", "value": {"process": "0123456789abcdef", "total": "3", "since": 1793750399000}},
+  {"name": "a total with a fraction", "value": {"process": "0123456789abcdef", "total": 1.5, "since": 1793750399000}},
+  {"name": "a process that is a number", "value": {"process": 1, "total": 3, "since": 1793750399000}},
+  {"name": "null", "value": null}
+ ]
+}

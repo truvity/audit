@@ -4,15 +4,17 @@
 // same transport behind it. The messages mirror the Go values field for field and add no meaning.
 //
 // Who is calling. The caller is the one the socket's guard admitted (atoom's socket guard, by the peer's uid). No request carries an
-// identity, a token or the name of a product: the product, the release, the scope and the component of every record are the
-// configuration of the process that serves the contract, and the action table is the one that process loaded.
+// identity, a token or the name of a product: the product, the scope and the component of every record are the configuration of the
+// process that serves the contract, and the action table is the one that process loaded. The release is that configuration's too,
+// unless an event names its own (Event.release) or the process is configured to have none.
 //
 // How a call refuses. A refusal is a Connect error that carries the atoom.common.v1alpha1.Refusal detail: a reason from the closed list
 // below and the path of the request field at fault, never a value. The codes and reasons are the emitter's own and are not changed on
 // the way out.
 //
 //   invalid_argument      schema       a field of the event is missing, malformed or not allowed for the action, or the record does not validate
-//                                       against the schema of its action; the path names the member
+//                                       against the schema of its action; the path names the member. A release that is not a semantic version,
+//                                       or none where the serving process has none of its own, is refused so (path release)
 //   invalid_argument      bound        a string, an object, a list or a number is longer, deeper or larger than the bound
 //   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
 //   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
@@ -26,14 +28,20 @@
 //                                       message_id.time)
 //   failed_precondition   original_id  original_id is not a UUIDv7 in the canonical form (path original_id), or is not older than the
 //                                       message id (path original_id.time)
-//   failed_precondition   call         a best-effort call carries a usage part
+//   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
+//                                       caller_lost)
 //   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call
+//   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
+//   permission_denied     caller       audit-receiver only (record 0052; planned): the caller is not listed
 //   canceled              canceled     the caller went away
 //   deadline_exceeded     deadline     the caller's deadline passed
 //   (the code of the cause) upstream     the transport or the pseudonym key host failed with a Connect error that gave no reason
 //   internal              internal     a fault of the emitter's host that is not a Connect error; the message holds nothing else
+//
+// What a product with stored rows does after a refusal (the row is wrong, this row waits, all rows wait, there was no answer) is
+// one line for each reason in emitter/vectors/refusal-kind-vectors.json (record 0052). A new reason is not added without its line.
 //
 // A failure of the transport behind the emitter (the port the emitter hands the message to), or of the host of the pseudonym key, keeps
 // the code that it gave, unavailable among them, and keeps its detail when it has one; when it has none the reason is upstream, and

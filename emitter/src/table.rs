@@ -16,6 +16,7 @@ use jsonschema::error::ValidationErrorKind;
 use jsonschema::{Retrieve, Uri, Validator};
 use serde_json::Value;
 
+use crate::caller_lost;
 use crate::declared;
 use crate::names::valid_action_name;
 use crate::original;
@@ -251,8 +252,10 @@ impl Table {
         if !profile_ok(&v, 0) {
             return Err(bad("record"));
         }
-        // The original_id of a repair (record 0050) is checked here and not by the document, which need not name it.
+        // The original_id of a repair (record 0050) and the caller_lost of a caller (record 0052) are checked here and not by
+        // the document, which need not name them.
         original::set_aside(&mut v).map_err(|path| bad(&path))?;
+        caller_lost::set_aside(&mut v).map_err(|path| bad(&path))?;
         let name = v["metadata"]["event_code"].as_str().unwrap_or("");
         let Some(validator) = self.validators.get(name) else {
             return Err(bad("metadata.event_code"));

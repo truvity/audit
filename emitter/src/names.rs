@@ -63,14 +63,15 @@ pub(crate) fn valid_tenant(s: &str) -> bool {
     s.is_empty() || (!matches!(s, "-" | "." | "..") && s.len() <= 128 && s.bytes().all(lower_byte))
 }
 
+/// The form of a release, of the configuration and of an event.
+pub(crate) const RELEASE_FORM: &str =
+    "release must be a semantic version MAJOR.MINOR.PATCH, without a v";
+
 /// Refuses a configuration that no writer can accept. The values are present and bounded already.
-pub(crate) fn check_config_forms(cfg: &Config) -> Result<(), ConnectError> {
-    if !valid_release(&cfg.release) {
-        return Err(refuse_form(
-            "schema",
-            "release",
-            "release must be a semantic version MAJOR.MINOR.PATCH, without a v",
-        ));
+/// `own_release` is false for an emitter that has none on purpose (`Emitter::new_without_release`).
+pub(crate) fn check_config_forms(cfg: &Config, own_release: bool) -> Result<(), ConnectError> {
+    if own_release && !valid_release(&cfg.release) {
+        return Err(refuse_form("schema", "release", RELEASE_FORM));
     }
     if !valid_product(&cfg.product) {
         return Err(refuse_form(

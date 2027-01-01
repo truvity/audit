@@ -42,6 +42,7 @@
 //! shared vectors of `vectors/` keep the two in step.
 
 mod canonical;
+mod names;
 mod policy;
 mod record;
 mod table;
@@ -66,6 +67,7 @@ use connectrpc::error::ErrorCode;
 use serde_json::{Map, Value};
 
 pub use canonical::canonical;
+pub use names::sender_name;
 pub use policy::{POLICY_VERSION, check_policy, max_cost, valid_release};
 pub use record::{USER_TYPE_WORKLOAD, WORKLOAD_NAME_MAX, is_canonical_workload_name};
 pub use table::{Activity, DEFS_NAME, Row, Table, check_documents};
@@ -471,12 +473,16 @@ pub(crate) struct LostNote {
 
 impl LostState {
     /// The key a loss of the tenant is counted under: the tenant, or the operator's own bucket for a
-    /// tenant too long to be one or when the bound is hit.
+    /// word that is not a tenant id (no record may name it, so its own total could never be
+    /// reported) or when the bound is hit.
     pub(crate) fn bucket(&mut self, tenant: &str, process: &str) -> String {
+        if !names::valid_tenant(tenant) {
+            return String::new();
+        }
         if self.by_tenant.contains_key(tenant) {
             return tenant.to_owned();
         }
-        if tenant.len() > STRING_MAX || self.by_tenant.len() >= MAX_LOST_TENANTS {
+        if self.by_tenant.len() >= MAX_LOST_TENANTS {
             if !self.overflow && !tenant.is_empty() {
                 self.overflow = true;
                 tracing::warn!(
@@ -630,7 +636,10 @@ impl Emitter {
     /// # Errors
     ///
     /// `invalid_argument` when the product, the release, the scope, the component or the label of
-    /// the pseudonyms is empty or too long.
+    /// the pseudonyms is empty or too long; and for what no writer can accept, with the path naming
+    /// the field: a release that is not a semantic version, a product that no project can be named,
+    /// a scope that no log can have, and a component and scope whose [`sender_name`] is above 255
+    /// bytes.
     pub fn new(cfg: Config) -> Result<Self> {
         let label = cfg.pseudonyms.as_ref().map_or("-", |p| p.label.as_str());
         for (v, path) in [
@@ -647,6 +656,7 @@ impl Emitter {
                 return Err(refusal(ErrorCode::InvalidArgument, "bound", path));
             }
         }
+        names::check_config_forms(&cfg)?;
         let t = atoom_socket::dial(&cfg.transport_socket);
         let transport: Arc<dyn Sink> =
             Arc::new(TransportServiceClient::new(t.transport(), t.config()));
@@ -662,6 +672,13 @@ impl Emitter {
             lost: Arc::new(Lost::new()),
             table: cfg.table,
         })
+    }
+
+    /// The sender name that the transport driver of this emitter must be told (the function
+    /// [`sender_name`]).
+    #[must_use]
+    pub fn sender_name(&self) -> String {
+        sender_name(&self.component, &self.scope)
     }
 
     /// Uses another client transport for atoom's transport port instead of `atoom_socket::dial` of
@@ -1008,6 +1025,8 @@ fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
     )
 }
 
+#[cfg(test)]
+mod name_tests;
 #[cfg(test)]
 mod table_tests;
 #[cfg(test)]

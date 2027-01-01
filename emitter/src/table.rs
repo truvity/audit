@@ -15,6 +15,7 @@ use connectrpc::error::ErrorCode;
 use jsonschema::{Retrieve, Uri, Validator};
 use serde_json::Value;
 
+use crate::names::valid_action_name;
 use crate::usage::{Meter, check_meters};
 use crate::{Action, Result};
 
@@ -124,11 +125,18 @@ impl Table {
     ///
     /// # Errors
     ///
-    /// A message when a document is not JSON or does not compile, or a row has no schema or is twice in the table.
+    /// A message when a document is not JSON or does not compile, or a row has no schema or is twice in the table, or a
+    /// row's name is not one a catalogue can hold (two or more lower-case words joined by dots, with a hyphen only inside a
+    /// word). The message of such a name gives the number of the row, from 0, not the name.
     pub fn new(
         rows: &'static [Row],
         schemas: &'static [(&'static str, &'static str)],
     ) -> std::result::Result<Self, String> {
+        if let Some(i) = rows.iter().position(|r| !valid_action_name(r.name)) {
+            return Err(format!(
+                "audit table: the action name of row {i} must be two or more lower-case words joined by dots, with a hyphen only inside a word"
+            ));
+        }
         let mut docs = HashMap::new();
         for (name, text) in schemas {
             let v: Value = serde_json::from_str(text).map_err(|e| format!("schema {name}: {e}"))?;

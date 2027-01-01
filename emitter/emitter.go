@@ -303,6 +303,10 @@ type tenantLoss struct{ total, since, reported int64 }
 
 // New returns an Emitter. Product, Release, Scope, Component, Table and Transport are required, and so are the Mac and the
 // Label of Pseudonyms when it is given. Nothing is sent until the first emit.
+//
+// New also refuses what no writer can accept (invalid_argument, the path names the field): a Release that is not a semantic
+// version, a Product that no project can be named, a Scope that no log can have, and a Component and Scope whose sender
+// name (SenderName) is above 255 bytes.
 func New(cfg Config) (*Emitter, error) {
 	fields := []struct{ name, v string }{
 		{"product", cfg.Product}, {"release", cfg.Release}, {"scope", cfg.Scope}, {"component", cfg.Component},
@@ -317,6 +321,9 @@ func New(cfg Config) (*Emitter, error) {
 		if len(f.v) > StringMax || !utf8.ValidString(f.v) {
 			return nil, refusal.New(connect.CodeInvalidArgument, "bound", f.name)
 		}
+	}
+	if err := checkConfigForms(cfg); err != nil {
+		return nil, err
 	}
 	if cfg.Pseudonyms != nil && cfg.Pseudonyms.Mac == nil {
 		return nil, refusal.New(connect.CodeInvalidArgument, "schema", "pseudonyms.mac")
@@ -483,12 +490,16 @@ type lostNote struct {
 }
 
 // bucket is the key a loss of the tenant is counted under: the tenant itself, or the operator's own bucket for a
-// tenant that is too long to be one, or when maxLostTenants tenants have lost facts already. Callers hold e.mu.
+// word that is not a tenant id (no record may name it, so its own total could never be reported), or when
+// maxLostTenants tenants have lost facts already. Callers hold e.mu.
 func (e *Emitter) bucket(tenant string) string {
+	if !validTenant(tenant) {
+		return ""
+	}
 	if _, ok := e.lost[tenant]; ok {
 		return tenant
 	}
-	if len(tenant) > StringMax || len(e.lost) >= maxLostTenants {
+	if len(e.lost) >= maxLostTenants {
 		if !e.overflow && tenant != "" {
 			e.overflow = true
 			slog.Warn("audit: too many tenants have lost facts; further losses are counted in the operator's own tenant", "process", e.process, "bound", maxLostTenants)
@@ -771,6 +782,10 @@ func validateEvent(ev Event, product string) error {
 			return refusal.New(connect.CodeInvalidArgument, "schema", f.path)
 		}
 	}
+	if !validTenant(ev.Tenant) {
+		// The writer quarantines a record whose tenant_uid is not a tenant id.
+		return refuseForm("schema", "tenant", "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'")
+	}
 	if s := ev.Subject; s != nil {
 		if s.Value == "" {
 			return refusal.New(connect.CodeInvalidArgument, "schema", "subject.value")
@@ -983,7 +998,7 @@ func actorUser(in recordInput) map[string]any {
 	if in.ev.VerifiedCaller != "" {
 		return map[string]any{"type_id": int64(UserTypeWorkload), "uid": in.ev.VerifiedCaller}
 	}
-	return map[string]any{"type_id": int64(userTypeSystem), "uid": in.component + "@" + in.scope}
+	return map[string]any{"type_id": int64(userTypeSystem), "uid": SenderName(in.component, in.scope)}
 }
 
 // buildRecord lays out the record of record 0004 and returns its RFC 8785 bytes. The members are OCSF 1.9.0 base event

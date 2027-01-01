@@ -329,7 +329,7 @@ func TestPseudonymVectors(t *testing.T) {
 			t.Fatal(err)
 		}
 		keys := &fakeKeys{mac: mac}
-		e, err := New(Config{Product: "example", Component: "key", Scope: "dev", Release: "r", Transport: &fakeTransport{}, Pseudonyms: pseudonymsOf(keys), Table: openTable(t), Now: func() time.Time { return time.UnixMilli(v.TimeMS) }})
+		e, err := New(Config{Product: "example", Component: "key", Scope: "dev", Release: "1.0.0", Transport: &fakeTransport{}, Pseudonyms: pseudonymsOf(keys), Table: openTable(t), Now: func() time.Time { return time.UnixMilli(v.TimeMS) }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -574,7 +574,7 @@ func TestATransportFailureIsReturnedAndNeverRetried(t *testing.T) {
 }
 
 func TestNewRefusesAnIncompleteConfig(t *testing.T) {
-	ok := Config{Product: "example", Component: "key", Scope: "dev", Release: "r", Transport: &fakeTransport{}, Table: openTable(t)}
+	ok := Config{Product: "example", Component: "key", Scope: "dev", Release: "1.0.0", Transport: &fakeTransport{}, Table: openTable(t)}
 	if _, err := New(ok); err != nil {
 		t.Fatal(err)
 	}
@@ -749,7 +749,7 @@ func TestTheProductScopeAndComponentAreTheConfiguration(t *testing.T) {
 func TestAProductGivesItsOwnReaderOfTheCorrelationID(t *testing.T) {
 	for id, want := range map[string]string{"req-product": "req-product", "not valid!": ""} {
 		e, err := New(Config{
-			Product: "example", Component: "key", Scope: "dev", Release: "r", Transport: &fakeTransport{}, Table: openTable(t),
+			Product: "example", Component: "key", Scope: "dev", Release: "1.0.0", Transport: &fakeTransport{}, Table: openTable(t),
 			Correlation: func(context.Context) string { return id },
 		})
 		if err != nil {

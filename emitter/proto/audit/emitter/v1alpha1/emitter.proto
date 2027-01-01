@@ -190,18 +190,26 @@ message Event {
   // emitter's clock and 2 minutes ahead of it.
   google.protobuf.Timestamp occurred_at = 15;
   // Set on a repair only: the id of the message whose row was too old to be sent, or whose content a person had to correct. The
-  // emitter writes it as original_id of the product object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
-  // message id's; empty, the event is not a repair. A serving process older than this field refuses the request as unknown_field.
+  // emitter writes it as original_id of the product object and as data.original_id of each usage event. A UUIDv7 in the
+  // canonical lower-case form whose time is earlier than the message id's; empty, the event is not a repair. A serving process
+  // older than this field refuses the request as unknown_field.
   string original_id = 16;
-  // The release of the product that did the action: metadata.product.version, a semantic version without a "v". Empty, the release of
-  // the serving process's configuration is used; a serving process that has none refuses the event (reason schema, path release).
+  // The release of the product that did the action: metadata.product.version, a semantic version without a "v", at most 1024
+  // bytes (StringMax; longer is refused with the reason bound). Empty, the release of the
+  // serving process's configuration is used; a serving process that has none refuses the event (reason schema, path release).
   // SendMessage needs none: a stored message holds its release. A serving process older than this field refuses the request as
-  // unknown_field.
+  // unknown_field. The writer does not compare it with the release of its catalogue (record 0043): it judges the action and the
+  // schema. So a release with a new action or a new member needs its catalogue at the writer before it starts, and a release
+  // without one needs nothing.
   string release = 17;
   // The caller's count of lost facts (record 0052). Accepted by the four emit calls and refused by BuildMessage, whose message is
   // stored and sent later (reason call, path caller_lost). A serving process older than this field refuses the request as
   // unknown_field, and a writer older than it refuses the record: update the writer first, then the serving process, then the
-  // product.
+  // product. Going back is the reverse order: the product first, then the serving process, the writer last.
+  // A repeat sends the same event again, caller_lost included, also when the count has grown since: the writer drops a repeat by
+  // its id without comparing the bytes, so the first one stored counts. The grown total goes with the next event.
+  // One fact can be in this count and in "lost", and may even be stored, for example when the caller's deadline passed while the
+  // serving process was sending. Both totals are upper bounds: a reader does not add them.
   CallerLost caller_lost = 18;
   // metadata.correlation_uid: 1 to 64 of A-Z, a-z, 0-9, '_' and '-'. Set, it wins over the id of the call that is being served (the
   // context or the header), and one that is not of that form is refused (reason schema, path correlation_id). Empty, that id is

@@ -1,7 +1,7 @@
 //! A repair (record 0050) is a new message that names, in `original_id`, the id of the message whose row was too old to be
-//! sent, or whose content a person had to correct. The record holds it in the product object, beside `lost`, and each usage event in `data`. The name is reserved: a
-//! product's table declares no field of it, and a caller's product object carries no member of it. The Go package does the
-//! same, and `vectors/original-id-vectors.json` holds both to it.
+//! sent, or whose content a person had to correct. The record holds it in the product object, beside `lost`, and each usage
+//! event in `data`. The name is reserved: a product's table declares no field of it, and a caller's product object carries
+//! no member of it. The Go package does the same, and `vectors/original-id-vectors.json` holds both to it.
 
 use atoom_common::refusal::new as refusal;
 use connectrpc::error::ErrorCode;

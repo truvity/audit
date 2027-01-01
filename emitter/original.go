@@ -7,9 +7,9 @@ import (
 )
 
 // A repair (record 0050) is a new message that names, in original_id, the id of the message whose row was too old to be sent, or
-// whose content a person had to correct.
-// The record holds it in the product object, beside lost, and each usage event in data. The name is reserved: a product's
-// table declares no field of it, and a caller's product object carries no member of it.
+// whose content a person had to correct. The record holds it in the product object, beside lost, and each usage event in
+// data. The name is reserved: a product's table declares no field of it, and a caller's product object carries no member of
+// it.
 
 // originalIDKey is the member of the product object and of a usage event's data that holds the original id.
 const originalIDKey = "original_id"

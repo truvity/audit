@@ -3,7 +3,9 @@
 // process that serves it on a UNIX socket. Each call is the Go call of the same name, with the same checks, the same refusals and the
 // same transport behind it. The messages mirror the Go values field for field and add no meaning.
 //
-// Who is calling. The caller is the one the socket's guard admitted (atoom's socket guard, by the peer's uid). No request carries an
+// Who is calling. The caller is the one the socket's guard admitted (atoom's socket guard, by the peer's uid), or the one that the
+// serving process otherwise knows. A serving process may serve many callers, each with an emitter of its own component (record 0052):
+// it then holds each caller to its component. No request carries an
 // identity, a token or the name of a product: the product, the scope and the component of every record are the configuration of the
 // process that serves the contract, and the action table is the one that process loaded. The release is that configuration's too,
 // unless an event names its own (Event.release) or the process is configured to have none.
@@ -21,7 +23,8 @@
 //   invalid_argument      unknown_field  the request holds, at any depth, a field (in JSON also an enum's word) that the serving process
 //                                       does not know; the path names the nearest declared parent (empty at the top), with "*" for what is
 //                                       in a map's value, and never the unknown name or number. Nothing is sent or counted
-//   failed_precondition   message_id   the message id is not a UUIDv7 in the canonical form, or is too far from the clock, or does not match the payload
+//   failed_precondition   message_id   the message id is not a UUIDv7 in the canonical form, or is too far from the clock, or does not match the payload; or,
+//                                       where the serving process requires one, a call with a usage part has none (path message_id)
 //   failed_precondition   occurred_at  the time of the action comes without a message id (path message_id), or is more than 13 days behind the
 //                                       clock (path occurred_at.past) or more than 2 minutes ahead of it (path occurred_at.future)
 //   failed_precondition   too_old      the id of the message that SendMessage is given is more than 13 days behind the clock (path
@@ -33,9 +36,11 @@
 //   failed_precondition   keys         the event names a subject by its value, and the process serving the contract has no pseudonym
 //                                       key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
-//   permission_denied     rule         the host's rules refused the call
+//   permission_denied     rule         the host's rules refused the call; or, with many callers, the action's row names another component
+//                                       than the caller's (path action), or the payload of SendMessage is of another component, product or
+//                                       scope (the path names the member of the record, or usage.source)
 //   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
-//   permission_denied     caller       audit-receiver only (record 0052; planned): the caller is not listed
+//   permission_denied     caller       a serving process of many callers has no emitter for this one: the caller is not listed
 //   canceled              canceled     the caller went away
 //   deadline_exceeded     deadline     the caller's deadline passed
 //   (the code of the cause) upstream     the transport or the pseudonym key host failed with a Connect error that gave no reason

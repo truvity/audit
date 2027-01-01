@@ -46,9 +46,27 @@ The message `Event` is `emitter.Event`, field for field. A field that is unset i
 | `product_object` | `ProductObject` | a `ProductValue` is a string, a bool, an `int64`, a list of strings or a nested object; one with nothing set is refused with the path of its member |
 | `usage` | `Usage` | `organization_id` is `optional`: unset leaves it out, set and empty is refused ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) |
 
-Nothing in a request names the caller, the product, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid. The product, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded. The release is that configuration's too, unless the event names its own; a process that is configured with none (`Config.NoRelease`) refuses an event without one.
+Nothing in a request names the caller, the product, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid, or, where the host [serves many callers](#many-callers), the one its interceptor put into the context. The product, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded. The release is that configuration's too, unless the event names its own; a process that is configured with none (`Config.NoRelease`) refuses an event without one.
 
-Planned ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the receiver knows a network caller by its token and takes the component from a reviewed list, and the release becomes a field of each event. A call that carries usage must then carry `message_id`.
+## Many callers
+
+A host may give, instead of one `Options.Emitter`, the function `Options.EmitterFor`, which returns the emitter of the caller from the context of the call ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md), "Who calls"). Exactly one of the two is given. The host knows its caller (by a token or a peer), builds one emitter for each component at its start and returns the same one each time, because an emitter holds the counts of lost facts. `Rules` is asked first, then the function, on each of the six calls. An error of the function, or no emitter, refuses the call (`permission_denied`, reason `caller`), and the error's text reaches nobody.
+
+With `EmitterFor` the block also holds a caller to its own emitter:
+
+| What | Refusal (`permission_denied`, reason `rule`) |
+|---|---|
+| An event of an action whose table row names another component | path `action`. For `Emit` and `EmitBlockingBestEffort` the fact is counted as lost |
+| `SendMessage` of a record whose scope, product, actor, application or service, product object or action is not the emitter's | the member of the record: `metadata.log_name`, `metadata.product.name`, `actor.user.uid`, `application.name`, `service.name`, `unmapped`, `metadata.event_code` |
+| `SendMessage` with a usage event whose `source` is another component | path `usage.source` |
+
+`SendMessage` first checks what the library checks (the frame, the schema of the action and the age of the id), and sends the bytes that it was given. A record whose actor is a [verified or an unverified caller](record-format.md#a-verified-workload-caller) names no component, so it is refused: no event of this service can make one. A host with one `Emitter` checks neither the row's component nor the names in a stored message, as before.
+
+`Options.RequireMessageID` refuses a call whose event has a usage part and no `message_id` (`failed_precondition`, reason `message_id`, path `message_id`). It holds for all five calls that take an event, `BuildMessage` included: without the caller's id, a repeat of the whole step is a second message, and the use is billed twice. An event without usage may come without an id.
+
+A host whose callers each name their release configures every emitter with none (`Config.NoRelease`).
+
+Planned ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the program `audit-receiver`, which knows a network caller by its token and takes the component from a reviewed list.
 
 ## Refusals
 
@@ -57,7 +75,9 @@ A refusal is a Connect error with the `atoom.common.v1alpha1.Refusal` detail: a 
 | Code | Reason | When |
 |---|---|---|
 | `invalid_argument` | `unknown_field` | the request holds, at any depth, a field that the serving process does not know, or in JSON a word that an enum of it does not have. The path names the nearest declared parent, such as `event` or `event.usage.uses[1]`, is empty at the top of the request, and ends with `*` for what is in a value of a map. It never holds the unknown name or number. It comes before the host's rules, and nothing is sent or counted |
-| `permission_denied` | `rule` | the host's rules refused the call |
+| `permission_denied` | `rule` | the host's rules refused the call, or, with [many callers](#many-callers), what it carries is not the caller's own |
+| `permission_denied` | `caller` | with [many callers](#many-callers), there is no emitter for the caller |
+| `failed_precondition` | `message_id` | with `RequireMessageID`, a usage part comes without a `message_id` |
 | the cause's | `upstream` | what the emitter calls failed with a Connect error that gave no reason |
 | `canceled` | `canceled` | the caller went away |
 | `deadline_exceeded` | `deadline` | the caller's deadline passed |
@@ -135,6 +155,8 @@ client, stop := b.InProcess() // or the generated client over atoom's in-memory 
 ## The kit
 
 `emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the age of a stored message, a repair with its `original_id`, a ready pseudonym, the release of an event, a caller's count of lost facts, a correlation id of the event's own, the time of an action, the count of lost facts, the host's rules, and the [refusal of an unknown field](#refusals).
+
+A server of [many callers](#many-callers) is started a second time for `Target.Callers`: two callers with an emitter of `conformance.CallerConfig` each (the components `kit` and `kit-other`, no release), `RequireMessageID`, and a client of a caller that it does not list. The cases then cover each caller's own component on every call, the unlisted caller, an event with no release, a use without an id, another component's action, a stored message of another component, product or scope, and both callers at once. Without `Target.Callers` those cases write a line `note` that says they did not check.
 
 A generated client cannot send an unknown field in every form: it never writes a JSON name that its message does not have. So for that refusal the target may also give the HTTP client and the base URL that reach the block (`Target.HTTP`, `Target.URL`), and the kit writes the bodies itself: each call, with the field at the top of the request, in the event and deeper, in the binary form and in JSON under both names of its content type. Without them the case sends the binary form through the client, when the client speaks it, and writes a line `note` that says what it did not check. The repository runs the kit with them, through the handler in-process and through a UNIX socket.
 

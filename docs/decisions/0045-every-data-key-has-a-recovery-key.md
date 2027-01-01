@@ -35,7 +35,7 @@ There is never a data key for each person ([0011](0011-evidence-encryption-and-p
 
 ### Built and planned
 
-Built ([seal/](../../seal/README.md#recovery-keys)): the setting of the seal host for recovery keys (`audit-seal serve --recovery-key`, at most 8; a start without one needs `--no-recovery-key`), the warning of such a start, and `audit-seal wrapping-key`, which prints the public half of the wrapping key for the backup. A test opens, with the recovery key alone, a copy of the store of wraps and what was sealed under it, with software keys and in one process. The rows are REQ-AUDIT-320 to 331.
+Built ([seal/](../../seal/README.md#recovery-keys)): the setting of the seal host for recovery keys (`audit-seal serve --recovery-key`, at most 8; a start without one needs `--no-recovery-key`), the warning of such a start, and `audit-seal wrapping-key`, which prints the public half of the wrapping key for the backup. A test opens, with the recovery key alone, a copy of the store of wraps and what was sealed under it, with software keys and in one process. The rows are REQ-AUDIT-320 to 329, 341 and 342.
 
 Planned: the metric, the way to wrap older data keys again, the way to take the wraps out and bring new ones in, the test of a restore of an installation, and a runbook.
 

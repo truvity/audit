@@ -1,7 +1,6 @@
 package emitter
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -36,6 +35,8 @@ type Row struct {
 type Table struct {
 	rows    map[string]Row
 	schemas *Schemas
+	// declared is the same documents, for the path of a refusal.
+	declared Declared
 }
 
 // schemaFile is the name of the schema document of an action.
@@ -55,7 +56,7 @@ func NewTable(rows []Row, schemas map[string]string) (*Table, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &Table{rows: map[string]Row{}, schemas: s}
+	t := &Table{rows: map[string]Row{}, schemas: s, declared: DeclaredOf(schemas)}
 	meters := map[string]Meter{}
 	for _, r := range rows {
 		if err := checkMeters(r.Name, r.Meters); err != nil {
@@ -113,7 +114,8 @@ func (t *Table) CheckAction(a Action) error {
 }
 
 // Validate checks a record (RFC 8785 bytes) against the schema of the action it names in metadata.event_code. The
-// error names the keyword and the path of the member, never a value.
+// error names the path of the member, never a value. The path holds only member names that the schema declares, positions in
+// lists and "*" for the first name it does not declare; it is "record" when it cannot be told (Declared.Path).
 func (t *Table) Validate(record []byte) error {
 	// The profile of a record first: no duplicate key, no float, no integer beyond 64 bits.
 	v, err := ParseJSON(record)
@@ -127,12 +129,7 @@ func (t *Table) Validate(record []byte) error {
 		return refusal.New(connect.CodeInvalidArgument, "schema", "metadata.event_code")
 	}
 	if err := t.schemas.Validate(schemaFile(name), record); err != nil {
-		path := "record"
-		var se *SchemaError
-		if errors.As(err, &se) {
-			path += se.Path
-		}
-		return refusal.New(connect.CodeInvalidArgument, "schema", path)
+		return refusal.New(connect.CodeInvalidArgument, "schema", t.declared.Path(schemaFile(name), v, err))
 	}
 	return nil
 }

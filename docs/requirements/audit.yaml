@@ -3367,3 +3367,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: free, declared, referenced and listed members each give their path (TestThePathOfARefusalHoldsOnlyDeclaredNames), and a path that cannot be told is `record` (TestAPathThatCannotBeToldIsTheRecord)
+- id: REQ-AUDIT-343
+  area: AUDIT
+  statement: The path of an emitter's refusal of a record for its schema MUST hold only member names that the schema declares under `properties`, positions in lists and `*` for the first name it does not declare, where the path ends.
+  rationale: The caller of an emitter gets the path in an error that it logs, and a name that a schema leaves free is data of the record.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: each case of vectors/schema-path-vectors.json gives its path in Go and in Rust (TestThePathOfASchemaRefusalHoldsOnlyDeclaredNames, the_path_of_a_schema_refusal_holds_only_declared_names)

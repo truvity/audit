@@ -102,7 +102,12 @@ func (s *Schemas) Validate(name string, record []byte) error {
 			if ve.ErrorKind != nil {
 				kw = strings.Join(ve.ErrorKind.KeywordPath(), "/")
 			}
-			return &SchemaError{kw, "/" + strings.Join(ve.InstanceLocation, "/")}
+			// A JSON pointer: a "~" and a "/" inside a member name are escaped.
+			segments := make([]string, len(ve.InstanceLocation))
+			for i, s := range ve.InstanceLocation {
+				segments[i] = strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
+			}
+			return &SchemaError{kw, "/" + strings.Join(segments, "/")}
 		}
 		return &SchemaError{"schema", ""}
 	}

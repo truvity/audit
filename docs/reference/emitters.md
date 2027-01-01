@@ -125,7 +125,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | Refused | Reason |
 |---|---|
 | An unknown action | Not a row of the table |
-| A record that does not validate | The schema of its action |
+| A record that does not validate (reason `schema`). The path holds only member names that the schema declares under `properties`, positions in lists and `*` for the first name it does not declare, where it ends; it is `record` when it cannot be told | The schema of its action |
 | A meter that the action's row does not declare, or a retired one (reason `meter`), or an amount outside plus or minus (2^53 - 1) (reason `bound`) | [0007](../decisions/0007-meters.md) |
 | A usage part without uses, or with more than 64; without the customer or the product; with an empty organisation; a customer, organisation or product that is not of its form ([0049](../decisions/0049-the-names-in-a-usage-event-have-one-form.md)); a request id or key that is not an id of 1 to 256 characters of `[A-Za-z0-9._:/+=@~*-]`; or any of them that holds an `@` between two non-empty parts or a pseudonym (`p1.<YYYYMM>.<22 base64url characters>`) anywhere | [usage event](usage-event.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md) |
 | A usage part on a best-effort or wait-never-fail call | [0006](../decisions/0006-the-usage-class.md) |

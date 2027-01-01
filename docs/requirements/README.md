@@ -77,6 +77,8 @@ REQ-AUDIT-278 is new in audit ([0041](../decisions/0041-configuration-is-trusted
 
 REQ-AUDIT-298 is new in audit ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)): the writer refuses a record for its release only when it is not a semantic version. It replaces REQ-AUDIT-146, which refused a release newer than the catalogue's, and is withdrawn.
 
+REQ-AUDIT-343 is new in audit: the path of an emitter's refusal for a schema holds only names that the schema declares, as the writer's does (REQ-AUDIT-340).
+
 REQ-AUDIT-320 to 329, 341 and 342 are new in audit ([0045](../decisions/0045-every-data-key-has-a-recovery-key.md)): the recovery keys of the seal host, their refusals at the start, the start without one only when a flag says so, its warning, and the command that prints the wrapping public key. The metric, a recovery key before the first production record and the tried restore are planned.
 
 ## Rows that stay in sluis

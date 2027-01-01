@@ -12,9 +12,11 @@ use std::sync::Arc;
 
 use atoom_common::refusal::new as refusal;
 use connectrpc::error::ErrorCode;
+use jsonschema::error::ValidationErrorKind;
 use jsonschema::{Retrieve, Uri, Validator};
 use serde_json::Value;
 
+use crate::declared;
 use crate::names::valid_action_name;
 use crate::usage::{Meter, check_meters};
 use crate::{Action, Result};
@@ -59,6 +61,8 @@ const BASE: &str = "https://catalogue.audit.invalid/schema/";
 pub struct Table {
     rows: HashMap<&'static str, Row>,
     validators: HashMap<&'static str, Validator>,
+    /// The documents by address, for the path of a refusal.
+    docs: Arc<HashMap<String, Value>>,
 }
 
 fn schema_file(action: &str) -> String {
@@ -176,6 +180,7 @@ impl Table {
         Ok(Self {
             rows: by_name,
             validators,
+            docs,
         })
     }
 
@@ -235,7 +240,9 @@ impl Table {
     ///
     /// # Errors
     ///
-    /// `invalid_argument` with reason `schema` and the path of the member, never a value.
+    /// `invalid_argument` with reason `schema` and the path of the member, never a value. The path holds only member names
+    /// that the schema declares, positions in lists and `*` for the first name it does not declare; it is `record` when it
+    /// cannot be told.
     pub fn validate(&self, record: &[u8]) -> Result<()> {
         let bad = |path: &str| refusal(ErrorCode::InvalidArgument, "schema", path);
         let v: Value = serde_json::from_slice(record).map_err(|_| bad("record"))?;
@@ -247,9 +254,24 @@ impl Table {
         let Some(validator) = self.validators.get(name) else {
             return Err(bad("metadata.event_code"));
         };
-        validator
-            .validate(&v)
-            .map_err(|e| bad(&format!("record{}", e.instance_path())))
+        validator.validate(&v).map_err(|e| {
+            // The place of a member name that fails `propertyNames` is not a place in the record.
+            if matches!(e.kind(), ValidationErrorKind::PropertyNames { .. }) {
+                return bad("record");
+            }
+            let (Some(schema), defs) = (
+                self.docs.get(&format!("{BASE}{}", schema_file(name))),
+                self.docs.get(&format!("{BASE}{DEFS_NAME}")),
+            ) else {
+                return bad("record");
+            };
+            bad(&declared::path(
+                schema,
+                defs,
+                &v,
+                &e.instance_path().to_string(),
+            ))
+        })
     }
 }
 

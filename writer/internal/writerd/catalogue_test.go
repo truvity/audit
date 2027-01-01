@@ -88,7 +88,7 @@ func exampleChecker(t *testing.T) checker {
 		t.Fatal(err)
 	}
 	// gate@dev is the one emitter allowed to write a verified workload caller (record 0039): the gate project of the scope.
-	return checker{scope: "dev", project: testProject, actions: actions, schemas: s, declared: declaredOf(files),
+	return checker{scope: "dev", project: testProject, actions: actions, schemas: s, declared: audit.DeclaredOf(files),
 		workloadEmitters: map[string]struct{}{exampleGate: {}}}
 }
 

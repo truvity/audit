@@ -34,7 +34,7 @@ func TestThePathOfARefusalHoldsOnlyDeclaredNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := checker{scope: "dev", project: testProject, actions: catalogue{base.Action: {}}, schemas: s, declared: declaredOf(files),
+	c := checker{scope: "dev", project: testProject, actions: catalogue{base.Action: {}}, schemas: s, declared: audit.DeclaredOf(files),
 		workloadEmitters: map[string]struct{}{exampleGate: {}}}
 
 	type object = map[string]any
@@ -78,9 +78,9 @@ func TestThePathOfARefusalHoldsOnlyDeclaredNames(t *testing.T) {
 // A path that the schema documents and the record cannot account for is "record".
 func TestAPathThatCannotBeToldIsTheRecord(t *testing.T) {
 	record := map[string]any{"a": []any{"x"}, "b": "x"}
-	d := declaredOf(map[string]string{"k.schema.json": `{"properties":{"a":{"items":{}},"b":{},"c":{}}}`})
+	d := audit.DeclaredOf(map[string]string{"k.schema.json": `{"properties":{"a":{"items":{}},"b":{},"c":{}}}`})
 	for name, tc := range map[string]struct {
-		d    declared
+		d    audit.Declared
 		doc  string
 		path string
 	}{
@@ -93,7 +93,7 @@ func TestAPathThatCannotBeToldIsTheRecord(t *testing.T) {
 		"a step below a plain member": {d, "k.schema.json", "/b/x"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := tc.d.path(tc.doc, record, &audit.SchemaError{Path: tc.path}); got != "record" {
+			if got := tc.d.Path(tc.doc, record, &audit.SchemaError{Path: tc.path}); got != "record" {
 				t.Fatalf("path = %q, want record", got)
 			}
 		})

@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -257,7 +258,7 @@ func TestServeOverASocket(t *testing.T) {
 	storeSock := filepath.Join(dir, "store.sock")
 	serveStore(t, store, storeSock)
 	base := []string{"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1)}
+		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1), "--no-recovery-key"}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
@@ -394,7 +395,8 @@ func TestTheMemoryIsProtectedBeforeAKeyIsOpened(t *testing.T) {
 	storeSock, sock := filepath.Join(dir, "store.sock"), filepath.Join(dir, "seal.sock")
 	serveStore(t, newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), storeSock)
 	args := []string{"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1), "--caller", ownUID() + "=writer:project-a"}
+		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1), "--caller", ownUID() + "=writer:project-a",
+		"--no-recovery-key"}
 
 	hardenProcess = func() (harden.Report, error) {
 		return harden.Report{}, &harden.StepError{Step: harden.StepMemoryLock, Err: errors.New("this host has swap")}
@@ -498,7 +500,8 @@ func TestALossyStoreIsRefused(t *testing.T) {
 			sock := filepath.Join(dir, "seal.sock")
 			var stderr bytes.Buffer
 			code := run(context.Background(), []string{"serve", "--socket", sock, "--installation", "example-a", "--scope", testScope, "--caller", "10001=writer:project-a",
-				"--key-driver", "software", "--key-dir", keyDir, "--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1)}, io.Discard, &stderr)
+				"--key-driver", "software", "--key-dir", keyDir, "--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1),
+				"--no-recovery-key"}, io.Discard, &stderr)
 			if code != 1 || !strings.Contains(stderr.String(), tc.want) {
 				t.Fatalf("exit %d, %q; want 1 and %q", code, stderr.String(), tc.want)
 			}
@@ -529,7 +532,7 @@ func TestDynamoDBIsLinked(t *testing.T) {
 	}
 	sock := filepath.Join(dir, "seal.sock")
 	s := startSeal(t, sock, "--installation", "example-a", "--scope", testScope, "--caller", ownUID()+"=writer:project-a", "--key-driver", "software", "--key-dir", keyDir,
-		"--store-driver", "dynamodb", "--dynamodb-table", "example-wraps", "--config-dir", erasedDir(t, 1))
+		"--store-driver", "dynamodb", "--dynamodb-table", "example-wraps", "--config-dir", erasedDir(t, 1), "--no-recovery-key")
 	res, err := sealClient(sock).Capabilities(context.Background(), connect.NewRequest(&sealv1.CapabilitiesRequest{}))
 	if err != nil || len(res.Msg.GetPurposes()) != 3 {
 		t.Fatalf("capabilities: %v", err)
@@ -545,7 +548,8 @@ func TestAWSKMSIsLinked(t *testing.T) {
 	var stderr bytes.Buffer
 	code := run(context.Background(), []string{"serve", "--socket", filepath.Join(dir, "seal.sock"), "--installation", "example-a", "--scope", testScope,
 		"--caller", "10001=writer:project-a", "--key-driver", "awskms", "--kms-alias-prefix", "example/audit", "--kms-key", "log=alias/example-log",
-		"--store-driver", "socket", "--store-socket", filepath.Join(dir, "store.sock"), "--config-dir", erasedDir(t, 1)}, io.Discard, &stderr)
+		"--store-driver", "socket", "--store-socket", filepath.Join(dir, "store.sock"), "--config-dir", erasedDir(t, 1), "--no-recovery-key"},
+		io.Discard, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "aws kms: no AWS in the tests") {
 		t.Fatalf("exit %d, %q", code, stderr.String())
 	}
@@ -567,9 +571,12 @@ func TestUsage(t *testing.T) {
 				out = append(out, good[i], good[i+1])
 			}
 		}
+		if !slices.Contains(drop, "--no-recovery-key") {
+			out = append(out, "--no-recovery-key") // a flag with no value, so it is not in the pairs of good
+		}
 		return append(out, add...)
 	}
-	if _, err := parseServe(good, io.Discard); err != nil {
+	if _, err := parseServe(with(nil), io.Discard); err != nil {
 		t.Fatalf("the good flags: %v", err)
 	}
 	for name, tc := range map[string]struct {
@@ -612,6 +619,9 @@ func TestUsage(t *testing.T) {
 		"nobody as a caller":      {with(nil, "--caller", "65534=emitter:project-a"), "overflow uid"},
 		"a world bit":             {with(nil, "--socket-mode", "0662"), "every user"},
 		"a world read bit":        {with(nil, "--socket-mode", "0604"), "every user"},
+		"no recovery key, unsaid": {with([]string{"--no-recovery-key"}), "one of --recovery-key and --no-recovery-key is required"},
+		"said and not meant":      {with(nil, "--no-recovery-key=false"), "one of --recovery-key and --no-recovery-key is required"},
+		"a recovery key and none": {with(nil, "--recovery-key", "/tmp/recovery.pem"), "--recovery-key and --no-recovery-key are exclusive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stderr bytes.Buffer

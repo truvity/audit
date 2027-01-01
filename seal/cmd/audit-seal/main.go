@@ -13,7 +13,7 @@
 //	                 --config-dir DIR | --source-appconfig APP/ENV
 //	                 --key-driver software --key-dir DIR | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
 //	                 --store-driver dynamodb --dynamodb-table NAME | --store-driver socket --store-socket PATH
-//	                 [--recovery-key FILE]... [--require-recovery-key]
+//	                 --recovery-key FILE [--recovery-key FILE]... | --no-recovery-key
 //	audit-seal key-purposes   the declaration the key driver holds (the wrapping key and the log key), as JSON
 //	audit-seal wrapping-key   the host's own wrapping public key (SPKI PEM) to stdout and its recipient label to stderr, with the key
 //	                          driver's flags of serve; it makes no key
@@ -39,7 +39,7 @@
 // of the same user, no debug page, and no swap. It does not start when a step fails, and no flag skips one. wrapping-key does the same.
 //
 // Every data key the host makes is wrapped for its own wrapping key and for each recovery key of --recovery-key, a file with the public
-// half of a P-384 key (record 0045). A host with none says so at its start, and --require-recovery-key refuses such a start.
+// half of a P-384 key (record 0045). A start takes at least one of them or, for a test installation, --no-recovery-key, and then warns.
 //
 // Every wrap is a proven wrap: it says which seal host made it, and one that no listed host made does not open. The exit status is 0 on success, 1 on a failure, 2 on a usage error.
 package main
@@ -95,6 +95,10 @@ const (
 	noRecoveryKey    = "audit-seal has no recovery key: if the wrapping key is lost, no record can be opened"
 	recoveryKeyGiven = "a recovery key is given: new data keys are wrapped for it; data keys made before do not get it"
 )
+
+// recoveryChoice says what the two flags of the recovery keys mean, in the refusal of a start with neither or both.
+const recoveryChoice = "--recovery-key FILE names the public half of a key that opens the records when the wrapping key is lost, and " +
+	"--no-recovery-key says that this is a test installation whose records may be thrown away (record 0045)"
 
 // version is stamped at build time (-ldflags "-X main.version=..."); a build without it reports the module version.
 var version = ""
@@ -355,9 +359,10 @@ type serveFlags struct {
 	table       string
 	storeSocket string
 
-	// recoveryFiles are the files of the recovery keys (record 0045); requireRecovery refuses a start without one.
-	recoveryFiles   []string
-	requireRecovery bool
+	// recoveryFiles are the files of the recovery keys (record 0045); noRecovery says that there is none on purpose. A start takes
+	// exactly one of the two.
+	recoveryFiles []string
+	noRecovery    bool
 }
 
 // issuerFlag is the repeatable --issuer, and subjectFlag the repeatable --issuer-subject.
@@ -477,7 +482,8 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 		f.recoveryFiles = append(f.recoveryFiles, s)
 		return nil
 	})
-	fs.BoolVar(&f.requireRecovery, "require-recovery-key", false, "do not start without a --recovery-key: for a production host")
+	fs.BoolVar(&f.noRecovery, "no-recovery-key", false, "start without a recovery key, for a test installation whose records may be "+
+		"thrown away (this or --recovery-key; record 0045)")
 	fs.StringVar(&f.storeDriver, "store-driver", "", "the store of the wraps: dynamodb (linked) or socket (a driver beside this process) (required)")
 	fs.StringVar(&f.table, "dynamodb-table", "", "the DynamoDB table of the wraps (required with --store-driver dynamodb)")
 	fs.StringVar(&f.storeSocket, "store-socket", "", "the UNIX socket of the store driver (required with --store-driver socket)")
@@ -524,8 +530,11 @@ func parseServe(args []string, stderr io.Writer) (serveFlags, error) {
 	if n := len(f.recoveryFiles); n > seal.MaxRecoveryKeys {
 		add(seal.TooManyRecoveryKeys(n).Error())
 	}
-	if f.requireRecovery && len(f.recoveryFiles) == 0 {
-		add("--require-recovery-key: no --recovery-key is given, and a production seal host has at least one (record 0045)")
+	switch {
+	case len(f.recoveryFiles) == 0 && !f.noRecovery:
+		add("one of --recovery-key and --no-recovery-key is required: " + recoveryChoice)
+	case len(f.recoveryFiles) > 0 && f.noRecovery:
+		add("--recovery-key and --no-recovery-key are exclusive: " + recoveryChoice)
 	}
 	switch f.storeDriver {
 	case storeDynamo:

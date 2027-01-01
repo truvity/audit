@@ -51,7 +51,7 @@ func (e *listEnv) listArgs() []string {
 		"--issuer-subject", "cloud:" + emitterSub + "=" + emitterName,
 		"--caller", writerName + "=writer:project-a", "--caller", emitterName + "=emitter:project-c",
 		"--self", selfName, "--health-listen", e.health,
-		"--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock, "--config-dir", e.configDir}
+		"--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock, "--config-dir", e.configDir, "--no-recovery-key"}
 }
 
 // startList runs audit-seal serve with the list and waits until its health port answers and its listener accepts.
@@ -303,7 +303,7 @@ func TestIssuerListUsage(t *testing.T) {
 	}
 
 	// The socket refuses the list.
-	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", "/tmp/keys",
+	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--pseudonym-label", "project-c=example-pseudonym-v1", "--key-driver", "software", "--key-dir", "/tmp/keys", "--no-recovery-key",
 		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--config-dir", "/tmp/config", "--caller", "10001=writer:project-a"}
 	onSocket := func(extra ...string) []string { return append(append([]string(nil), sock...), extra...) }
 	for _, tc := range []usageCase{

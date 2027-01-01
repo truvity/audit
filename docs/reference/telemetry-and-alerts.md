@@ -90,7 +90,7 @@ Built: what `audit-seal` says of its recovery keys at every start ([recovery key
 
 | Level | `msg` | Other members | When |
 |---|---|---|---|
-| `WARN` | `audit-seal has no recovery key: if the wrapping key is lost, no record can be opened` | | Once at a start without `--recovery-key`. An installation in production alarms on it |
+| `WARN` | `audit-seal has no recovery key: if the wrapping key is lost, no record can be opened` | | Once at a start with `--no-recovery-key`. No production host has that flag, so an installation in production alarms on it |
 | `INFO` | `a recovery key is given: new data keys are wrapped for it; data keys made before do not get it` | `recipient`: the key's fingerprint, the block's recipient label. `file`: the file it came from | Once for each recovery key at a start |
 
 A start that is refused for its recovery keys says why on standard error and exits with a failure. Planned: the metric `audit.seal.recovery.keys`.

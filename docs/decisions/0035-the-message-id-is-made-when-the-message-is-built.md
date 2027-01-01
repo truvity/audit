@@ -1,6 +1,6 @@
 # 0035. The message id is made when the message is built
 
-Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): the bullet that says when the product makes the id.
+Status: accepted, 2026-12-10 (the owner's decision, 2026-12-10). Partly supersedes [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md): the bullet that says when the product makes the id. Partly superseded by [0046](0046-an-event-may-say-when-it-occurred.md): the id is made when the message is built.
 
 ## Context
 

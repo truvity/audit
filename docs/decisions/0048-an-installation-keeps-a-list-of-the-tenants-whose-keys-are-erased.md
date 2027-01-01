@@ -1,6 +1,6 @@
 # 0048. An installation keeps a list of the tenants whose keys are erased
 
-Status: proposed, 2026-12-31. It waits for the owner's confirmation. When accepted, it closes the open question of [0045](0045-every-data-key-has-a-recovery-key.md) about what a restore brings back, and adds a fifth kind to [0015](0015-configuration-kinds.md).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0045](0045-every-data-key-has-a-recovery-key.md): its open question about what a restore brings back is closed. Partly supersedes [0015](0015-configuration-kinds.md): there is a fifth kind, `AuditErasure`. Built in part: the kind, the refusals of the seal host and the writer, and `render --previous` are built; the caller that erases, the purge, the runbook of an exit and a tried restore are not (see [Built and planned](#built-and-planned)).
 
 ## Context
 

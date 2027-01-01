@@ -1,6 +1,6 @@
 # 0047. The products of one scope share a seal host and a reader, and each keeps its own writer
 
-Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): the audience of a project (C1), one writer for each seal host (C3), and a seal Deployment for each project (C4 and the chart). Partly supersedes [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the log key and the store of wraps of each project, and the installation's name. Partly supersedes [0037](0037-one-shared-audit-installation-for-each-vendor-and-customer.md): question 3, opening through each project's seal host. Partly supersedes [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the audience of a project, and exactly one writer. Not built yet (see [Built and planned](#built-and-planned)).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): the audience of a project (C1), one writer for each seal host (C3), and a seal Deployment for each project (C4 and the chart). Partly supersedes [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the log key and the store of wraps of each project, and the installation's name. Partly supersedes [0037](0037-one-shared-audit-installation-for-each-vendor-and-customer.md): question 3, opening through each project's seal host. Partly supersedes [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the audience of a project, and exactly one writer. Built in part: the seal host's rules are built; `Open` for the reader, the chart and the measurement of the limits are not (see [Built and planned](#built-and-planned)).
 
 ## The words
 
@@ -59,7 +59,7 @@ The keys no longer separate the projects of an installation, so the rules of the
 
 ### Built and planned
 
-Nothing is built yet: a seal host serves one project until then. Planned first: the roles with a project, the checks of `Seal`, `Sign` and `Mac`, both limits, the audience and the name. Planned after it: `Open` for the reader, the chart, and the measurement of the limits.
+Built with this record: the roles with a project, the checks of `Seal`, `Sign` and `Mac`, both limits, the audience and the name. Planned: `Open` for the reader, the chart, and the measurement of the limits.
 
 ## Consequences
 

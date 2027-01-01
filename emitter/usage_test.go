@@ -654,29 +654,33 @@ func TestUsageNames(t *testing.T) {
 	usage := func(customer, product, organisation string) error {
 		return validateUsage(&Usage{CustomerID: customer, ProductID: product, OrganizationID: &organisation, Uses: []Use{{Meter: "a", Amount: 1}}}, []Meter{{Name: "a"}})
 	}
+	// valid is the function a product calls; check is the emitter's own refusal. Both give the answer of the file.
 	for name, c := range map[string]struct {
 		values
+		valid func(v string) bool
 		check func(v string) error
 	}{
-		"meter": {f.Meter, func(v string) error {
+		"meter": {f.Meter, ValidMeter, func(v string) error {
 			return checkMeters("a.b", []Meter{{Name: v, Unit: "requests", Kind: MeterCount}})
 		}},
-		"unit":            {f.Unit, func(v string) error { return checkMeters("a.b", []Meter{{Name: "a", Unit: v, Kind: MeterCount}}) }},
-		"product_id":      {f.ProductID, func(v string) error { return usage("c", v, "o") }},
-		"customer_id":     {f.CustomerID, func(v string) error { return usage(v, "p", "o") }},
-		"organization_id": {f.CustomerID, func(v string) error { return usage("c", "p", v) }},
+		"unit": {f.Unit, ValidUnit, func(v string) error {
+			return checkMeters("a.b", []Meter{{Name: "a", Unit: v, Kind: MeterCount}})
+		}},
+		"product_id":      {f.ProductID, ValidProductID, func(v string) error { return usage("c", v, "o") }},
+		"customer_id":     {f.CustomerID, ValidCustomerID, func(v string) error { return usage(v, "p", "o") }},
+		"organization_id": {f.CustomerID, ValidCustomerID, func(v string) error { return usage("c", "p", v) }},
 	} {
 		if len(c.Accept) == 0 || len(c.Refuse) == 0 {
 			t.Fatalf("%s: no values", name)
 		}
-		for _, v := range c.Accept {
-			if err := c.check(v); err != nil {
-				t.Errorf("%s %q is refused: %v", name, v, err)
-			}
-		}
-		for _, v := range c.Refuse {
-			if c.check(v) == nil {
-				t.Errorf("%s %q is accepted", name, v)
+		for want, list := range map[bool][]string{true: c.Accept, false: c.Refuse} {
+			for _, v := range list {
+				if got := c.valid(v); got != want {
+					t.Errorf("%s %q: the exported check says %t, want %t", name, v, got, want)
+				}
+				if err := c.check(v); (err == nil) != want {
+					t.Errorf("%s %q: the emitter's refusal is %v, want accepted %t", name, v, err, want)
+				}
 			}
 		}
 	}

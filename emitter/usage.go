@@ -107,9 +107,31 @@ var pseudonymShapeRE = regexp.MustCompile(`p1\.[0-9]{6}\.[A-Za-z0-9_-]{22}`)
 // data too. A usage identifier is refused for it, as the writer refuses it; the records keep the e-mail shape of emailShaped.
 var usageAtRE = regexp.MustCompile(`[^@\s]+@[^@\s]+`)
 
-// checkIdent refuses a value that is not of the form, or that is the shape of an address or holds a pseudonym.
+// identOK reports whether s is of the form, is not the shape of an address and holds no pseudonym.
+func identOK(form *regexp.Regexp, s string) bool {
+	return form.MatchString(s) && !usageAtRE.MatchString(s) && !pseudonymShapeRE.MatchString(s)
+}
+
+// ValidCustomerID reports whether s may be the customer_id of a usage event, and so also the organization_id, which has the
+// same form: 1 to 128 characters of A-Z, a-z, 0-9 and "._:+=@~*-", with no "@" between two non-empty parts and no pseudonym
+// (record 0049). An absent organization_id is a nil Usage.OrganizationID; "" is not valid. The same corpus,
+// vectors/usage-names.json, runs through the Rust crate; so for ValidProductID, ValidMeter and ValidUnit.
+func ValidCustomerID(s string) bool { return identOK(payerRE, s) }
+
+// ValidProductID reports whether s may be the product_id of a usage event: a lower-case letter, then at most 62 of a-z, 0-9
+// and '-'. It is not the form of Config.Product.
+func ValidProductID(s string) bool { return identOK(usageProductRE, s) }
+
+// ValidMeter reports whether s may be the name of a meter: a lower-case letter, then at most 63 of a-z, 0-9, '_', '.' and
+// '-'. It says nothing about whether an action's row declares the meter.
+func ValidMeter(s string) bool { return meterRE.MatchString(s) }
+
+// ValidUnit reports whether s may be the unit of a meter: a lower-case letter, then at most 31 of a-z, 0-9 and '_'.
+func ValidUnit(s string) bool { return unitRE.MatchString(s) }
+
+// checkIdent refuses a value that identOK does not take.
 func checkIdent(form *regexp.Regexp, s, path string) error {
-	if !form.MatchString(s) || usageAtRE.MatchString(s) || pseudonymShapeRE.MatchString(s) {
+	if !identOK(form, s) {
 		return refusal.New(connect.CodeInvalidArgument, "schema", path)
 	}
 	return nil
@@ -327,14 +349,14 @@ func checkMeters(action string, meters []Meter) error {
 		bad := func(what string) error {
 			return fmt.Errorf("audit table: the meter %q of the action %q: %s", m.Name, action, what)
 		}
-		if !meterRE.MatchString(m.Name) {
+		if !ValidMeter(m.Name) {
 			return bad("the name is not a lower-case letter and at most 63 of a-z, 0-9, '_', '.' and '-'")
 		}
 		if seen[m.Name] {
 			return bad("it is twice in the row")
 		}
 		seen[m.Name] = true
-		if !unitRE.MatchString(m.Unit) {
+		if !ValidUnit(m.Unit) {
 			return bad("the unit is not a lower-case letter and at most 31 of a-z, 0-9 and '_'")
 		}
 		switch m.Kind {

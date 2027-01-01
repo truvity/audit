@@ -121,22 +121,41 @@ fn ident(s: &str) -> bool {
 }
 
 /// The form of a customer and an organisation: an `ident` without `/`, of at most 128 characters.
-pub(crate) fn payer(s: &str) -> bool {
+fn payer(s: &str) -> bool {
     id_of(s, 128, b"._:+=@~*-")
 }
 
 /// The form of a product.
-pub(crate) fn product(s: &str) -> bool {
+fn product(s: &str) -> bool {
     word_of(s, 63, b"-")
 }
 
-/// The form of a meter's name.
-pub(crate) fn meter_name(s: &str) -> bool {
+/// Whether `s` may be the `customer_id` of a usage event, and so also the `organization_id`, which has the same form: 1 to
+/// 128 characters of `A-Z`, `a-z`, `0-9` and `._:+=@~*-`, with no `@` between two non-empty parts and no pseudonym (record
+/// 0049). An absent `organization_id` is `None`; `""` is not valid. The same corpus, `vectors/usage-names.json`, runs
+/// through the Go package; so for [`valid_product_id`], [`valid_meter`] and [`valid_unit`].
+#[must_use]
+pub fn valid_customer_id(s: &str) -> bool {
+    ident_ok(payer, s)
+}
+
+/// Whether `s` may be the `product_id` of a usage event: a lower-case letter, then at most 62 of `a-z`, `0-9` and `-`. It
+/// is not the form of [`Config::product`](crate::Config::product).
+#[must_use]
+pub fn valid_product_id(s: &str) -> bool {
+    ident_ok(product, s)
+}
+
+/// Whether `s` may be the name of a meter: a lower-case letter, then at most 63 of `a-z`, `0-9`, `_`, `.` and `-`. It says
+/// nothing about whether an action's row declares the meter.
+#[must_use]
+pub fn valid_meter(s: &str) -> bool {
     word_of(s, 64, b"_.-")
 }
 
-/// The form of a meter's unit.
-pub(crate) fn unit(s: &str) -> bool {
+/// Whether `s` may be the unit of a meter: a lower-case letter, then at most 31 of `a-z`, `0-9` and `_`.
+#[must_use]
+pub fn valid_unit(s: &str) -> bool {
     word_of(s, 32, b"_")
 }
 
@@ -165,9 +184,14 @@ fn at_shaped(s: &str) -> bool {
     (1..b.len().saturating_sub(1)).any(|i| b[i] == b'@' && part(b[i - 1]) && part(b[i + 1]))
 }
 
-/// Refuses a value that is not of the form, or that is the shape of an address or holds a pseudonym.
-pub(crate) fn check_ident(form: fn(&str) -> bool, s: &str, path: &str) -> Result<()> {
-    if !form(s) || at_shaped(s) || pseudonym_shaped(s) {
+/// Whether s is of the form, is not the shape of an address and holds no pseudonym.
+fn ident_ok(form: fn(&str) -> bool, s: &str) -> bool {
+    form(s) && !at_shaped(s) && !pseudonym_shaped(s)
+}
+
+/// Refuses a value that [`ident_ok`] does not take.
+fn check_ident(form: fn(&str) -> bool, s: &str, path: &str) -> Result<()> {
+    if !ident_ok(form, s) {
         return Err(invalid("schema", path));
     }
     Ok(())
@@ -399,7 +423,7 @@ pub(crate) fn check_meters(action: &str, meters: &[Meter]) -> std::result::Resul
                 m.name
             )
         };
-        if !meter_name(m.name) {
+        if !valid_meter(m.name) {
             return Err(bad(
                 "the name is not a lower-case letter and at most 63 of a-z, 0-9, '_', '.' and '-'",
             ));
@@ -407,7 +431,7 @@ pub(crate) fn check_meters(action: &str, meters: &[Meter]) -> std::result::Resul
         if meters[..i].iter().any(|p| p.name == m.name) {
             return Err(bad("it is twice in the row"));
         }
-        if !unit(m.unit) {
+        if !valid_unit(m.unit) {
             return Err(bad(
                 "the unit is not a lower-case letter and at most 31 of a-z, 0-9 and '_'",
             ));

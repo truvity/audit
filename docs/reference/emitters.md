@@ -187,6 +187,19 @@ The emitter talks to atoom's [transport port](https://github.com/truvity/atoom/b
 
 The name a transport driver gives an emitter is `<component>@<scope>`, from the same two values as the emitter's configuration. It is also the actor of the emitter's records (`actor.user.uid`), and the writer refuses a record whose actor is another name than the sender's (but for a [verified caller](record-format.md#a-verified-workload-caller)). A host passes the function's result to its driver and never writes the name by hand: `SenderName(component, scope)` or `Emitter.SenderName()` in Go, `sender_name(component, scope)` or `Emitter::sender_name` in Rust. The emitter does not compare the name with the transport.
 
+## Check a name before you send it
+
+A product checks a name of a usage event with the emitter library, for example when a person types it, and keeps no copy of the pattern. Each function answers true or false, and is the check that the emitter itself makes.
+
+| Name | Go | Rust |
+|---|---|---|
+| `customer_id`, and `organization_id` too | `ValidCustomerID` | `valid_customer_id` |
+| `product_id` | `ValidProductID` | `valid_product_id` |
+| A meter's name | `ValidMeter` | `valid_meter` |
+| A meter's unit | `ValidUnit` | `valid_unit` |
+
+The forms are those of [0049](../decisions/0049-the-names-in-a-usage-event-have-one-form.md), tested with [`usage-names.json`](../../emitter/vectors/usage-names.json). A true answer is about the form alone: the emitter still refuses a meter that the action's row does not declare. An absent `organization_id` is left out, not sent empty.
+
 ## Test your messages in CI
 
 The emitter cannot know what the writer knows: the published catalogue and meters, and the sender name that your transport driver gives. So test both in the product's own CI, in any language, with [`audit-writer try`](../../writer/README.md#audit-writer-try), which judges by the writer's own checks and stores nothing.

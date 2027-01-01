@@ -46,7 +46,8 @@ pub fn refusal_kind(err: &ConnectError) -> RefusalKind {
             ErrorCode::Unavailable
             | ErrorCode::DeadlineExceeded
             | ErrorCode::Unknown
-            | ErrorCode::Canceled => RefusalKind::NoAnswer,
+            | ErrorCode::Canceled
+            | ErrorCode::Internal => RefusalKind::NoAnswer,
             _ => RefusalKind::AllRowsWait,
         },
         "bound" | "envelope" | "message_id" | "too_old" | "original_id" => RefusalKind::RowWrong,

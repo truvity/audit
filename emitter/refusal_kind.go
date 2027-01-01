@@ -33,7 +33,7 @@ func RefusalKindOf(err error) RefusalKind {
 	switch reason {
 	case "":
 		switch code {
-		case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeUnknown, connect.CodeCanceled:
+		case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeUnknown, connect.CodeCanceled, connect.CodeInternal:
 			return KindNoAnswer
 		}
 		return KindAllRowsWait

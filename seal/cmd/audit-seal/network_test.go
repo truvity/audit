@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -68,16 +69,21 @@ func newNetEnv(t *testing.T) *netEnv {
 	return e
 }
 
-// freeAddr is a loopback address that nothing listens on.
+// freeAddr is a loopback address that nothing listens on. The port is below the range that the system gives to outgoing connections and
+// to a listener on port 0 (32768 and up on Linux), so that no other test takes it before audit-seal listens on it.
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var err error
+	for range 100 {
+		addr := fmt.Sprintf("127.0.0.1:%d", 20000+rand.IntN(12000)) //nolint:gosec // G404: a port of a test, not a secret
+		var ln net.Listener
+		if ln, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr); err == nil {
+			_ = ln.Close()
+			return addr
+		}
 	}
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	return addr
+	t.Fatalf("no free port: %v", err)
+	return ""
 }
 
 // args are the flags of audit-seal serve on the network listener, with the callers.

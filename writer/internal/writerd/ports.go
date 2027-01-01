@@ -57,10 +57,10 @@ type LogDecl struct {
 	Origin string // the origin line of its checkpoints: <host>/<scope>/<project>/<kind>/<log>
 }
 
-// AuditCatalogue is what the writer reads of the project's AuditCatalogue: the action table of the newest release, with the
+// AuditCatalogue is what the writer reads of the project's AuditCatalogue: the action table, with the
 // schema of each action (docs/reference/action-table-and-catalogue.md).
 type AuditCatalogue struct {
-	Release string   // the newest release it covers: a semantic version, without "v"
+	Release string   // the release the table came from: a semantic version, without "v"; it decides nothing
 	Policy  uint32   // the version of the schema policy the documents were made to
 	Actions []string // metadata.event_code of every record the project may emit
 	// Schemas are the documents by file name: defs.schema.json and <action>.schema.json for each action.

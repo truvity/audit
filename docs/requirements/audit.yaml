@@ -1449,7 +1449,8 @@ requirements:
   statement: The writer MUST refuse a record whose release is newer than the release of its AuditCatalogue, and a record whose release is not a semantic version.
   rationale: The release identifies the action table, so a log needs no copy of it, and a record of an unknown release cannot be validated.
   level: MUST
-  status: partial
+  status: withdrawn
+  superseded_by: REQ-AUDIT-298
   owner: audit
   verification:
   - kind: integration-test
@@ -2875,3 +2876,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: every PG* variable is removed, other variables stay, and only their names are returned (TestThePGEnvironmentIsClearedBeforeTheLeaseConnects); PGSSLMODE is gone after the lease is built (TestTheLeaseRefusesAConnectionStringBelowVerifyFull)
+- id: REQ-AUDIT-298
+  area: AUDIT
+  statement: The writer MUST refuse a record for its release only when metadata.product.version is not a semantic version.
+  rationale: The action and its closed schema judge a record by what it holds, and a release compared beside them refused records that fit (record 0043).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a record of a release newer than the catalogue's that fits its schema is accepted and sealed, and one with an unknown action, an unknown member or a release that is missing or no version is refused (TestABatchOfRecordsTheCatalogueRefusesIsQuarantinedAndSealed)

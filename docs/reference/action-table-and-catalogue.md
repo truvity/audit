@@ -105,7 +105,7 @@ The catalogue is the table with its generated schemas, signed as one item of the
 
 | Part | Holds |
 |---|---|
-| `release` | The newest release it covers |
+| `release` | The release the table came from. It decides nothing ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)). |
 | `policy` | The version of the schema policy it was made to (1 today) |
 | `table` | The action table (planned; [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md) signs the action names, `actions`, until its generator moves) |
 | `action_meters` | The meters of each metered action, by name ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)). The writer refuses a usage event whose meter its action does not name. |
@@ -113,7 +113,7 @@ The catalogue is the table with its generated schemas, signed as one item of the
 
 **The policy of the schemas** keeps both validation engines in agreement. A schema may use only a closed list of keywords, `$ref` to the shared definitions only, one grammar for patterns, nesting of combinators at most three deep, and at most 4000 schema objects visited in the worst case for one record (the heaviest real record visits 885). A reader refuses a catalogue with a higher policy version.
 
-**Validation by the writer.** It validates each record against the schema of its action in `default`, refuses a record whose `metadata.product.version` is newer than `release` or is not a version, gives each validation five seconds, and refuses only a record that times out three times in one process.
+**Validation by the writer.** It validates each record against the schema of its action in `default`, refuses a record whose `metadata.product.version` is not a semantic version (it does not compare it with `release`), gives each validation five seconds, and refuses only a record that times out three times in one process.
 
 ## Conformance vectors
 
@@ -127,7 +127,7 @@ One set of vectors runs through the Go, Rust and TypeScript validators, and the 
 | Record vectors | Canonical forms of whole records |
 | JCS vectors and the RFC 8785 corpus | The inputs and outputs of the canonicalisation tests of the RFC's author, unchanged (Apache-2.0), with the canonical text that both languages must produce. A byte that changes in the differential file is a changed record hash and needs a decision, not a regeneration. |
 | Merkle vectors | RFC 6962 trees, for the Go, Rust and Python implementations |
-| Semver vectors | Release comparison |
+| Semver vectors | The releases a record and a catalogue may name |
 
 The corpus files are Anders Rundgren's `testdata` of the JSON Canonicalization Scheme, kept as copies with their licence. The sets that hold for every product (the record, JCS, schema-policy and semver vectors and the corpus) are in [`emitter/vectors/`](../../emitter/README.md#the-vectors), with the example product `example`. The sets of one product's table (its action, domain and schema vectors) stay with the product: sluis's are in sluis. The Merkle vectors moved here with the writer, into the same directory.
 

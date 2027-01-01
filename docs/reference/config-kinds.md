@@ -65,7 +65,7 @@ One document for each project, with one item, `default` (a singleton). The field
 
 | Field | Holds | Rule |
 |---|---|---|
-| `release` | The newest release it covers | A semantic version without a `v` |
+| `release` | The release the table came from. It decides nothing ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)). | A semantic version without a `v` |
 | `policy` | The version of the schema policy ([action table and catalogue](action-table-and-catalogue.md#the-catalogue)) | At least 1. A reader refuses a version it does not know. |
 | `actions` | The action names, `metadata.event_code` of every record the project may emit | At least one, each once: two or more words joined by dots. A word starts with a lower-case letter and holds lower-case letters, digits, `_`, and single `-` inside it (never at its start or end), so `url-shortener.link.create` is an action. |
 | `schemas` | The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, each a `name` and its `json` | One for each action and the definitions, and nothing else. Each is a JSON object. Whether they compile is the writer's check. |

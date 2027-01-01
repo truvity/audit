@@ -283,7 +283,7 @@ func (s *Server) Init(ctx context.Context) error {
 		return errors.New("auditlog: the usage log needs an origin of its own") // REQ-AUDIT-126: a checkpoint names its log
 	}
 
-	actions, release, schemas, err := compileCatalogue(cat)
+	actions, schemas, err := compileCatalogue(cat)
 	if err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func (s *Server) Init(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("meter: %w", err)
 	}
-	s.chk = checker{scope: s.cfg.Scope, project: s.project, release: release, actions: actions, schemas: schemas, running: new(atomic.Int32),
+	s.chk = checker{scope: s.cfg.Scope, project: s.project, actions: actions, schemas: schemas, running: new(atomic.Int32),
 		actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
 
 	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
@@ -317,25 +317,25 @@ func (s *Server) Init(ctx context.Context) error {
 // the schemas compiled. A host checks a set of documents with it before it applies the set, so that a catalogue the writer
 // would refuse at a start never replaces the one in force.
 func CheckCatalogue(cat AuditCatalogue) error {
-	_, _, _, err := compileCatalogue(cat)
+	_, _, err := compileCatalogue(cat)
 	return err
 }
 
-// compileCatalogue checks an AuditCatalogue and returns its actions, its release with a "v", and its compiled schemas.
-func compileCatalogue(cat AuditCatalogue) (catalogue, string, *audit.Schemas, error) {
+// compileCatalogue checks an AuditCatalogue and returns its actions and its compiled schemas. Its release must be a
+// semantic version and is not used further (record 0043).
+func compileCatalogue(cat AuditCatalogue) (catalogue, *audit.Schemas, error) {
 	actions := catalogue{}
 	for _, a := range cat.Actions {
 		actions[a] = struct{}{}
 	}
 	if len(actions) == 0 {
-		return nil, "", nil, errors.New("auditcatalogue: no action")
+		return nil, nil, errors.New("auditcatalogue: no action")
 	}
-	release := "v" + cat.Release
 	if !audit.ValidRelease(cat.Release) {
-		return nil, "", nil, errors.New("auditcatalogue: release is not a semantic version")
+		return nil, nil, errors.New("auditcatalogue: release is not a semantic version")
 	}
 	if cat.Policy == 0 || cat.Policy > audit.PolicyVersion {
-		return nil, "", nil, errors.New("auditcatalogue: policy is not one this writer reads (it needs a newer writer, or the catalogue names none)")
+		return nil, nil, errors.New("auditcatalogue: policy is not one this writer reads (it needs a newer writer, or the catalogue names none)")
 	}
 	files := map[string]string{}
 	for name, doc := range cat.Schemas {
@@ -343,14 +343,14 @@ func compileCatalogue(cat AuditCatalogue) (catalogue, string, *audit.Schemas, er
 	}
 	for a := range actions {
 		if _, ok := files[a+".schema.json"]; !ok {
-			return nil, "", nil, errors.New("auditcatalogue: an action has no schema")
+			return nil, nil, errors.New("auditcatalogue: an action has no schema")
 		}
 	}
 	schemas, err := audit.ParseSchemas(files)
 	if err != nil {
-		return nil, "", nil, errors.New("auditcatalogue: the schemas do not compile")
+		return nil, nil, errors.New("auditcatalogue: the schemas do not compile")
 	}
-	return actions, release, schemas, nil
+	return actions, schemas, nil
 }
 
 // Check reads what a start reads, without writing anything: the documents, the log key, the lease store's durability and the

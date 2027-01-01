@@ -8,7 +8,7 @@ import (
 )
 
 func testChecker() checker {
-	return checker{scope: "dev", project: testProject, release: "v0.0.0", actions: catalogue{"key.sign": {}}, schemas: openSchemas("key.sign")}
+	return checker{scope: "dev", project: testProject, actions: catalogue{"key.sign": {}}, schemas: openSchemas("key.sign")}
 }
 
 // validRecord is a record of the form the emitter makes (the emitter module), as a map the tests change one field of.

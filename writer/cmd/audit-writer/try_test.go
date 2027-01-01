@@ -62,6 +62,7 @@ type product struct {
 	region        string         // a member the schema takes
 	extra         map[string]any // members it does not
 	meter         string         // a use of this meter; none when empty
+	original      string         // the original_id of a repair; none when empty
 }
 
 // delivery is a message of the real Go emitter as one line of the input, with the sender name given.
@@ -87,7 +88,8 @@ func delivery(t *testing.T, p product, sender string) string {
 		t.Fatal(err)
 	}
 	ev := audit.Event{Action: audit.Action{Name: tryAction, ClassUID: 6003, ActivityID: 99, ActivityName: "Create"},
-		Status: audit.StatusSuccess, Tenant: tryTenant, Caller: "signer", Operation: "Create", ProductObject: map[string]any{}}
+		Status: audit.StatusSuccess, Tenant: tryTenant, Caller: "signer", Operation: "Create", ProductObject: map[string]any{},
+		OriginalID: p.original}
 	if p.region != "" {
 		ev.ProductObject["region"] = p.region
 	}
@@ -201,6 +203,44 @@ func TestTryJudgesTheMessagesOfTheGoEmitter(t *testing.T) {
 // Every answer and the summary say that nothing was stored, in both forms, and neither holds a value of a record.
 //
 // verifies: REQ-AUDIT-312, REQ-AUDIT-313, REQ-AUDIT-316
+// verifies: REQ-AUDIT-350
+//
+// try takes a repair against a catalogue that closes the product object and does not name original_id, and refuses a
+// malformed one at the member, of the record and of a usage event.
+func TestTryJudgesARepair(t *testing.T) {
+	d := tryDocuments(t)
+	original := audit.NewUUIDv7(time.Now().Add(-20 * 24 * time.Hour))
+	good := delivery(t, product{meter: tryMeter, original: original}, "key@dev")
+	if code, out := try(t, good+"\n", tryArgs(d)...); code != exitOK {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	var dl transportv1alpha1.Delivery
+	if err := protojson.Unmarshal([]byte(good), &dl); err != nil {
+		t.Fatal(err)
+	}
+	// The version digit of the id: 7 becomes 4. The record comes before the usage events in the payload.
+	bad := []byte(original[:14] + "4" + original[15:])
+	for name, c := range map[string]struct {
+		payload      []byte
+		reason, path string
+	}{
+		"in the record": {bytes.Replace(dl.GetMessage().GetPayload(), []byte(original), bad, 1), "schema", "unmapped.example.original_id"},
+		"in the usage event": {func() []byte {
+			p := bytes.Clone(dl.GetMessage().GetPayload())
+			copy(p[bytes.LastIndex(p, []byte(original)):], bad)
+			return p
+		}(), "usage", "usage[0].data.original_id"},
+	} {
+		code, out := try(t, line(t, "key@dev", dl.GetMessage().GetId(), c.payload)+"\n", tryArgs(d)...)
+		if code != exitFailure || !strings.Contains(out, "would be refused: reason "+c.reason+", path "+c.path+" ") {
+			t.Errorf("%s: exit %d:\n%s", name, code, out)
+		}
+		if strings.Contains(out, string(bad)) {
+			t.Errorf("%s: the output holds the value", name)
+		}
+	}
+}
+
 func TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue(t *testing.T) {
 	d := tryDocuments(t)
 	input := delivery(t, product{meter: tryMeter, region: "region-4e1d"}, "key@dev") + "\n" +

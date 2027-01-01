@@ -43,6 +43,8 @@ This also covers a call with a missing field. The `seal` block reads an `Erase` 
 - The writer asks the seal host and reads no list. It remembers the answer until it is started again.
 - **An emitter that must name a person of such a tenant fails to do so,** as it does when the seal host refuses it for any other reason.
 
+Note (2027-01-01): the writer knows the tenant of a refused message from its record. It reads a record that does not parse as one (a duplicate key, a float, a break in the JSON) as far as the JSON goes. When no tenant can be read (an envelope that does not split, a break before `metadata.tenant_uid`), or the record names two different tenants there, the message is sealed under the scope's own key, which is never erased.
+
 ### Built and planned
 
 Built with this record: the kind and its checks, the seal host's refusal, the writer's refusal, and `--previous`. Planned: the caller that erases, the purge of the index and of the reader by the same list, the runbook of an exit, and a restore that is tried with an erased tenant.

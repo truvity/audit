@@ -13,7 +13,7 @@
 # and a smoke Rust crate against the git tag. `attest` makes a provenance attestation of the files of the candidate (GitHub artifact attestations,
 # keyless): it is the one job with an id-token for that, and it holds no other write permission. `release` has the only write permission over
 # contents and packages, builds nothing, holds every file to the evidence of the candidate (tools/release/check-dist.sh, evidence.sh verify), pushes
-# the images (the executables of the tarballs, byte for byte, in a distroless base; tools/release/images.sh) to ghcr.io/truvity/<program>:X.Y.Z,
+# the images (the executables of the tarballs, byte for byte, in a distroless base; tools/release/images.sh) to ghcr.io/truvity/audit/images/<program>:X.Y.Z,
 # checks that every image can be pulled with no credential, makes the SBOMs of the images, publishes the GitHub release as a draft first with every
 # asset, makes it public only when its checks pass, and then checks that the published release is immutable (tools/release/publish.sh; fails the job
 # if it is not).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The OCI images of the programs, built from the executables of the tarballs of a release directory (the bytes the candidate built), one
-# image for each row of tools/release/binaries.tsv, named ghcr.io/truvity/<id> and tagged <version> (no `latest`, no floating tag).
+# image for each row of tools/release/binaries.tsv, named ghcr.io/truvity/audit/images/<id> and tagged <version> (no `latest`, no floating tag).
 # Copied from atoom's tools/release/images.sh, with the names of this repository:
 #
 #   tools/release/images.sh context <directory> <version>               render the build contexts into dist/images/<id>/
@@ -9,7 +9,7 @@
 #   tools/release/images.sh check-public <list>                         pull every image of the list by digest with no credential
 #   tools/release/images.sh sboms <list> <directory>                    an SPDX SBOM of every image of the list, from the registry (syft)
 #
-# `push` writes dist/release-images.txt, `<registry>/<id>:<version>@sha256:<digest>` one a line. The registry is ghcr.io/truvity unless
+# `push` writes dist/release-images.txt, `<registry>/<id>:<version>@sha256:<digest>` one a line. The registry is ghcr.io/truvity/audit/images unless
 # AUDIT_REGISTRY or the argument says otherwise (the rehearsal pushes to a throw-away registry on a loopback port). An image that is already
 # in the registry under this tag is kept if its revision label is this commit (a run of the same release that failed after the push, run
 # again) and refused otherwise: a tag is never moved. Each image carries a BuildKit provenance attestation (mode max). Nothing is built here
@@ -93,7 +93,7 @@ revision_of() {
 }
 
 push() {
-    local dist=$1 version=$2 registry=${3:-${AUDIT_REGISTRY:-ghcr.io/truvity}} id ref bld meta digest commit have platforms
+    local dist=$1 version=$2 registry=${3:-${AUDIT_REGISTRY:-ghcr.io/truvity/audit/images}} id ref bld meta digest commit have platforms
     platforms=$(for a in $(release_arches); do printf 'linux/%s,' "$a"; done)
     platforms=${platforms%,}
     commit=$(git rev-parse HEAD)

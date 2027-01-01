@@ -11,6 +11,15 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - **Update the process that serves the emitter service first, then the product.** A serving process older than the field `pseudonym` refuses it as `unknown_field`. The writer needs no update: it takes such a record, which holds the pseudonym in the same place as before. A product that does not use the field needs no change in the service.
 - **A subject with neither a value nor a pseudonym is now refused at the path `subject`.** Before, the path was `subject.value`.
 - **Rust:** `Subject` has the new field `pseudonym`. A struct literal of `Subject` needs `..Subject::default()`.
+- **The images have new addresses.** All artifacts of the organisation get one form of address, `<registry>/<owner>/<project>/images/<component>`.
+
+  | Old | New |
+  | --- | --- |
+  | `ghcr.io/truvity/audit-config` | `ghcr.io/truvity/audit/images/audit-config` |
+  | `ghcr.io/truvity/audit-seal` | `ghcr.io/truvity/audit/images/audit-seal` |
+  | `ghcr.io/truvity/audit-writer` | `ghcr.io/truvity/audit/images/audit-writer` |
+
+  Older versions stay at the old address and are not copied to the new one. If you pin or mirror an image by its address, change the address when you change the version.
 
 ### Added
 

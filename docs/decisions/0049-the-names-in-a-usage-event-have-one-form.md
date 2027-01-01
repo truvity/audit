@@ -1,6 +1,6 @@
 # 0049. The names in a usage event have one form in every program
 
-Status: proposed, 2026-12-31. It waits for the owner's confirmation. When accepted, it narrows the forms of [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md), [0022](0022-the-usage-envelope.md) and [0023](0023-the-fields-of-the-configuration-kinds.md).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0021](0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): the forms of `customer_id`, `product_id` and `organization_id` are narrower. Partly supersedes [0022](0022-the-usage-envelope.md): the forms of the names in a usage event are narrower. Partly supersedes [0023](0023-the-fields-of-the-configuration-kinds.md): the forms of a meter's name and unit in a `Meter` document are narrower. Built.
 
 ## Context
 

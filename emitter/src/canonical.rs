@@ -59,21 +59,31 @@ fn check_profile(v: &Value, path: &str, depth: usize) -> Result<()> {
         }
         Value::Array(a) => {
             for (i, e) in a.iter().enumerate() {
-                check_profile(e, &format!("{path}[{i}]"), depth + 1)?;
+                check_profile(e, &below(path, &format!("[{i}]")), depth + 1)?;
             }
         }
         Value::Object(m) => {
             let mut members: Vec<(&String, &Value)> = m.iter().collect();
             members.sort_by(|a, b| a.0.cmp(b.0));
-            for (k, e) in members {
+            for (_, e) in members {
+                // A member name is not shown: there is no schema here that could tell a declared name from one that is data.
                 let p = if path.is_empty() {
-                    k.clone()
+                    "*".to_owned()
                 } else {
-                    format!("{path}.{k}")
+                    below(path, ".*")
                 };
                 check_profile(e, &p, depth + 1)?;
             }
         }
     }
     Ok(())
+}
+
+/// The path of what stands under `path`: nothing is added to one that has ended at a member name, `*`.
+fn below(path: &str, segment: &str) -> String {
+    if path.ends_with('*') {
+        path.to_owned()
+    } else {
+        format!("{path}{segment}")
+    }
 }

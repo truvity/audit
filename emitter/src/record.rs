@@ -293,38 +293,39 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
     if ev.product_object.contains_key(LOST_KEY) {
         return Err(invalid("schema", &format!("{root}.{LOST_KEY}")));
     }
-    check_object(&ev.product_object, &root, 0)
+    // A member name of the product object is the caller's own, so no refusal shows one: the path ends at `*`.
+    check_object(&ev.product_object, &format!("{root}.*"), 0)
 }
 
 /// Admits only the types of `Event::product_object`: strings, booleans, integers within +-(2^53-1),
-/// lists of strings and nested objects; bounded, with no e-mail shape in any string.
+/// lists of strings and nested objects; bounded, with no e-mail shape in any string. `path` is the one that every
+/// refusal has, whichever member and however deep.
 fn check_object(m: &Map<String, Value>, path: &str, depth: usize) -> Result<()> {
     if depth > MAX_DEPTH {
         return Err(invalid("bound", path));
     }
     for (k, v) in m {
-        let p = format!("{path}.{k}");
-        bound(k, &p)?;
+        bound(k, path)?;
         match v {
-            Value::String(s) => check_text(s, &p)?,
+            Value::String(s) => check_text(s, path)?,
             Value::Bool(_) => {}
             Value::Number(n) => match n.as_i64() {
                 Some(i) if (-MAX_SAFE_INT..=MAX_SAFE_INT).contains(&i) => {}
-                Some(_) => return Err(invalid("bound", &p)),
+                Some(_) => return Err(invalid("bound", path)),
                 // Above i64::MAX is above the bound; anything else is a float.
-                None if n.is_u64() => return Err(invalid("bound", &p)),
-                None => return Err(invalid("schema", &p)),
+                None if n.is_u64() => return Err(invalid("bound", path)),
+                None => return Err(invalid("schema", path)),
             },
             Value::Array(items) => {
-                for (i, e) in items.iter().enumerate() {
+                for e in items {
                     match e {
-                        Value::String(s) => check_text(s, &format!("{p}[{i}]"))?,
-                        _ => return Err(invalid("schema", &p)),
+                        Value::String(s) => check_text(s, path)?,
+                        _ => return Err(invalid("schema", path)),
                     }
                 }
             }
-            Value::Object(o) => check_object(o, &p, depth + 1)?,
-            Value::Null => return Err(invalid("schema", &p)),
+            Value::Object(o) => check_object(o, path, depth + 1)?,
+            Value::Null => return Err(invalid("schema", path)),
         }
     }
     Ok(())

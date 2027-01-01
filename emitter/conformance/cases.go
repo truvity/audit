@@ -289,10 +289,10 @@ func productObjectCase(ctx context.Context, k *Kit) error {
 		reason string
 		field  string
 	}{
-		{"a value with no member set", object("x", &pb.ProductValue{}), connect.CodeInvalidArgument, "schema", "unmapped.kit.x"},
-		{"an integer past 2^53-1", object("x", &pb.ProductValue{Kind: &pb.ProductValue_IntValue{IntValue: 1 << 60}}), connect.CodeInvalidArgument, "bound", "unmapped.kit.x"},
+		{"a value with no member set", object("x", &pb.ProductValue{}), connect.CodeInvalidArgument, "schema", "unmapped.kit.*"},
+		{"an integer past 2^53-1", object("x", &pb.ProductValue{Kind: &pb.ProductValue_IntValue{IntValue: 1 << 60}}), connect.CodeInvalidArgument, "bound", "unmapped.kit.*"},
 		{"the member lost", object("lost", &pb.ProductValue{Kind: &pb.ProductValue_BoolValue{BoolValue: true}}), connect.CodeInvalidArgument, "schema", "unmapped.kit.lost"},
-		{"an e-mail shape in a string", object("x", &pb.ProductValue{Kind: &pb.ProductValue_StringValue{StringValue: "a@b.example"}}), connect.CodeInvalidArgument, "schema", "unmapped.kit.x"},
+		{"an e-mail shape in a string", object("x", &pb.ProductValue{Kind: &pb.ProductValue_StringValue{StringValue: "a@b.example"}}), connect.CodeInvalidArgument, "schema", "unmapped.kit.*"},
 	} {
 		_, err := k.Client.EmitRequired(ctx, connect.NewRequest(&pb.EmitRequiredRequest{Event: c.e}))
 		if e := refused(c.what, err, c.code, c.reason, c.field); e != nil {

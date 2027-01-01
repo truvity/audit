@@ -880,7 +880,8 @@ func validateEvent(ev Event, product string) error {
 	if _, taken := ev.ProductObject[lostKey]; taken {
 		return refusal.New(connect.CodeInvalidArgument, "schema", root+"."+lostKey)
 	}
-	return checkObject(ev.ProductObject, root, 0)
+	// A member name of the product object is the caller's own, so no refusal shows one: the path ends at "*".
+	return checkObject(ev.ProductObject, root+".*", 0)
 }
 
 // emailRE is the e-mail shape of record 0004 ("A record never carries ... an e-mail address"). It is deliberately broad:
@@ -908,39 +909,39 @@ func SourceName(s string) bool {
 
 func emailShaped(s string) bool { return emailRE.MatchString(s) }
 
-// checkObject admits only the types of Event.ProductObject, bounded, with no e-mail shape in any string.
+// checkObject admits only the types of Event.ProductObject, bounded, with no e-mail shape in any string. path is the one that
+// every refusal has, whichever member and however deep.
 func checkObject(m map[string]any, path string, depth int) error {
 	if depth > maxDepth {
 		return refusal.New(connect.CodeInvalidArgument, "bound", path)
 	}
 	for k, v := range m {
-		p := path + "." + k
-		if err := bound(k, p); err != nil {
+		if err := bound(k, path); err != nil {
 			return err
 		}
 		switch x := v.(type) {
 		case string:
-			if err := checkText(x, p); err != nil {
+			if err := checkText(x, path); err != nil {
 				return err
 			}
 		case bool:
 		case int64:
 			if x > maxSafeInt || x < -maxSafeInt {
-				return refusal.New(connect.CodeInvalidArgument, "bound", p)
+				return refusal.New(connect.CodeInvalidArgument, "bound", path)
 			}
 		case []string:
-			for i, s := range x {
-				if err := checkText(s, p+"["+strconv.Itoa(i)+"]"); err != nil {
+			for _, s := range x {
+				if err := checkText(s, path); err != nil {
 					return err
 				}
 			}
 		case map[string]any:
-			if err := checkObject(x, p, depth+1); err != nil {
+			if err := checkObject(x, path, depth+1); err != nil {
 				return err
 			}
 		default:
-			// A float, an int of another width, nil, a slice of another type: refused by name of the field.
-			return refusal.New(connect.CodeInvalidArgument, "schema", p)
+			// A float, an int of another width, nil, a slice of another type.
+			return refusal.New(connect.CodeInvalidArgument, "schema", path)
 		}
 	}
 	return nil

@@ -741,7 +741,7 @@
     "x": 1.5
    },
    "reason": "schema",
-   "path": "unmapped.example.x"
+   "path": "unmapped.example.*"
   },
   {
    "name": "an integer above 2^53-1",
@@ -751,7 +751,7 @@
     }
    },
    "reason": "bound",
-   "path": "unmapped.example.deep.n"
+   "path": "unmapped.example.*"
   },
   {
    "name": "an integer below -(2^53-1)",
@@ -759,7 +759,7 @@
     "n": -9007199254740992
    },
    "reason": "bound",
-   "path": "unmapped.example.n"
+   "path": "unmapped.example.*"
   },
   {
    "name": "an e-mail shape",
@@ -767,7 +767,7 @@
     "who": "alice@example.com"
    },
    "reason": "schema",
-   "path": "unmapped.example.who"
+   "path": "unmapped.example.*"
   },
   {
    "name": "an e-mail shape in a list",
@@ -778,7 +778,7 @@
     ]
    },
    "reason": "schema",
-   "path": "unmapped.example.l[1]"
+   "path": "unmapped.example.*"
   },
   {
    "name": "a string of 1025 bytes",
@@ -789,7 +789,7 @@
     }
    },
    "reason": "bound",
-   "path": "unmapped.example.s"
+   "path": "unmapped.example.*"
   },
   {
    "name": "a list of numbers",
@@ -800,7 +800,7 @@
     ]
    },
    "reason": "schema",
-   "path": "unmapped.example.l"
+   "path": "unmapped.example.*"
   },
   {
    "name": "a null",
@@ -808,7 +808,7 @@
     "n": null
    },
    "reason": "schema",
-   "path": "unmapped.example.n"
+   "path": "unmapped.example.*"
   }
  ],
  "accepted": [

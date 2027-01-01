@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
@@ -69,7 +70,7 @@ func profileJSON(b *bytes.Buffer, v any, path string, depth int) error {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			if err := writeText(b, s, path+"["+strconv.Itoa(i)+"]"); err != nil {
+			if err := writeText(b, s, below(path, "["+strconv.Itoa(i)+"]")); err != nil {
 				return err
 			}
 		}
@@ -80,7 +81,7 @@ func profileJSON(b *bytes.Buffer, v any, path string, depth int) error {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			if err := profileJSON(b, e, path+"["+strconv.Itoa(i)+"]", depth+1); err != nil {
+			if err := profileJSON(b, e, below(path, "["+strconv.Itoa(i)+"]"), depth+1); err != nil {
 				return err
 			}
 		}
@@ -91,9 +92,10 @@ func profileJSON(b *bytes.Buffer, v any, path string, depth int) error {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			p := path + "." + k
-			if path == "" {
-				p = k
+			// A member name is not shown: Canonical has no schema that could tell a declared name from one that is data.
+			p := "*"
+			if path != "" {
+				p = below(path, ".*")
 			}
 			if !utf8.ValidString(k) {
 				return refusal.New(connect.CodeInvalidArgument, "schema", path)
@@ -112,6 +114,14 @@ func profileJSON(b *bytes.Buffer, v any, path string, depth int) error {
 		return refusal.New(connect.CodeInvalidArgument, "schema", path)
 	}
 	return nil
+}
+
+// below is the path of what stands under path: nothing is added to one that has ended at a member name, "*".
+func below(path, segment string) string {
+	if strings.HasSuffix(path, "*") {
+		return path
+	}
+	return path + segment
 }
 
 func writeInt(b *bytes.Buffer, n int64, path string) error {

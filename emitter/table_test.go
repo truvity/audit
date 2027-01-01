@@ -211,7 +211,12 @@ func TestAVerifiedWorkloadCallerIsTheActorAndTheIssuerIsAnOptionalMember(t *test
 			if r, _ := refusal.Reason(err); err == nil || r != "schema" || !errors.As(err, &ce) || ce.Code() != connect.CodeInvalidArgument {
 				t.Fatalf("err = %v", err)
 			}
-			if p, _ := refusal.FieldPath(err); p != "unmapped.example.issuer" {
+			// An e-mail shape is refused before the schema, by the check of the product object, which shows no member name.
+			want := "unmapped.example.issuer"
+			if name2 == "an issuer that is e-mail" {
+				want = "unmapped.example.*"
+			}
+			if p, _ := refusal.FieldPath(err); p != want {
 				t.Errorf("path = %q", p)
 			}
 			if strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "an issuer") {

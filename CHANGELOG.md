@@ -4,6 +4,45 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.31.0 - 2027-01-01
+
+One version for the whole repository: every library is tagged 0.31.0, changed or not.
+
+Libraries that changed since v0.30.1:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+**Breaking for an installation of `audit-seal`: it writes and opens proven wraps alone, and it protects its memory or does not start.** See the Upgrade below. Nothing changes in the Go and Rust interfaces of audit itself. A program that also uses atoom moves it to v0.44.0 in the same step.
+
+**atoom v0.44.0 is a security fix: please update.**
+
+### Upgrade (breaking)
+
+- **A wrap of the older form is never opened.** `audit-seal` of this release does not open a data key that an earlier release wrapped, and no flag changes that. Start with an empty wraps table. An installation that has records it must still read stays at v0.30.1 until it has read them.
+- **Never run a seal host of an earlier release beside one of this release on the same wraps table.**
+- **`audit-seal serve` needs memory that is not swapped out.** In a container without the right to lock memory it starts when the node has no swap, or when the pod's cgroup allows none. On a machine with swap, start it with an unlimited locked memory (`ulimit -l unlimited`, or `LimitMEMLOCK=infinity` in a systemd unit). The line `audit-seal is protected` names the way it found (`memory_path`).
+- **Not for production records yet.** A production seal host needs a recovery key first ([record 0045](docs/decisions/0045-every-data-key-has-a-recovery-key.md)), and this release has no setting for one. Use it with records that may be thrown away.
+- **One writer serves one product.** The project in the writer's settings and documents must equal the product name in the records. This is not new; the pages say it now.
+
+### Security
+
+- **atoom v0.44.0 in every Go module and in the Rust emitter** (was v0.27.1).
+- **Proven wraps.** A wrap says which seal host made it. Somebody who can write to the wraps table, and nothing else, cannot plant a data key of their own there.
+- **`audit-seal` protects its memory before it opens a key:** no core file, no reading by another process of the same user, no debug page, no swap. It does not start when a step fails, and it stops if swap appears later.
+
+### Changed
+
+- **The writer no longer compares the release in a record with the release of the catalogue** ([record 0043](docs/decisions/0043-the-writer-does-not-compare-releases.md)). It judges a record by its action and its schema, so an older or newer release of a product does not send records to quarantine while it rolls out. A release that is not a semantic version is still refused, with the reason `release`.
+
+### Added
+
+- **Alert rules to load before the first message**, in `deploy/alerts/`: for the writer's log, the seal host's log, the queue and the writer itself. Among others they report a refused message, a message that no transport driver wrote, a stream that fills up, a wrap that did not prove its maker, and a writer that is gone. The [telemetry reference](docs/reference/telemetry-and-alerts.md) lists them.
+- **A runbook for a queue of 14 days** and the outbox in [the outage runbook](docs/runbooks/writer-or-witness-outage.md).
+- **The bytes of an entry, with fixed examples**, in [the record format](docs/reference/record-format.md), for somebody who writes a reader of their own.
+- **Records [0044](docs/decisions/0044-the-consumption-stream-goes-when-the-reader-gives-usage-totals.md) and [0045](docs/decisions/0045-every-data-key-has-a-recovery-key.md)**: decided, not built in this release.
+
 ## v0.30.1 - 2026-12-25
 
 One version for the whole repository: every library is tagged 0.30.1, changed or not.

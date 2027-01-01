@@ -4,6 +4,20 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## Unreleased
+
+### Upgrade
+
+- **Update the process that serves the emitter service first, then the product.** A serving process older than the field `pseudonym` refuses it as `unknown_field`. The writer needs no update: it takes such a record, which holds the pseudonym in the same place as before. A product that does not use the field needs no change in the service.
+- **A subject with neither a value nor a pseudonym is now refused at the path `subject`.** Before, the path was `subject.value`.
+- **Rust:** `Subject` has the new field `pseudonym`. A struct literal of `Subject` needs `..Subject::default()`.
+
+### Added
+
+- **A caller may send a ready pseudonym in place of a person's identifier** ([record 0054](docs/decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): `Subject.Pseudonym` in Go, `Subject::pseudonym` in Rust, `pseudonym` in the emitter service. It is written into the record as it is, no key host is asked, and an emitter without one serves it. An event carries the value or the pseudonym, never both and never none, and the month of a pseudonym is held to the time of the record.
+- **The way to make a pseudonym is public:** `PseudonymInput` and `FormatPseudonym` in Go, `pseudonym_input` and `format_pseudonym` in Rust, and test values in [`pseudonym-vectors.json`](emitter/vectors/pseudonym-vectors.json).
+- **A case in the conformance kit:** a ready pseudonym.
+
 ## v0.35.0 - 2027-01-01
 
 One version for the whole repository: every library is tagged 0.35.0, changed or not.

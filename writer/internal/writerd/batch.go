@@ -1,9 +1,11 @@
 package writerd
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha512"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -408,11 +410,17 @@ func quarantinePartPath(name string, n int) string {
 	return "quarantine/parts/" + name + "/" + strconv.Itoa(n)
 }
 
-// recordTenant reads metadata.tenant_uid from a record that parses, or "".
+// recordTenant is the tenant under whose key a refused message is sealed: metadata.tenant_uid of its record, or "" when none can be
+// told. A record that does not parse as one (a duplicate key, a float, a break in the JSON) is read as far as it goes, and names its
+// tenant when every tenant id found in it is the same one.
 func recordTenant(rec []byte) string {
 	v, err := parseStrict(rec)
 	if err != nil {
-		return ""
+		found := readTenants(rec)
+		if len(found) == 0 || slices.ContainsFunc(found, func(t string) bool { return t != found[0] }) {
+			return ""
+		}
+		return found[0]
 	}
 	root, _ := v.(map[string]any)
 	md, _ := root["metadata"].(map[string]any)
@@ -420,6 +428,49 @@ func recordTenant(rec []byte) string {
 		return t
 	}
 	return ""
+}
+
+// readTenants walks the JSON tokens of a record and collects the tenant ids at metadata.tenant_uid of its top level, every time they
+// stand there, up to the point where the JSON breaks.
+func readTenants(rec []byte) []string {
+	dec := json.NewDecoder(bytes.NewReader(rec))
+	dec.UseNumber()
+	var found []string
+	// path holds, for each open object or list, the name of the member being read in it; named says that the name is read and its
+	// value comes next.
+	type level struct {
+		object, named bool
+		member        string
+	}
+	var path []level
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return found
+		}
+		if d, ok := tok.(json.Delim); ok && (d == '}' || d == ']') {
+			if path = path[:len(path)-1]; len(path) == 0 {
+				return found // what follows the record is not it
+			}
+			continue
+		}
+		if n := len(path); n > 0 && path[n-1].object {
+			top := &path[n-1]
+			if top.named = !top.named; top.named {
+				top.member, _ = tok.(string)
+				continue
+			}
+		}
+		if t, ok := tok.(string); ok && len(path) == 2 && path[0].member == "metadata" && path[1].member == "tenant_uid" &&
+			path[0].object && path[1].object && tenantID(t) {
+			found = append(found, t)
+		}
+		if d, ok := tok.(json.Delim); ok {
+			path = append(path, level{object: d == '{'})
+		} else if len(path) == 0 {
+			return found
+		}
+	}
 }
 
 // sealEntries seals each record and each usage event under its tenant's evidence key and returns the entries of the batch in each

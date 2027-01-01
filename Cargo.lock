@@ -56,8 +56,8 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atoom-common"
-version = "0.43.1"
-source = "git+https://atoom.id/git?tag=v0.43.1#499ca260f61c646c0815aa6f95f7f6f0f1aeef4b"
+version = "0.44.0"
+source = "git+https://atoom.id/git?tag=v0.44.0#9a4d836c9d6d1a5546a308a9c56863d088ac624e"
 dependencies = [
  "base64 0.22.1",
  "buffa",
@@ -69,8 +69,8 @@ dependencies = [
 
 [[package]]
 name = "atoom-socket"
-version = "0.43.1"
-source = "git+https://atoom.id/git?tag=v0.43.1#499ca260f61c646c0815aa6f95f7f6f0f1aeef4b"
+version = "0.44.0"
+source = "git+https://atoom.id/git?tag=v0.44.0#9a4d836c9d6d1a5546a308a9c56863d088ac624e"
 dependencies = [
  "anyhow",
  "atoom-common",
@@ -87,6 +87,7 @@ dependencies = [
  "rustls-native-certs",
  "serde",
  "serde_json",
+ "socket2",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
@@ -96,8 +97,8 @@ dependencies = [
 
 [[package]]
 name = "atoom-transport"
-version = "0.43.1"
-source = "git+https://atoom.id/git?tag=v0.43.1#499ca260f61c646c0815aa6f95f7f6f0f1aeef4b"
+version = "0.44.0"
+source = "git+https://atoom.id/git?tag=v0.44.0#9a4d836c9d6d1a5546a308a9c56863d088ac624e"
 dependencies = [
  "buffa",
  "buffa-types",
@@ -1685,7 +1686,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

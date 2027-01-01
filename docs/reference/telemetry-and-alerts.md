@@ -51,12 +51,14 @@ The metrics above are not built. The alerts of this section work without them, s
 The rules are files in [deploy/alerts](../../deploy/alerts/):
 
 - [writer-logs.vmalert.yaml](../../deploy/alerts/writer-logs.vmalert.yaml): vmalert rules for VictoriaLogs, on the writer's log.
+- [seal-logs.vmalert.yaml](../../deploy/alerts/seal-logs.vmalert.yaml): vmalert rules for VictoriaLogs, on the log of [audit-seal](../../seal/README.md).
 - [queue-and-writer.rules.yaml](../../deploy/alerts/queue-and-writer.rules.yaml): rules in the Prometheus format, on the metrics of the NATS exporter and of kube-state-metrics. Their unit tests are in [queue-and-writer.test.yaml](../../deploy/alerts/queue-and-writer.test.yaml), run with `promtool test rules`.
 
 Each file says at its top what an installation sets in it.
 
 | Alert | Condition | Source | When the source is missing | What to do |
 |---|---|---|---|---|
+| **A wrap is not trusted** (`AuditSealWrapUntrusted`) | The seal host logs the action `wrap.untrusted`, once or more: a wrapped key in the store did not prove its maker. Critical. | The seal host's log | Silent | Check the installation name and the recipients |
 | **A message was refused** (`AuditMessageRefused`) | The writer logs `an audit message was refused and quarantined`, once or more. The line names the reason and the emitter. | The writer's log | Silent | [Handle quarantine](../runbooks/handle-quarantine.md) |
 | **The lease is lost again and again** (`AuditWriterLosesLease`) | Three losses or more in an hour | The writer's log | Silent | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | **The clock is not trusted** (`AuditWriterClockNotTrusted`) | For 30 minutes or more, as the writer reports it while it handles batches | The writer's log | Silent, and silent while the writer is idle | [Writer or witness outage](../runbooks/writer-or-witness-outage.md#the-clock-is-not-trusted) |
@@ -80,6 +82,6 @@ A scheduled verification is the check that the log is intact. It is a job of the
 
 ## Built and planned
 
-Built: the rule files in [deploy/alerts](../../deploy/alerts/), on the writer's log and on the metrics of the queue and of the workload.
+Built: the rule files in [deploy/alerts](../../deploy/alerts/), on the logs of the writer and of the seal host and on the metrics of the queue and of the workload.
 
 Not built as a set: the metrics of audit's own and the alerts on them. The emitter's total and the writer's warnings exist in sluis. The rest are proposed.

@@ -80,7 +80,7 @@ Two more are **proposed** and have no file:
 | **The queue does not move, SQS** | The oldest message is older than one hour | The queue's own metrics | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | **An outbox row is old** | The oldest row that is not sent is older than one hour | The product: a gauge over its own table | [Writer or witness outage](../runbooks/writer-or-witness-outage.md#a-product-with-an-outbox) |
 
-One hour is a starting value. What matters is that a person has days, and not hours, before the 14 days of [the queue](../runbooks/writer-or-witness-outage.md#how-long-a-message-may-wait) end.
+One hour is a starting value. What matters is that a person has days, and not hours, before the 14 days of [the queue](../runbooks/writer-or-witness-outage.md#how-long-a-message-may-wait) end. Planned ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)): a second alert for a row still unsent at 10 days, and one for every refused row.
 
 A scheduled verification is the check that the log is intact. It is a job of the installation, and it records what it checked as a security record.
 

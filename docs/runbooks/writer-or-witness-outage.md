@@ -33,7 +33,9 @@ A product that builds a message, stores it and sends it later ([emitters](../ref
 
 - **Why.** "Sent" means that the queue has the message, not that the log has it. If the queue loses it, the stored row is the only copy.
 - **Sending a row again is safe.** The writer takes a message id once. A row older than 14 days is quarantined as `stale`, and is never counted twice.
-- **A row that is not sent within 14 days is refused after a success.** The queue takes it, and the writer quarantines it. No tool brings it back yet. So the alert on the oldest unsent row comes after an hour, not after days.
+- **A row that is not sent within 14 days is refused after a success.** The queue takes it, and the writer quarantines it. No tool brings it back yet. So the alert on the oldest unsent row comes after an hour, not after days. Planned ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)): `SendMessage` refuses a message after 13 days, and a person repairs the row.
+- **A relay stops a little before 13 days.** It checks the age before it sends, and a message needs some time on its way. So its limit is 13 days less the time for which it holds a row it has taken to send.
+- **After a wrong clock, correct the clock first** and then put the refused rows back as unsent. In the other order they are refused again at once.
 - **The name must be the same on both sides.** The writer compares the component and scope in the record with the emitter that the transport names (`--emitter` of the transport's driver), and refuses a difference as `emitter`. Nothing before the writer checks it.
 
 ## Steps

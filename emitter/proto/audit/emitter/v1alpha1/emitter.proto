@@ -203,6 +203,12 @@ message Event {
   // unknown_field, and a writer older than it refuses the record: update the writer first, then the serving process, then the
   // product.
   CallerLost caller_lost = 18;
+  // metadata.correlation_uid: 1 to 64 of A-Z, a-z, 0-9, '_' and '-'. Set, it wins over the id of the call that is being served (the
+  // context or the header), and one that is not of that form is refused (reason schema, path correlation_id). Empty, that id is
+  // taken, and dropped when it is not of the form. The records of one action, such as the request and its later result, carry the same
+  // id, so that a reader finds a request without a result. A serving process older than this field refuses the request as
+  // unknown_field.
+  string correlation_id = 19;
 }
 
 message EmitRequest {

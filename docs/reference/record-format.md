@@ -16,7 +16,7 @@ A security record is an OCSF event of a core class of the pinned version, writte
 | `metadata.uid` | The record id, a UUIDv7 in lower-case text form | The emitter |
 | `metadata.tenant_uid` | The tenant | The emitter |
 | `metadata.log_name` | The scope of the log. The writer refuses a record that names another. | The emitter, checked by the writer |
-| `metadata.correlation_uid` | The W3C trace id, when there is one | The emitter |
+| `metadata.correlation_uid` | The id that joins the records of one action, such as "asked for" and its later result, so that a reader finds a request without a result: the one the event names, or that of the call being served (1 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-`; [the correlation id](emitters.md#the-correlation-id)). Where one request causes several such actions, the product uses an id of its own for each | The emitter |
 | `metadata.profiles` | Every OCSF profile whose attributes the record uses | The action table |
 | `time` | The time of the event, in integer milliseconds | The emitter |
 | `status_id`, `status_code` | The outcome and its closed reason | The component |

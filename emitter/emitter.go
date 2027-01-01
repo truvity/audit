@@ -221,6 +221,12 @@ type Event struct {
 	// Message refuses it (failed_precondition, reason `call`, path `caller_lost`), because a stored message is sent later and
 	// its count would be an old one.
 	CallerLost *CallerLost
+	// CorrelationID is metadata.correlation_uid: 1 to 64 characters of [A-Za-z0-9_-]. Set, it wins over the id of the call being
+	// served (Config.Correlation), and one that is not of that form is refused with invalid_argument (reason `schema`, path
+	// `correlation_id`). Empty, the id of the call is taken, and dropped when it is not of the form. The records of one action,
+	// such as "asked for" and its later result, carry the same id, so that a reader finds a request without a result; where one
+	// request causes several such actions, the product uses an id of its own for each.
+	CorrelationID string
 }
 
 // A MacRequest is one Mac of the pseudonym purpose: what the emitter asks of the host of atoom's seal block (record 0011,
@@ -616,7 +622,7 @@ type RecordInput struct {
 	Product, Component, Scope, Release string // as in Config; Event.Release, when set, is the release instead
 	UID                                string // metadata.uid, a UUIDv7
 	TimeMS                             int64  // time, in Unix milliseconds; Event.OccurredAt is not read here
-	Correlation                        string // metadata.correlation_uid; "" for none
+	Correlation                        string // metadata.correlation_uid; "" for none. Event.CorrelationID, when set, is it instead
 	Pseudonym                          string // the pseudonym of the event's subject; "" for none
 	Event                              Event
 }
@@ -862,6 +868,9 @@ func validateEvent(ev Event, product string) error {
 		if !ValidRelease(ev.Release) {
 			return refuseForm("schema", "release", releaseForm)
 		}
+	}
+	if ev.CorrelationID != "" && !validCorrelation(ev.CorrelationID) {
+		return refusal.New(connect.CodeInvalidArgument, "schema", "correlation_id")
 	}
 	if c := ev.CallerLost; c != nil {
 		if err := checkCallerLost(c.Process, c.Total, c.Since); err != nil {
@@ -1110,6 +1119,10 @@ func buildRecord(in recordInput) ([]byte, error) {
 	if in.ev.Release != "" {
 		release = in.ev.Release // the release that did the action (record 0052)
 	}
+	correlation := in.correlation
+	if in.ev.CorrelationID != "" {
+		correlation = in.ev.CorrelationID // the product's own wins over the call's
+	}
 	md := map[string]any{
 		"event_code": a.Name,
 		"log_name":   in.scope,
@@ -1129,8 +1142,8 @@ func buildRecord(in recordInput) ([]byte, error) {
 	if len(profiles) > 0 {
 		md["profiles"] = profiles
 	}
-	if in.correlation != "" {
-		md["correlation_uid"] = in.correlation
+	if correlation != "" {
+		md["correlation_uid"] = correlation
 	}
 	if in.ev.Tenant != "" {
 		md["tenant_uid"] = in.ev.Tenant

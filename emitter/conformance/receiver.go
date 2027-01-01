@@ -72,3 +72,26 @@ func callerLostCase(ctx context.Context, k *Kit) error {
 	}
 	return nil
 }
+
+// correlationCase holds the block to the library for an event that names its correlation id: it is the record's, and one that is
+// not of the form is refused.
+func correlationCase(ctx context.Context, k *Kit) error {
+	p := metered(nil)
+	p.msg.CorrelationId, p.ev.CorrelationID = "order-1234_A", "order-1234_A"
+	if _, err := k.Client.EmitRequired(ctx, connect.NewRequest(&pb.EmitRequiredRequest{Event: p.msg})); err != nil {
+		return fmt.Errorf("a correlation id of the event's own: %w", err)
+	}
+	if err := k.sameAsLibrary(ctx, "a correlation id of the event's own", p.ev, true); err != nil {
+		return err
+	}
+	bad := metered(nil).msg
+	bad.CorrelationId = "order 1234"
+	_, err := k.Client.EmitRequired(ctx, connect.NewRequest(&pb.EmitRequiredRequest{Event: bad}))
+	if e := refused("a correlation id that is not of the form", err, connect.CodeInvalidArgument, "schema", "correlation_id"); e != nil {
+		return e
+	}
+	if n := len(k.Sink.Take()); n != 0 {
+		return fmt.Errorf("%d messages reached the transport, want none", n)
+	}
+	return nil
+}

@@ -91,7 +91,7 @@ REQ-AUDIT-355 to 376 and 398 are new in audit, planned except 357, 361, 362 and 
 
 REQ-AUDIT-399 is new in audit: no schema needs to name `lost` ([0005](../decisions/0005-the-security-class.md)).
 
-REQ-AUDIT-377 to 388 and 390 to 397 are new in audit and planned ([0051](../decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)): `audit-seal open` and `audit-seal rewrap`, their two roles, their records, their alert and the daily comparison.
+REQ-AUDIT-377 to 388 and 390 to 397 are new in audit ([0051](../decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)): `audit-seal open` and `audit-seal rewrap`, their two roles, their records, their alert and the daily comparison. The commands' rows (378 to 387, 391, 392, 394, 395 and 397) are done; those of the installation (377, 388, 390, 393 and 396) are planned.
 
 REQ-AUDIT-389 is new in audit and planned ([0053](../decisions/0053-a-signature-that-leaves-the-product-waits-for-its-record.md)): a signature that leaves the product waits for its record.
 

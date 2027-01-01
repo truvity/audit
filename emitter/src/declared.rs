@@ -85,7 +85,12 @@ fn apply<'a>(defs: Option<&'a Value>, out: &mut Schemas<'a>, s: Option<&'a Value
         apply(defs, out, referred, depth + 1);
     }
     for keyword in ["allOf", "anyOf"] {
-        for e in m.get(keyword).and_then(Value::as_array).into_iter().flatten() {
+        for e in m
+            .get(keyword)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             apply(defs, out, Some(e), depth + 1);
         }
     }

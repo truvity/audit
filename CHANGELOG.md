@@ -4,6 +4,70 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.33.0 - 2027-01-01
+
+One version for the whole repository: every library is tagged 0.33.0, changed or not.
+
+Libraries that changed since v0.32.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+**Breaking for everybody who installs audit, and for a product that uses names or tenants outside the forms below.** One seal host now serves all projects of an installation, a tenant that left stays erased, and every data key can have a recovery key.
+
+**Not in this release:** a way to take the wraps out of their store and bring them back, and a tried restore. Keep no production record before both are there.
+
+### Upgrade (breaking)
+
+**Who installs audit**
+
+- **Start with a new log and a new store of wraps.** `--installation` is part of every wrap's key derivation. It now names the whole installation and not one project, so a host with a new name does not open what it sealed under the old one.
+- **Set the seal host's flags:**
+
+  | Flag of `audit-seal serve` | Now |
+  |---|---|
+  | `--installation NAME` | one name for the installation, such as `prod-example`, the same on every replica |
+  | `--scope SCOPE` | new, required: the scope that the `AuditLog` documents name |
+  | `--caller` | `UID=ROLE:PROJECT` or `sa:<namespace>/<name>=ROLE:PROJECT`: each caller acts for one project |
+  | `--pseudonym-label PROJECT=LABEL` | new, required for each project with an emitter |
+  | `--config-dir` or `--source-appconfig` | new, exactly one: where the `AuditErasure` document is |
+  | `--recovery-key FILE` or `--no-recovery-key` | new, one of them. Without a recovery key a lost wrapping key loses every record, so `--no-recovery-key` is for test installations only |
+  | `--token-audience` | `audit-seal.<installation>`, on the host and in the callers' projected tokens |
+
+- **Write an `AuditErasure` document.** The seal host does not start without one. While no tenant has left, it lists none. `audit-config render --kind AuditErasure` checks it, and `--previous` refuses a later one that drops a line.
+- **An `AuditLog` names one product: its own project.** A writer does not start on any other list.
+- **Install the new alert** `AuditErasedTenantRefused`. It means that a product still sends for a tenant that left, or that the list is wrong and records are being lost.
+
+**A product**
+
+- **Check the names of your usage events.** A name outside its form is refused. [`emitter/vectors/usage-names.json`](emitter/vectors/usage-names.json) holds values to test with.
+
+  | Name | Form |
+  |---|---|
+  | meter | `^[a-z][a-z0-9_.-]{0,63}$` |
+  | `unit` | `^[a-z][a-z0-9_]{0,31}$` |
+  | `product_id` | `^[a-z][a-z0-9-]{0,62}$` |
+  | `customer_id`, `organization_id` | 1 to 128 of `A-Z`, `a-z`, `0-9` and `._:+=@~*-`; no `/` |
+
+- **A subject's tenant must be a tenant id,** as the tenant of the event already must. An empty one is allowed.
+- **Do not compare the path of a refusal with an old value.** It is dotted (`unmapped.example.*`), and it ends with `*` at the first name that is not declared. In Go this is `SchemaError.Path` too.
+- **Rust:** `Event` has the new field `occurred_at`. A struct literal needs `..Event::default()`.
+- **A product that uses the emitter service: update the helper before the client.** The service refuses a request that holds a field it does not know (`invalid_argument`, reason `unknown_field`), at any depth, in the binary form and in JSON. `occurred_at` therefore needs a helper of 0.33.0 or later.
+- **The conformance kit** expects the new paths and the refusal of an unknown field. Update it together with the library. Give `Target.HTTP` and `Target.URL` as well, or it cannot check JSON, and says so.
+
+### Added
+
+- **The time of an action.** An event may say when its action occurred: `Event.OccurredAt` in Go, `Event::occurred_at` in Rust, `occurred_at` in the emitter block. It needs a message id of the caller, and may be up to 13 days old.
+- **Recovery keys,** at most 8. Every data key is wrapped for each of them too. `audit-seal wrapping-key` prints the public key that a restore needs.
+- **Limits for each caller of the seal host:** `--caller-calls-per-second` and `--caller-new-keys-per-hour`.
+- **`audit-writer try` judges erased tenants** when `audit-erasure.json` is among the documents.
+
+### Fixed
+
+- **No refusal of an emitter shows a member name that the product put into its record,** unless the schema declares it.
+- **Go and Rust give the same path** for a record that fits no branch of an `anyOf`.
+
 ## v0.32.0 - 2027-01-01
 
 One version for the whole repository: every library is tagged 0.32.0, changed or not.

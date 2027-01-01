@@ -806,6 +806,10 @@ func validateEvent(ev Event, product string) error {
 				return err
 			}
 		}
+		if !validTenant(s.Tenant) {
+			// The Mac makes a key for the tenant at its first use.
+			return refuseForm("schema", "subject.tenant", "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'")
+		}
 	}
 	if p := ev.Policy; p != nil {
 		// OCSF's Policy object needs one of name, type or uid, and the record gives it a uid: the decision id.

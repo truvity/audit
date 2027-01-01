@@ -91,6 +91,10 @@ func (in Installation) Decide(c Caller, r atoomseal.Request) (atoomseal.Decision
 	if err != nil {
 		return atoomseal.Decision{}, err
 	}
+	// The key of a Seal and of a Mac is a tenant's, or the scope's own (""): a key is made at its first use, so no other name is taken.
+	if (r.Op == atoomseal.OpSeal || r.Op == atoomseal.OpMac) && r.Scope != "" && (!validName(r.Scope) || r.Scope == noTenant) {
+		return atoomseal.Decision{}, errors.New("audit-seal: the key is not named by a tenant id")
+	}
 	switch r.Op {
 	case atoomseal.OpSeal:
 		err = in.checkAddress(c.Project, r.Scope, r.Address)

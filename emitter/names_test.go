@@ -267,6 +267,34 @@ func TestACallRefusesATenantThatIsNotATenantID(t *testing.T) {
 	}
 }
 
+// The tenant of a subject, whose pseudonym key is used, is held to the same form, before the Mac is asked.
+//
+// verifies: REQ-AUDIT-305, REQ-AUDIT-306
+func TestACallRefusesASubjectTenantThatIsNotATenantID(t *testing.T) {
+	f := nameVectors(t)
+	c := formConfig(t)
+	e, err := New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range f.Tenant.Reject {
+		ev := signEvent
+		ev.Subject = &Subject{Tenant: string(s), Kind: "user", Value: "someone"}
+		_, _, err := e.Record(context.Background(), ev)
+		refused(t, err, "schema", "subject.tenant", string(s))
+		says(t, err, "tenant must be empty or a tenant id")
+	}
+	for _, s := range f.Tenant.Accept {
+		ev := signEvent
+		ev.Subject = &Subject{Tenant: string(s), Kind: "user", Value: "someone"}
+		// This emitter has no Mac, so an accepted subject is refused for that and not for its tenant.
+		_, _, err := e.Record(context.Background(), ev)
+		if p, _ := refusal.FieldPath(err); p == "subject.tenant" {
+			t.Errorf("tenant %q refused: %v", s, err)
+		}
+	}
+}
+
 // A best-effort fact that is refused for its tenant is lost. No record may name that word, so the loss is counted in the
 // operator's own total, where the next record of the operator reports it.
 //

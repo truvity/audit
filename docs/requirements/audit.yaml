@@ -3138,7 +3138,7 @@ requirements:
     ref: the action names of vectors/name-vectors.json are taken or refused by NewTable and Table::new (TestATableRefusesAnActionNameNoCatalogueCanHold, a_table_refuses_an_action_name_no_catalogue_can_hold); they are the form of config (TestTheEmitterHoldsNamesToTheFormsOfTheDocuments)
 - id: REQ-AUDIT-305
   area: AUDIT
-  statement: A call that builds a record MUST refuse a tenant that is neither empty nor a tenant id of the writer.
+  statement: A call that builds a record MUST refuse a tenant, of the event or of its subject, that is neither empty nor a tenant id of the writer.
   rationale: The writer quarantines such a record. A message stored earlier is not held to it when it is sent, so that an outbox can be emptied.
   level: MUST
   status: done
@@ -3377,3 +3377,13 @@ requirements:
   verification:
   - kind: test-vectors
     ref: each case of vectors/schema-path-vectors.json gives its path in Go and in Rust (TestThePathOfASchemaRefusalHoldsOnlyDeclaredNames, the_path_of_a_schema_refusal_holds_only_declared_names), and Schemas.Validate shows no free name (TestSchemasValidateNeverShowsAFreeMemberName)
+- id: REQ-AUDIT-344
+  area: AUDIT
+  statement: The `seal` host MUST refuse a `Seal` or a `Mac` under a name that is neither empty nor a tenant id.
+  rationale: A key is made at its first use, so a name that no tenant can have would leave a key that no erasure can list.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a Seal and a Mac under each name are taken or refused (TestAKeyIsOfATenantIDOrOfTheScopeItself)

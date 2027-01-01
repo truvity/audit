@@ -34,7 +34,7 @@ One document for each project, with one item, `default`.
 |---|---|---|
 | `driver` | The blob driver, such as `s3` or `fs` | A lower-case word |
 | `name` | The bucket's name, as the driver knows it | |
-| `lock_mode` | `none`, `removable` or `compliance` | Required. Set by the backend and checked against it ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)). |
+| `lock_mode` | `none`, `removable` or `compliance` | Required. Set by the backend; a check by the writer against the bucket is planned ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)). |
 | `bucket_guard` | `report` or `require` | `report` when absent ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)) |
 | `breakglass_roles` | The roles that may still bypass governance retention, delete a version or change the lock | Each once |
 

@@ -17,14 +17,15 @@ Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it i
 
 | Role | May | May not |
 |---|---|---|
-| `open` | use the wrapping key; read the wraps; read the log's bucket | write the wraps; write the bucket; sign |
-| `rewrap` | use the wrapping key; read and write the wraps | read the bucket; sign |
+| `open` | use the wrapping key; read the wraps; read the log's bucket; send to the operators' log | write the wraps; write the bucket; sign |
+| `rewrap` | use the wrapping key; read and write the wraps; send to the operators' log | read the bucket; sign |
 
 - **The missing rights are the wall.** The key service cannot tell "open a key" from "wrap a key": whoever may use the wrapping key can do both. So the one that reads the log cannot change a wrap, and the one that changes wraps cannot read the log. The same person never holds both roles at the same time.
 
 ### The record comes first
 
 - **Before it opens anything, the command sends a record with the required call:** who, which entry, and why. When the record is not stored durably, nothing is opened.
+- **The command reports through the contract of [0052](0052-audit-receiver-the-service-every-product-reports-to.md), like every program.** Each role therefore also has the right to send to the operators' log, and to nothing else there.
 - **Who** comes from the platform's sign-in and is never typed. **Why** is required: a closed reason (`fault`, `audit_question`, `data_subject_request`, `drill`) and the id of a ticket. Free text is not taken, because it would hold names.
 - **Afterwards it sends a second record** with the outcome: opened, refused, or failed.
 - **These records go to a log of their own,** a project of the installation that holds the actions of operators alone. A product's log takes records only from that product.
@@ -63,6 +64,7 @@ The command refuses, because its record cannot be stored. That case is a disaste
 - An installation has one more small project with its own writer, queue and bucket, two roles, an alert and a daily comparison.
 - One person can read one entry without asking. Others learn of it within minutes, and not before.
 - Opening many entries is slow on purpose. That is the reader's work, when it is built.
+- The open question of [0013](0013-access.md), a second check on Open, is about the reader and stays open.
 
 ## Roads not taken
 
@@ -74,4 +76,4 @@ The command refuses, because its record cannot be stored. That case is a disaste
 
 ## Planned
 
-All of it. The rows are REQ-AUDIT-377 to 388, each `planned`.
+All of it. The rows are REQ-AUDIT-377 to 388 and 390 to 397, each `planned`.

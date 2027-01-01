@@ -104,8 +104,9 @@ pub fn check_message_id(id: &str, time_ms: i64) -> Result<()> {
     Ok(())
 }
 
-/// How far behind the emitter's clock [`Event::occurred_at`] may be, in milliseconds: 13 days (record 0046). The writer
-/// quarantines after 14 days, where the product does not see it: one day is the margin.
+/// How far behind the emitter's clock [`Event::occurred_at`] may be, and how far the id of a message that
+/// [`Emitter::send_message`] sends may be, in milliseconds: 13 days (records 0046 and 0050). The writer quarantines after
+/// 14 days, where the product does not see it: one day is the margin.
 pub const OCCURRED_AT_MAX_AGE_MS: i64 = 13 * 24 * 60 * 60 * 1000;
 /// How far ahead of the emitter's clock [`Event::occurred_at`] may be, in milliseconds.
 pub const OCCURRED_AT_MAX_AHEAD_MS: i64 = 120_000;
@@ -802,17 +803,19 @@ impl Emitter {
     /// because the relay deletes its row on success; it counts nothing as lost, because the product's row is the copy; and
     /// it sends the bytes unchanged, so that a repeat under the same id is the same message and the writer stores it once.
     ///
-    /// The check is of the frame and not of the clock: the id is a UUIDv7 in the canonical form, the payload is a record
-    /// or the envelope of a record and its usage events, the record's `metadata.uid` is the id, the record validates
-    /// against the schema of its action, and the time of the id is within [`MESSAGE_ID_SKEW_MS`] of the record's time (the
-    /// writer's own rule). The record's time is not compared with now. A message sent hours after it was built is late
-    /// and not wrong: the writer takes it up to its stale window (14 days, record 0008) and quarantines it as stale past
-    /// it.
+    /// The check is of the frame and of the age: the id is a UUIDv7 in the canonical form, its time is at most
+    /// [`OCCURRED_AT_MAX_AGE_MS`] (13 days) behind the emitter's clock, the payload is a record or the envelope of a record
+    /// and its usage events, the record's `metadata.uid` is the id, the record validates against the schema of its action,
+    /// and the time of the id is within [`MESSAGE_ID_SKEW_MS`] of the record's time (the writer's own rule). A message sent
+    /// days after it was built is late and not wrong: the writer takes it up to its stale window (14 days, record 0008).
+    /// Past 13 days the call refuses it, so that the row stays where a person sees it instead of looking sent and being
+    /// quarantined as stale (record 0050). An id ahead of the clock is not refused for it.
     ///
     /// # Errors
     ///
-    /// `failed_precondition` with the reason `message_id` (path `message_id`, `metadata.uid` or `message_id.time`), the
-    /// refusal of the envelope or of the schema, or the transport's. None holds the id or a value.
+    /// `failed_precondition` with the reason `message_id` (path `message_id`, `metadata.uid` or `message_id.time`) or
+    /// `too_old` (path `message_id.time`), the refusal of the envelope or of the schema, or the transport's. None holds the
+    /// id or a value.
     pub async fn send_message(&self, id: &str, payload: &[u8]) -> Result<()> {
         self.check_message(id, payload)?;
         let req = EmitRequest {
@@ -829,7 +832,7 @@ impl Emitter {
         Ok(())
     }
 
-    /// The check of [`send_message`](Self::send_message): the frame of a prebuilt message, without the clock.
+    /// The check of [`send_message`](Self::send_message): the age of the id and the frame of a prebuilt message.
     fn check_message(&self, id: &str, payload: &[u8]) -> Result<()> {
         let Some(id_ms) = parse_uuid_v7(id) else {
             return Err(refusal(
@@ -838,6 +841,14 @@ impl Emitter {
                 "message_id",
             ));
         };
+        // Record 0050: the age is in the id, so the payload need not be opened for it.
+        if id_ms < unix_ms((self.now)()).saturating_sub(OCCURRED_AT_MAX_AGE_MS) {
+            return Err(refusal(
+                ErrorCode::FailedPrecondition,
+                "too_old",
+                "message_id.time",
+            ));
+        }
         let (rec, _) = split_payload(payload)?;
         self.table.validate(rec)?;
         let v: Value = serde_json::from_slice(rec)

@@ -10,8 +10,8 @@ import (
 
 // The bounds of the time of an action that an event carries (record 0046), against the emitter's clock.
 const (
-	// OccurredAtMaxAge is how far behind the clock Event.OccurredAt may be. The writer quarantines after 14 days, where the
-	// product does not see it: one day is the margin.
+	// OccurredAtMaxAge is how far behind the clock Event.OccurredAt may be, and how far the id of a message that SendMessage
+	// sends may be (record 0050). The writer quarantines after 14 days, where the product does not see it: one day is the margin.
 	OccurredAtMaxAge = 13 * 24 * time.Hour
 	// OccurredAtMaxAhead is how far ahead of the clock Event.OccurredAt may be.
 	OccurredAtMaxAhead = 2 * time.Minute

@@ -4,11 +4,19 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
-## Unreleased
+## v0.35.0 - 2027-01-01
+
+One version for the whole repository: every library is tagged 0.35.0, changed or not.
+
+Libraries that changed since v0.34.0:
+- `emitter`
+- `writer`
+
+**New fields of an event, and a repair for `lost`. Update the writer before the products.** Most users need no change of code. Two cases do: a product object with a member named `caller_lost`, and Rust code that builds an `Event` field by field or sets a `correlation_id`.
 
 ### Upgrade
 
-- **Update in this order: the writer, then the process that serves the emitter service, then the product.** A serving process older than the fields `release` and `caller_lost` refuses them as `unknown_field`, and an older writer refuses a record with `caller_lost`. A product that uses neither needs no change.
+- **Update in this order: the writer, then the process that serves the emitter service, then the product.** A serving process older than the fields `release`, `caller_lost` and `correlation_id` refuses them as `unknown_field`, and an older writer refuses a record with `caller_lost`. A product that uses none of them needs no change.
 - **Update the writer first** also for `lost`: the emitters now send a record whose `lost` the action's schema does not name, and an older writer still holds such a record to the schema and puts it into quarantine, where before the emitter refused the call.
 - **Going back is the reverse order:** the product first, then the serving process, the writer last, because an older writer refuses a record that holds `caller_lost`, or a `lost` that the schema does not name.
 - **The member `caller_lost` of a product object is reserved.** An event that sets it is refused.

@@ -25,7 +25,7 @@ Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it i
 ### The record comes first
 
 - **Before it opens anything, the command sends a record with the required call:** who, which entry, and why. When the record is not stored durably, nothing is opened.
-- **The command reports through the contract of [0052](0052-audit-receiver-the-service-every-product-reports-to.md), like every program.** Each role therefore also has the right to send to the operators' log, and to nothing else there.
+- **The command reports to the receiver of the operators' project,** through the contract of [0052](0052-audit-receiver-the-service-every-product-reports-to.md), like every program. Until the receiver is released it uses the library inside itself, as every program that has not moved. Each role therefore also has the right to send to the operators' log, and to nothing else there.
 - **Who** comes from the platform's sign-in and is never typed. **Why** is required: a closed reason (`fault`, `audit_question`, `data_subject_request`, `drill`) and the id of a ticket. Free text is not taken, because it would hold names.
 - **Afterwards it sends a second record** with the outcome: opened, refused, or failed.
 - **These records go to a log of their own,** a project of the installation that holds the actions of operators alone. A product's log takes records only from that product.
@@ -61,7 +61,7 @@ The command refuses, because its record cannot be stored. That case is a disaste
 ## Consequences
 
 - The recovery key is used for disasters only.
-- An installation has one more small project with its own writer, queue and bucket, two roles, an alert and a daily comparison.
+- An installation has one more small project with its own receiver, writer, queue and bucket, two roles, an alert and a daily comparison.
 - One person can read one entry without asking. Others learn of it within minutes, and not before.
 - Opening many entries is slow on purpose. That is the reader's work, when it is built.
 - The open question of [0013](0013-access.md), a second check on Open, is about the reader and stays open.

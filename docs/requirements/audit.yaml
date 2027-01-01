@@ -3497,7 +3497,7 @@ requirements:
 - id: REQ-AUDIT-355
   area: AUDIT
   statement: An application MUST report its audit events through `EmitterService`, to its project's `audit-receiver` or, in the cases that 0052 names, to the same server in its own process.
-  rationale: One contract for every program, so a repair of the emitter needs no build of a product (record 0052).
+  rationale: One contract for every program, so a repair of the emitter needs no build of a product. A program that has not moved yet reports as it does today (record 0052).
   level: MUST
   status: planned
   owner: audit
@@ -3566,7 +3566,7 @@ requirements:
     ref: 'planned with audit-receiver: a table that disagrees with the catalogue leaves the receiver not ready'
 - id: REQ-AUDIT-362
   area: AUDIT
-  statement: '`audit-receiver` MUST show its version and its list of actions.'
+  statement: '`audit-receiver` MUST show its version, its product, its scope and its list of actions.'
   rationale: A person must see what a running copy accepts before a product is rolled out (record 0052).
   level: MUST
   status: planned
@@ -3586,7 +3586,7 @@ requirements:
     ref: 'planned with audit-receiver: an event without a release is refused'
 - id: REQ-AUDIT-364
   area: AUDIT
-  statement: A product that calls `audit-receiver` MUST count, for each tenant, the best-effort facts that got no answer.
+  statement: A product that calls `audit-receiver` MUST count, for each tenant, the best-effort facts that it lost before a call or that got no answer.
   rationale: The receiver cannot count what never reached it (records 0005 and 0052).
   level: MUST
   status: planned
@@ -3837,7 +3837,7 @@ requirements:
 - id: REQ-AUDIT-389
   area: AUDIT
   statement: A product MUST hold back a signature that somebody outside it will trust until its audit record is stored durably.
-  rationale: A signature cannot be taken back (record 0053).
+  rationale: A signature cannot be taken back. A signature here is made with a private key and can be checked by others afterwards (record 0053).
   level: MUST
   status: planned
   owner: audit
@@ -3924,3 +3924,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: planned with the command
+- id: REQ-AUDIT-398
+  area: AUDIT
+  statement: '`audit-receiver` MUST keep trying to reach its queue for ever, also after its login has ended and been renewed, so that a cut shorter than the caller''s time limit fails no call.'
+  rationale: A short cut of the queue or a renewed login must not reach the products (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a short cut of the queue and an ended and renewed login fail no call'

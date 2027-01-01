@@ -2,7 +2,7 @@
 
 The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md). The emitter ([emitters](emitters.md)) is a Go library. The block is the same emitter behind a Connect service, so that a process that is not in Go emits through a Go process that serves it on a UNIX socket. The service adds no meaning to the library's calls.
 
-**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): `audit-receiver`, built in this repository, serves this contract over TLS with a workload token. It is then the normal way for every product, Go included, and what this page says about a UNIX socket is the form that is built today.
+**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): `audit-receiver`, built in this repository, serves this contract over TLS with a workload token. It is then the normal way for every product, Go included, and what this page says about a UNIX socket is the form that is built today. A product that reports through a helper in its pod may do so until it moves.
 
 | Part | Where |
 |---|---|
@@ -121,4 +121,4 @@ A generated client cannot send an unknown field in every form: it never writes a
 
 ## Built and planned
 
-Built: the contract, the generated code, the handler, the loader and the kit. The process that serves it today is quota's sidecar, which is in quota's repository. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, the fields `release` and `caller_lost`, the file made by the generator, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The crate is a library today; the service over the Rust emitter, for a program in Rust that runs the server inside its own process, is planned with the first program that needs it ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).
+Built: the contract, the generated code, the handler, the loader and the kit. The process that serves it today is quota's sidecar, which is in quota's repository. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, the fields `release` and `caller_lost`, a tool of this repository that writes the table file from a Go table, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The crate is a library today; the service over the Rust emitter, for a program in Rust that runs the server inside its own process, is planned with the first program that needs it ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).

@@ -17,9 +17,10 @@ Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it i
 - **It serves the existing `audit.emitter.v1alpha1.EmitterService`,** all six calls, over TLS only, with a verified workload token on every call, as `audit-seal` does. Its audience is its own: `audit-receiver.<project>`.
 - **It is the normal way for every product, in any language.** The product holds a thin client ([below](#what-the-product-holds)). Today's Go library becomes the inside of the receiver.
 - **Every program reports through the same contract, without exception.** What may differ is where the server is ([below](#where-the-server-is)).
-- **A program that calls the library directly today may do so until it moves.** Its records do not change with the move. When the last one has moved, the library is only the inside of the server.
+- **A program that calls the library directly today may do so until it moves.** The same holds for a product that reports through a helper in its pod. Its records do not change with the move. When the last one has moved, the library is only the inside of the server.
 - **The receiver and a quota service never call each other.** The product asks quota before the work and reports to the receiver after it.
 - **It stores nothing.** It answers when the emitter's call returns: for a call that waits, when the queue holds the message.
+- **It keeps trying to reach the queue for ever,** also after its login to the queue has ended and been renewed. A cut that is shorter than the caller's time limit fails no call.
 - **The queue's credentials are in the receiver only.** No pod of a product that uses it holds them.
 - **One copy always answers.** The two copies run on different nodes. An update starts a new copy and waits until it is ready before it stops an old one, and a drained node never takes the last one. A copy that stops first leaves the service's addresses while it still answers, then finishes the calls it has. The time for that is longer than the longest call. The program does its part of this; the placement and the disruption budget are the installation's chart.
 - **It has a service account of its own,** not shared with the writer. It may publish to the project's stream and not read or manage it. The writer may read and not publish.
@@ -31,7 +32,7 @@ A program holds a client of the contract: the generated one alone, or a thin wra
 | Server | For whom | State |
 |---|---|---|
 | **`audit-receiver`,** over the network | Every product. The normal way | Planned |
-| **The same server inside the program's own process,** over a connection in memory | A program that the receiver needs for its own work, such as the host of the keys, because the two would wait for each other. An installation with no place for a service that runs all the time, such as a function or a single host | Planned with the first program that needs it. In Go the handler exists ([0040](0040-the-emitter-is-a-block.md)). In Rust the emitter exists, and the handler over it is new work |
+| **The same server inside the program's own process,** over a connection in memory | A program that the receiver needs for its own work, such as the host of the keys, because the two would wait for each other. An installation with no place for a service that runs all the time, such as a function or a single host | Planned with the first program that needs it. In Go the handler exists ([0040](0040-the-emitter-is-a-block.md)). In Rust the emitter exists, and the handler over it is new work. This is a lasting, supported shape, and no step on the way to the receiver. The program may hand the server any transport of its own, for example one that writes to standard output during local development |
 | **A server in memory that writes each event to the program's own log output** | A program that has no audit log at all and wants the same calls | Possible, not planned. Such a program may also log directly |
 
 - **With the server inside, a program is still rebuilt for our changes,** and it holds the login of the queue, or writes to a spool. It gains the one contract, and may move to the receiver later by a setting.
@@ -63,7 +64,7 @@ A client generated from the proto, without atoom and without the emitter. The ru
 - **What it does not say:** its component, product and scope. The receiver knows them from the token and its own configuration.
 - **The id is made once,** a UUIDv7, when the action happens. It is stored before the first send, and every repeat sends the same id, the same `occurred_at` and the same content.
 - **The message id is not quota's id.** A product that asks a quota service first has two ids, each made by its own rule, and never sends one for both. It may put quota's id into `request_id` of the usage, so that the two can be compared later.
-- **The time limit:** 5 seconds for a stored row; 2 seconds for a required call; half a second for a best-effort call.
+- **The time limits are defaults,** and a product may set its own: 5 seconds for a stored row, 2 seconds for a required call, half a second for a best-effort call.
 
 | Answer | What the client does |
 |---|---|
@@ -75,6 +76,7 @@ A client generated from the proto, without atoom and without the emitter. The ru
 
 - **Each try has a limit of its own, and a repeat goes out on a new connection.** One kept connection stays on one copy, and that copy may be dead. The client also pings a kept connection.
 - **Some faults of the installation look like no answer,** such as a wrong CA or a missing token file. The alert after 5 minutes finds them.
+- **An action that must not happen without its record uses `EmitBlocking`.**
 - **A required call** always carries an id, which the client makes if the product has none. It has one try of 1 second and at most one repeat, inside its 2 seconds. Without success the action does not happen. A record of an action that then did not happen is possible after a lost answer, as it is today.
 - **An unsent row raises the alerts of [0050](0050-when-a-product-may-use-an-outbox.md#what-the-relay-does)** after one hour and after 10 days, and is refused after 13 days.
 
@@ -112,11 +114,13 @@ A receiver or a helper that was rolled back refuses good rows, because it does n
 ### The list of actions
 
 - **The receiver loads the [table file](../reference/emitter-block.md#the-action-table-as-a-file) of 0040 at its start.** The project's `AuditCatalogue` is not enough today: it holds action names, schemas and meter names, and not the component, class, activities or outcomes. Its `table` is planned ([0023](0023-the-fields-of-the-configuration-kinds.md)).
+- **A tool of this repository writes the table file from a Go table,** so that a product keeps one source.
+- **`caller_lost` needs no change of a product's schemas.** Like `original_id`, it is checked and set aside before the record is held to the schema. `lost` is different: the schema allows it.
 - **It also reads that catalogue, from the writer's source,** and is ready only when every action of its table is there with the same schema and meters.
 - **There is no reload.** A new table is a rolling restart of the receiver.
 - **Order of a rollout:** the writer's catalogue, then all receiver copies, then the product.
 - **An old action or meter stays** until no old pod and no unsent row exists. A newer table must still accept a message that an older copy built.
-- **It shows its version, the table's digest and its list of actions** on its health port and in a start line.
+- **It shows its version, its product and scope, the table's digest and its list of actions** on its health port and in a start line.
 
 ### The product's release
 
@@ -132,7 +136,8 @@ This is the hardest part. Today the release is fixed when the emitter starts (`C
 
 ### Facts lost while the receiver cannot be reached
 
-- **The product counts them,** for each tenant, as [0005](0005-the-security-class.md) says for an emitter: best-effort calls that got no answer. A call that the receiver answered is the receiver's to count.
+- **The product counts them,** for each tenant, as [0005](0005-the-security-class.md) says for an emitter. `caller_lost` counts every best-effort fact that the caller lost before a call (for example because it could not make the pseudonym) or without an answer. What the receiver answered is still the receiver's to count.
+- **The receiver counts its own losses for each component and tenant,** and each copy for itself. A product without tenants therefore sees one total for the whole component.
 - **It reports the total in a new field,** `caller_lost` of `Event`: process, total and since. The record holds it as a member of that name beside `lost`. The writer takes it before a receiver sends it. `BuildMessage` refuses it.
 - **A count in the log covers only what reached the receiver.** A product that restarts loses its total, and a product that never gets through reports nothing. A timeout may be counted on both sides.
 
@@ -166,6 +171,7 @@ This changes what 0011 promises ([choice 1](#the-maintainers-choices)).
 - An event without `release` is refused, and so is a new field by an older receiver.
 - A receiver is rolled back to a version that lacks a field and an action: no row is marked, and all arrive once after it is updated again.
 - The caller is taken off the list and put back: the same.
+- The queue is cut for less than the callers' time limit, and the receiver's login to it ends and is renewed: no call fails, and the receiver reaches the queue again.
 - Required calls run without a break while the receiver is updated, and again while a node with one copy is drained: none fails.
 
 ## Consequences
@@ -192,6 +198,7 @@ This changes what 0011 promises ([choice 1](#the-maintainers-choices)).
 | 0011 | "The emitter asks the block for it before the record leaves the process, so a raw subject never reaches a transport, a spool or the writer." | For a receiver's caller, the raw subject crosses one TLS connection to the receiver first. It still reaches no queue, spool or writer |
 | 0011 | "A product's emitter is a declared caller of the block for `Mac`" | The receiver is that caller, or the server in the program's own process |
 | 0034 | "A call may carry the message id." | A call to the receiver that carries usage must carry it |
+| 0040 | "The Rust twin is out of scope" | The service over the Rust emitter is planned with the first program that needs it |
 
 ## Requirement rows
 
@@ -206,9 +213,9 @@ All `planned`. One row is withdrawn: REQ-AUDIT-277, with `superseded_by: REQ-AUD
 | REQ-AUDIT-359 | `audit-receiver` MUST refuse an action whose row names another component than the caller's. |
 | REQ-AUDIT-360 | `audit-receiver` MUST refuse a call that carries usage and no message id. |
 | REQ-AUDIT-361 | `audit-receiver` MUST NOT be ready until its table is loaded and agrees with the project's catalogue. |
-| REQ-AUDIT-362 | `audit-receiver` MUST show its version and its list of actions. |
+| REQ-AUDIT-362 | `audit-receiver` MUST show its version, its product, its scope and its list of actions. |
 | REQ-AUDIT-363 | `audit-receiver` MUST refuse an event that names no release. |
-| REQ-AUDIT-364 | A product that calls `audit-receiver` MUST count, for each tenant, the best-effort facts that got no answer. |
+| REQ-AUDIT-364 | A product that calls `audit-receiver` MUST count, for each tenant, the best-effort facts that it lost before a call or that got no answer. |
 | REQ-AUDIT-365 | The emitter MUST write a caller's count of lost facts into the record as `caller_lost`, apart from `lost`. |
 | REQ-AUDIT-366 | `audit-receiver` MUST NOT write a raw subject to a disk, a log, an error, a metric or a trace. |
 | REQ-AUDIT-367 | `audit-receiver` MUST NOT start when it cannot protect its memory. |
@@ -221,6 +228,7 @@ All `planned`. One row is withdrawn: REQ-AUDIT-277, with `superseded_by: REQ-AUD
 | REQ-AUDIT-375 | An installation MUST keep one copy of `audit-receiver` ready during an update and during the drain of a node. |
 | REQ-AUDIT-376 | A server that writes events only to the program's log output MUST say at its start that it is not an audit log. |
 | REQ-AUDIT-368 | A product pod that calls `audit-receiver` MUST NOT hold a credential of the queue. |
+| REQ-AUDIT-398 | `audit-receiver` MUST keep trying to reach its queue for ever, also after its login has ended and been renewed, so that a cut shorter than the caller's time limit fails no call. |
 
 ## Build order
 
@@ -228,7 +236,7 @@ All `planned`. One row is withdrawn: REQ-AUDIT-277, with `superseded_by: REQ-AUD
 2. **Contract and block:** the two proto fields, an emitter for each caller, the new refusals, the kit's cases.
 3. **The program `audit-receiver`:** TLS and token, the list, table and catalogue, health and version, memory protection, the queue.
 4. **Pseudonyms through the seal host.**
-5. **The thin client:** a Go module without atoom's types, the client rules as test cases for any language.
+5. **The thin client:** one small Go module without atoom, with the generated client, the reasons with their kinds, and the reading of the error detail without a second copy of atoom's generated type, because two copies of one proto type in one program conflict. The client rules are test cases for any language.
 6. **Image, reference page, runbook, the tests above** across two versions, and a measurement in a cluster.
 
 ## Roads not taken

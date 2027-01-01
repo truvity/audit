@@ -54,7 +54,7 @@ A paid action, the normal way for every product, in Go or any other language. **
 4. **audit-writer:** takes it and checks it.
 5. **audit-writer:** writes the use to the usage log and the event to the audit log, sealed by audit-seal.
 
-**Today** there is no receiver and no thin client. A product in Go or Rust links the emitter library, which builds the message and sends it to the queue itself; if the queue does not take it, the call fails. A product in another language calls the emit service of `quota-sidecar`, on a local socket in its pod. Both are released. A program that calls the library may do so until it moves, and its records do not change with the move.
+**Today** there is no receiver and no thin client. A product in Go or Rust links the emitter library, which builds the message and sends it to the queue itself; if the queue does not take it, the call fails. A product in another language calls the emit service of `quota-sidecar`, on a local socket in its pod. Both are released. A program that calls the library may do so until it moves, and so may a product that reports through a helper in its pod. Their records do not change with the move.
 
 See [emitters](reference/emitters.md) and [the usage event](reference/usage-event.md).
 
@@ -64,7 +64,7 @@ See [emitters](reference/emitters.md) and [the usage event](reference/usage-even
 
 - **One copy always answers.** There are two copies, on different nodes. An update starts a new copy and waits until it is ready before it stops an old one, and a drained node never takes the last one. A copy that stops finishes the calls it has.
 - **It stores nothing.** A yes means that the queue holds the message.
-- **The same server can run inside the program's own process,** over a connection in memory, in two cases: a program that the receiver needs for its own work, such as the host of the keys; and an installation with no place for a service that runs all the time, such as a function or a single host. Such a program is still rebuilt for changes of audit.
+- **The same server can run inside the program's own process,** over a connection in memory, in two cases: a program that the receiver needs for its own work, such as the host of the keys; and an installation with no place for a service that runs all the time, such as a function or a single host. Such a program is still rebuilt for changes of audit. This shape lasts: it is no step on the way to the receiver.
 
 A refusal names a reason, and the reason says what to do with a stored row:
 

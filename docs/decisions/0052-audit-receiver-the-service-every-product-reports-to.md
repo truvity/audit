@@ -1,6 +1,6 @@
 # 0052. `audit-receiver`: the service that every product reports to
 
-Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it is built. It partly supersedes [0040](0040-the-emitter-is-a-block.md), [0002](0002-pieces-and-holders.md), [0011](0011-evidence-encryption-and-pseudonyms.md), [0046](0046-an-event-may-say-when-it-occurred.md) and [0050](0050-when-a-product-may-use-an-outbox.md) ([which words](#which-words-it-overtakes)).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it is built. It partly supersedes [0040](0040-the-emitter-is-a-block.md), [0002](0002-pieces-and-holders.md), [0011](0011-evidence-encryption-and-pseudonyms.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0046](0046-an-event-may-say-when-it-occurred.md) and [0050](0050-when-a-product-may-use-an-outbox.md) ([which words](#which-words-it-overtakes)).
 
 ## Context
 
@@ -190,6 +190,8 @@ This changes what 0011 promises ([choice 1](#the-maintainers-choices)).
 | 0046 | "`metadata.product.version` names the release that sent the record, and not the one that did the action." | For a caller of the receiver it is the release that did the action |
 | 0050 | `original_id` names a row that was too old | It may also name a row whose content a person had to correct |
 | 0011 | "The emitter asks the block for it before the record leaves the process, so a raw subject never reaches a transport, a spool or the writer." | For a receiver's caller, the raw subject crosses one TLS connection to the receiver first. It still reaches no queue, spool or writer |
+| 0011 | "A product's emitter is a declared caller of the block for `Mac`" | The receiver is that caller, or the server in the program's own process |
+| 0034 | "A call may carry the message id." | A call to the receiver that carries usage must carry it |
 
 ## Requirement rows
 

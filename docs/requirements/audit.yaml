@@ -1293,7 +1293,7 @@ requirements:
 - id: REQ-AUDIT-128
   area: AUDIT
   statement: An emitter MUST replace a subject with its pseudonym before the record leaves the emitting process.
-  rationale: No transport, spool or writer then holds a raw subject.
+  rationale: No transport, spool or writer then holds a raw subject. The emitting process is the one that holds the emitter, which for its callers is the receiver (record 0052).
   level: MUST
   status: done
   owner: audit
@@ -3844,3 +3844,83 @@ requirements:
   verification:
   - kind: manual
     ref: 'planned with each product''s signing path: a signature is not given out when the required call fails'
+- id: REQ-AUDIT-390
+  area: AUDIT
+  statement: An installation MUST NOT let a person hold the role `open` or `rewrap` for more than one hour at a time.
+  rationale: Nobody holds either role by default (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the two roles, by a review of their settings
+- id: REQ-AUDIT-391
+  area: AUDIT
+  statement: The running seal host MUST refuse the calls that open an entry and wrap a key again to every caller.
+  rationale: A way to open would otherwise be on the network, in the process that holds every key (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the commands, every role is refused both calls
+- id: REQ-AUDIT-392
+  area: AUDIT
+  statement: '`audit-seal open` MUST NOT start when it cannot protect its memory as the seal host does.'
+  rationale: The command holds keys and content in memory (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command, a start without the protection fails
+- id: REQ-AUDIT-393
+  area: AUDIT
+  statement: An installation MUST compare the key service's log with the records of both commands once a day, under the role that watches the keys.
+  rationale: A use of a role without the command leaves no record of ours, and audit would otherwise check its own work (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the installation's comparison, where a use without a record is an incident
+- id: REQ-AUDIT-394
+  area: AUDIT
+  statement: '`audit-seal open` MUST write the content only to a new file that only the caller may read, or to the terminal when asked.'
+  rationale: The content holds personal data (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-395
+  area: AUDIT
+  statement: '`audit-seal open` MUST compare the content with the readable part of the entry and say that it did not prove the entry''s place in the log, until the verification is built.'
+  rationale: A reader of the content must know what was checked (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command, with an entry whose content and readable part differ
+- id: REQ-AUDIT-396
+  area: AUDIT
+  statement: An installation MUST keep the records of both commands in a log of their own, which holds the actions of operators alone.
+  rationale: A product's log takes records only from that product (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the installation's operators' project
+- id: REQ-AUDIT-397
+  area: AUDIT
+  statement: '`audit-seal rewrap` MUST show what would change before it changes a wrap.'
+  rationale: A person must see what a run does before agreeing to it (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs the packages of the release in containers and runs them (part of `just release-smoke`), with no repository: the files of the
-# release directory are the only way a package gets in. Copied from atoom's tools/release/smoke.sh, with the names of this repository.
+# Installs the packages of the release in containers and runs them (part of `just release-smoke`), with no repository and no network: the
+# files of the release directory are the only way a package gets in, so a package that needs another one fails here. Copied from
+# atoom's tools/release/smoke.sh, with the names of this repository.
 #
 #   tools/release/smoke-packages.sh <directory> <version> [ubuntu|rocky|al2023]...
 #
@@ -68,7 +69,6 @@ check_gone() {
 '
 deb_script="$common"'
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null
 files=""
 for f in $SMOKE_FILES; do files="$files /pkg/$f"; done
 for f in $files; do
@@ -92,10 +92,10 @@ for f in $files; do
     [ -z "$(rpm -qp --scripts "$f" | grep -v "^$" || true)" ] || die "$f has a scriptlet"
 done
 ok "no rpm holds a file outside /usr/bin, /usr/share/doc and /usr/share/licenses, and none has a scriptlet"
-dnf install -y -q --setopt=install_weak_deps=False $files >/dev/null
+dnf install -y -q --disablerepo="*" --setopt=install_weak_deps=False $files >/dev/null
 ok "dnf installed every package"
 check_installed
-for id in $SMOKE_IDS; do dnf remove -y -q "$id" >/dev/null; done
+for id in $SMOKE_IDS; do dnf remove -y -q --disablerepo="*" "$id" >/dev/null; done
 check_gone
 '
 
@@ -113,7 +113,7 @@ for p in "${platforms[@]}"; do
     name=audit-smoke-$p-$$
     names+=("$name")
     echo "smoke-packages: $p ($arch)"
-    if docker run --name "$name" --rm \
+    if docker run --name "$name" --rm --network none \
         --volume "$dist:/pkg:ro" \
         --env "SMOKE_IDS=$ids" --env "SMOKE_FILES=$files" --env "SMOKE_VERSION=$version" \
         "${image[$p]}" bash -c "$script"; then

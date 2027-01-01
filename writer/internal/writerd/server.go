@@ -322,7 +322,7 @@ func (s *Server) readDocuments(ctx context.Context) error {
 		return fmt.Errorf("meter: %w", err)
 	}
 	s.chk = checker{scope: s.cfg.Scope, project: s.project, actions: actions, schemas: schemas, running: new(atomic.Int32),
-		declared: declaredOf(cat.Schemas), actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
+		declared: audit.DeclaredOf(cat.Schemas), actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
 	return nil
 }
 

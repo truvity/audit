@@ -211,7 +211,7 @@ func TestAVerifiedWorkloadCallerIsTheActorAndTheIssuerIsAnOptionalMember(t *test
 			if r, _ := refusal.Reason(err); err == nil || r != "schema" || !errors.As(err, &ce) || ce.Code() != connect.CodeInvalidArgument {
 				t.Fatalf("err = %v", err)
 			}
-			if p, _ := refusal.FieldPath(err); !strings.HasPrefix(p, "record/unmapped/example/issuer") && p != "unmapped.example.issuer" {
+			if p, _ := refusal.FieldPath(err); p != "unmapped.example.issuer" {
 				t.Errorf("path = %q", p)
 			}
 			if strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "an issuer") {

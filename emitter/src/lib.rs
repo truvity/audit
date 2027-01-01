@@ -42,6 +42,7 @@
 //! shared vectors of `vectors/` keep the two in step.
 
 mod canonical;
+mod declared;
 mod names;
 mod policy;
 mod record;

@@ -114,8 +114,9 @@ fn the_table_refuses_a_record_whose_member_is_not_in_the_row_and_names_no_value(
     let e = t.validate(rec.to_string().as_bytes()).unwrap_err();
     let (reason, path) = refusal_of(&e);
     assert_eq!(reason, "schema");
-    assert!(path.starts_with("record"), "{path}");
+    assert_eq!(path, "unmapped.example");
     assert!(!e.to_string().contains("\"x\""), "{e}");
+    assert!(!e.to_string().contains("a_secret_value"), "{e}");
     let mut other = good;
     other["unmapped"] = serde_json::json!({"other": {"key_id": "k1"}});
     let e = t.validate(other.to_string().as_bytes()).unwrap_err();
@@ -342,7 +343,7 @@ fn a_verified_workload_caller_is_the_actor_and_the_issuer_is_an_optional_member(
         let e = t.validate(rec.to_string().as_bytes()).unwrap_err();
         let (reason, path) = refusal_of(&e);
         assert_eq!(reason, "schema");
-        assert!(path.starts_with("record/unmapped/example/issuer"), "{path}");
+        assert_eq!(path, "unmapped.example.issuer");
         assert!(!e.to_string().contains("an issuer"), "{e}");
     }
     // A verified caller that is not a canonical name is refused by the emitter, with the path of the actor and no value.
@@ -441,5 +442,43 @@ fn a_gates_refusal_of_an_unverified_caller_names_the_unknown_actor() {
             "{name}"
         );
         assert!(!e.to_string().contains("spiffe"), "{e}");
+    }
+}
+
+const PATHS: &str = include_str!("../vectors/schema-path-vectors.json");
+
+/// The path of a refusal for a schema holds only names that the schema declares, as the Go package and the writer do it.
+///
+/// verifies: REQ-AUDIT-343
+#[test]
+fn the_path_of_a_schema_refusal_holds_only_declared_names() {
+    fn keep(s: String) -> &'static str {
+        Box::leak(s.into_boxed_str())
+    }
+    let v = parse(PATHS);
+    let action = keep(text(&v, "action").to_owned());
+    let rows = Box::leak(Box::new([Row {
+        name: action,
+        ..ROWS[0]
+    }]));
+    let schemas = Box::leak(Box::new([
+        (DEFS_NAME, keep(v["defs"].to_string())),
+        (
+            keep(format!("{action}.schema.json")),
+            keep(v["schema"].to_string()),
+        ),
+    ]));
+    let t = Table::new(rows, schemas).unwrap();
+    for c in arr(&v, "cases") {
+        let mut rec = c["record"].clone();
+        rec["metadata"] = serde_json::json!({"event_code": action});
+        let e = t.validate(rec.to_string().as_bytes()).expect_err("refused");
+        let (reason, path) = refusal_of(&e);
+        assert_eq!(
+            (reason.as_str(), path.as_str()),
+            ("schema", text(c, "path")),
+            "{}",
+            text(c, "name")
+        );
     }
 }

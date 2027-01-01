@@ -1,0 +1,56 @@
+{
+ "comment": "The path of a refusal for a schema (REQ-AUDIT-340 and 343). It holds only member names that the schema of the action declares under `properties`, positions in lists, and `*` for the first name it does not declare, where the path ends; it is `record` when it cannot be told. Read by the Go package and the Rust crate of emitter/. Each case is a record of the action `action` with the members of `record` beside metadata.event_code; it fails the schema in one place.",
+ "action": "example.thing.check",
+ "defs": {
+  "$defs": {
+   "limits": {"type": "object", "maxProperties": 4, "additionalProperties": {"type": "integer"}},
+   "item": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}}}
+  }
+ },
+ "schema": {
+  "type": "object",
+  "required": ["unmapped"],
+  "properties": {
+   "unmapped": {
+    "type": "object",
+    "maxProperties": 4,
+    "additionalProperties": {"type": "object", "properties": {"count": {"type": "integer"}}},
+    "properties": {
+     "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "approver": {"type": "string"},
+       "labels": {"type": "object", "maxProperties": 4, "additionalProperties": {"type": "object", "properties": {"count": {"type": "integer"}}}},
+       "mixed": {"type": "object", "maxProperties": 4, "properties": {"count": {"type": "integer"}}, "additionalProperties": {"type": "integer"}},
+       "limits": {"$ref": "defs.schema.json#/$defs/limits"},
+       "items": {"type": "array", "maxItems": 4, "items": {"$ref": "defs.schema.json#/$defs/item"}},
+       "both": {"type": "object", "allOf": [{"properties": {"first": {"type": "string"}}}], "if": {"required": ["first"]}, "then": {"properties": {"second": {"type": "string"}}}},
+       "tags": {"type": "object", "maxProperties": 4, "propertyNames": {"pattern": "^[a-z]+$"}},
+       "open": {"type": "object", "required": ["must"]}
+      }
+     }
+    }
+   }
+  }
+ },
+ "cases": [
+  {"name": "a declared nested name", "record": {"unmapped": {"example": {"approver": 7}}}, "path": "unmapped.example.approver"},
+  {"name": "a free name", "record": {"unmapped": {"example": {"labels": {"private": "x"}}}}, "path": "unmapped.example.labels.*"},
+  {"name": "a name nested under a free name", "record": {"unmapped": {"example": {"labels": {"private": {"count": "x"}}}}}, "path": "unmapped.example.labels.*"},
+  {"name": "a free name under a declared object", "record": {"unmapped": {"private": "x"}}, "path": "unmapped.*"},
+  {"name": "a free name that reads as a position", "record": {"unmapped": {"example": {"labels": {"12": "x"}}}}, "path": "unmapped.example.labels.*"},
+  {"name": "a free name that reads as a path", "record": {"unmapped": {"example": {"labels": {"approver/private": "x"}}}}, "path": "unmapped.example.labels.*"},
+  {"name": "a free name beside declared ones", "record": {"unmapped": {"example": {"mixed": {"private": "x"}}}}, "path": "unmapped.example.mixed.*"},
+  {"name": "a declared name beside free ones", "record": {"unmapped": {"example": {"mixed": {"count": "x"}}}}, "path": "unmapped.example.mixed.count"},
+  {"name": "a free name through a $ref", "record": {"unmapped": {"example": {"limits": {"private": "x"}}}}, "path": "unmapped.example.limits.*"},
+  {"name": "a position in a list and a name through a $ref", "record": {"unmapped": {"example": {"items": [{"name": "a"}, {"name": 1}]}}}, "path": "unmapped.example.items.1.name"},
+  {"name": "an unknown member of a list element", "record": {"unmapped": {"example": {"items": [{"private": "x"}]}}}, "path": "unmapped.example.items.0"},
+  {"name": "a name declared under allOf", "record": {"unmapped": {"example": {"both": {"first": 1}}}}, "path": "unmapped.example.both.first"},
+  {"name": "a name declared under then", "record": {"unmapped": {"example": {"both": {"first": "a", "second": 1}}}}, "path": "unmapped.example.both.second"},
+  {"name": "an unknown member of a closed object", "record": {"unmapped": {"example": {"private": "x"}}}, "path": "unmapped.example"},
+  {"name": "a member name that fails propertyNames cannot be told", "record": {"unmapped": {"example": {"tags": {"Private": "x"}}}}, "path": "record"},
+  {"name": "a missing member", "record": {"unmapped": {"example": {"open": {"private": "x"}}}}, "path": "unmapped.example.open"},
+  {"name": "a missing member of the record cannot be told", "record": {"private": "x"}, "path": "record"}
+ ]
+}

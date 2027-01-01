@@ -3389,6 +3389,96 @@ requirements:
   verification:
   - kind: integration-test
     ref: a Seal and a Mac under each name are taken or refused (TestAKeyIsOfATenantIDOrOfTheScopeItself)
+- id: REQ-AUDIT-345
+  area: AUDIT
+  statement: A product MUST NOT send the record of a grant, an issued credential, a token signature, a PIN release or a read of the log through an outbox.
+  rationale: Whoever controls the product's database can delete a row before it is sent, and for these actions no record must mean no effect (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the product's review of its action table
+- id: REQ-AUDIT-346
+  area: AUDIT
+  statement: '`SendMessage` MUST refuse a message whose id is more than 13 days behind the emitter''s clock, with a reason of its own.'
+  rationale: The writer quarantines after 14 days, where the product does not see it, so the row would look sent and the use would never be counted (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned, in Go and in Rust
+- id: REQ-AUDIT-347
+  area: AUDIT
+  statement: A relay MUST NOT delete a row that was not sent.
+  rationale: The row is the only copy of the fact, and a refused row waits for a person (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the product's tests of its relay
+- id: REQ-AUDIT-348
+  area: AUDIT
+  statement: A product with an outbox MUST raise an alert when its oldest unsent row is one hour old, again at 10 days, and for every row that is refused.
+  rationale: A person needs days to act before the row is too old (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the product's alert rules
+- id: REQ-AUDIT-349
+  area: AUDIT
+  statement: The emitter MUST write the `original_id` of an event into the record and into each of its usage events, and refuse one that is not a canonical UUIDv7 older than the message id.
+  rationale: A repair has a new id and today's time, and the old id says which use it is and when it happened (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned, in Go and in Rust
+- id: REQ-AUDIT-350
+  area: AUDIT
+  statement: The writer MUST accept a record and usage events that carry a well-formed `original_id`.
+  rationale: A writer that refuses the member would quarantine every repair (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the writer's checks
+- id: REQ-AUDIT-351
+  area: AUDIT
+  statement: A reader of the usage log MUST NOT count a repair whose `original_id` is already in the log.
+  rationale: A message can reach the log although its relay never learnt it, and a use counts once (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the reader's usage export
+- id: REQ-AUDIT-352
+  area: AUDIT
+  statement: A product MUST NOT send a waiting row of a tenant whose `evidence` keys are erased.
+  rationale: The writer refuses it and keeps no content, while the relay would see success (records 0048 and 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the runbook of an exit
+- id: REQ-AUDIT-353
+  area: AUDIT
+  statement: A product MUST NOT repair a gauge sample that was refused as too old.
+  rationale: An old absolute value with today's time would read as the newest one (record 0050).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the product's repair tool
 - id: REQ-AUDIT-354
   area: AUDIT
   statement: The emitter block MUST refuse a request that holds a field that it does not know, at any depth and in the binary form and JSON alike, before the host's rules and with nothing sent or counted, as `invalid_argument` with the reason `unknown_field` and a path of declared names only.

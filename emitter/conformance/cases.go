@@ -29,6 +29,8 @@ func Cases() []Case {
 		{Name: "the_hosts_rules_decide", Run: rulesCase},
 		{Name: "a_late_event_is_built_at_the_time_of_its_action", Run: occurredCase},
 		{Name: "a_field_the_block_does_not_know_is_refused", Run: unknownCase},
+		{Name: "a_message_too_old_is_not_sent", Run: tooOldCase},
+		{Name: "a_repair_carries_the_original_id", Run: originalCase},
 	}
 }
 

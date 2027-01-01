@@ -17,6 +17,8 @@ const (
 	ReasonCanceled = "canceled" // the caller went away
 	ReasonDeadline = "deadline" // the caller's deadline passed
 	ReasonInternal = "internal" // a fault of the emitter's host that is not a Connect error
+
+	ReasonUnknownField = "unknown_field" // the request holds a field that this version of the contract does not declare
 )
 
 // fail turns the error of an emitter call into the error of the contract. The emitter's own refusals are Connect errors with the Refusal

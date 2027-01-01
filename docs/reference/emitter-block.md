@@ -27,7 +27,7 @@ The wait of a blocking call is the transport's, bounded by the deadline of the c
 
 ## The event
 
-The message `Event` is `emitter.Event`, field for field. A field that is unset is the Go zero value, and the emitter refuses what it refuses; the handler checks and defaults nothing.
+The message `Event` is `emitter.Event`, field for field. A field that is unset is the Go zero value, and the emitter refuses what it refuses; of the event's values the handler checks and defaults nothing. A field that it does not know it [refuses](#refusals).
 
 | Message field | Go | Note |
 |---|---|---|
@@ -40,6 +40,21 @@ The message `Event` is `emitter.Event`, field for field. A field that is unset i
 | `usage` | `Usage` | `organization_id` is `optional`: unset leaves it out, set and empty is refused ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) |
 
 Nothing in a request names the caller, the product, the release, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid. The product, the release, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded.
+
+## Refusals
+
+A refusal is a Connect error with the `atoom.common.v1alpha1.Refusal` detail: a reason and the path of the field at fault, never a value. The emitter's own refusals go out as the library gives them, and the [header of the contract](../../emitter/proto/audit/emitter/v1alpha1/emitter.proto) lists them all. These are the service's own:
+
+| Code | Reason | When |
+|---|---|---|
+| `invalid_argument` | `unknown_field` | the request holds, at any depth, a field that the serving process does not know, or in JSON a word that an enum of it does not have. The path names the nearest declared parent, such as `event` or `event.usage.uses[1]`, is empty at the top of the request, and ends with `*` for what is in a value of a map. It never holds the unknown name or number. It comes before the host's rules, and nothing is sent or counted |
+| `permission_denied` | `rule` | the host's rules refused the call |
+| the cause's | `upstream` | what the emitter calls failed with a Connect error that gave no reason |
+| `canceled` | `canceled` | the caller went away |
+| `deadline_exceeded` | `deadline` | the caller's deadline passed |
+| `internal` | `internal` | a fault of the host that is not a Connect error |
+
+Because the service refuses what it does not know, a product updates the helper (the process that serves the contract) before the client.
 
 ## The action table as a file
 
@@ -93,7 +108,9 @@ client, stop := b.InProcess() // or the generated client over atoom's in-memory 
 
 ## The kit
 
-`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the time of an action, the count of lost facts, and the host's rules. The repository runs it through the handler in-process and through a UNIX socket.
+`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the time of an action, the count of lost facts, the host's rules, and the [refusal of an unknown field](#refusals).
+
+A generated client cannot send an unknown field in every form: it never writes a JSON name that its message does not have. So for that refusal the target may also give the HTTP client and the base URL that reach the block (`Target.HTTP`, `Target.URL`), and the kit writes the bodies itself: each call, with the field at the top of the request, in the event and deeper, in the binary form and in JSON under both names of its content type. Without them the case sends the binary form through the client, when the client speaks it, and writes a line `note` that says what it did not check. The repository runs the kit with them, through the handler in-process and through a UNIX socket.
 
 ## Built and planned
 

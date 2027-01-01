@@ -81,6 +81,8 @@ REQ-AUDIT-343 is new in audit: the path of a refusal for a schema that an emitte
 
 REQ-AUDIT-344 is new in audit: the seal host takes a `Seal` and a `Mac` only under a tenant id or the scope's own key.
 
+REQ-AUDIT-354 is new in audit ([0040](../decisions/0040-the-emitter-is-a-block.md)): the emitter block refuses a request with a field that it does not know.
+
 REQ-AUDIT-320 to 329, 341 and 342 are new in audit ([0045](../decisions/0045-every-data-key-has-a-recovery-key.md)): the recovery keys of the seal host, their refusals at the start, the start without one only when a flag says so, its warning, and the command that prints the wrapping public key. The metric, a recovery key before the first production record and the tried restore are planned.
 
 ## Rows that stay in sluis

@@ -28,6 +28,7 @@ func Cases() []Case {
 		{Name: "a_lost_fact_is_counted_and_a_required_one_is_not", Run: lostCase},
 		{Name: "the_hosts_rules_decide", Run: rulesCase},
 		{Name: "a_late_event_is_built_at_the_time_of_its_action", Run: occurredCase},
+		{Name: "a_field_the_block_does_not_know_is_refused", Run: unknownCase},
 	}
 }
 

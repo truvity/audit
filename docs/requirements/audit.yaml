@@ -2927,7 +2927,8 @@ requirements:
   statement: The audit emitter MUST be the library inside each application, or the same library behind the emitter block in a sidecar of that application's pod.
   rationale: The application must not depend on writer availability, and a product that is not in Go cannot link the library (record 0040).
   level: MUST
-  status: partial
+  status: withdrawn
+  superseded_by: REQ-AUDIT-355
   owner: audit
   verification:
   - kind: manual
@@ -3493,3 +3494,353 @@ requirements:
     ref: each call and each depth is refused in both forms (TestAnUnknownBinaryFieldIsRefused, TestEveryCallRefusesAnUnknownBinaryField, TestAnUnknownJSONFieldIsRefused, TestEveryCallRefusesAnUnknownJSONField), a known request is taken (TestAKnownRequestIsTaken), a host's options keep the refusal (TestAHostCannotTurnTheRefusalOff) and it is reported once (TestARefusalIsReportedOnce)
   - kind: integration-test
     ref: the kit passes the block and fails a service that drops unknown JSON names (TestKitInProcess, TestKitOverUnixSocket, TestKitThroughAClientAlone, TestKitFailsAServiceThatDropsJSONNames)
+- id: REQ-AUDIT-355
+  area: AUDIT
+  statement: An application MUST report its audit events through `EmitterService`, to its project's `audit-receiver` or, in the cases that 0052 names, to the same server in its own process.
+  rationale: One contract for every program, so a repair of the emitter needs no build of a product (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: 'planned with audit-receiver: a review of each installation''s programs'
+- id: REQ-AUDIT-356
+  area: AUDIT
+  statement: '`audit-receiver` MUST refuse, before the message is read, a call without a valid token of a listed caller.'
+  rationale: Nobody else writes under a product's component (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: an unlisted caller is refused on all six calls, before the message is read'
+- id: REQ-AUDIT-357
+  area: AUDIT
+  statement: '`audit-receiver` MUST NOT start with a list that has a wildcard, a `default` service account or one caller with two components.'
+  rationale: A wildcard or a shared identity would give one component to many workloads (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: each such list stops the start'
+- id: REQ-AUDIT-358
+  area: AUDIT
+  statement: '`audit-receiver` MUST refuse a stored message that was not built for the caller''s component, product and scope.'
+  rationale: SendMessage takes bytes that the receiver did not build (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a stored message of another component, product or scope is refused'
+- id: REQ-AUDIT-359
+  area: AUDIT
+  statement: '`audit-receiver` MUST refuse an action whose row names another component than the caller''s.'
+  rationale: A caller acts only as its own component (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: an action of another component''s row is refused'
+- id: REQ-AUDIT-360
+  area: AUDIT
+  statement: '`audit-receiver` MUST refuse a call that carries usage and no message id.'
+  rationale: A repeat without an id is a second message, and the use is billed twice (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a use without an id is refused, and a repeated use is stored once'
+- id: REQ-AUDIT-361
+  area: AUDIT
+  statement: '`audit-receiver` MUST NOT be ready until its table is loaded and agrees with the project''s catalogue.'
+  rationale: The receiver and the writer must judge an action alike (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a table that disagrees with the catalogue leaves the receiver not ready'
+- id: REQ-AUDIT-362
+  area: AUDIT
+  statement: '`audit-receiver` MUST show its version and its list of actions.'
+  rationale: A person must see what a running copy accepts before a product is rolled out (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: the health port and the start line'
+- id: REQ-AUDIT-363
+  area: AUDIT
+  statement: '`audit-receiver` MUST refuse an event that names no release.'
+  rationale: The receiver configures no release, and a guessed one would be false (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: an event without a release is refused'
+- id: REQ-AUDIT-364
+  area: AUDIT
+  statement: A product that calls `audit-receiver` MUST count, for each tenant, the best-effort facts that got no answer.
+  rationale: The receiver cannot count what never reached it (records 0005 and 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with the thin client: with both copies down, the count is reported as caller_lost'
+- id: REQ-AUDIT-365
+  area: AUDIT
+  statement: The emitter MUST write a caller's count of lost facts into the record as `caller_lost`, apart from `lost`.
+  rationale: The log should say what was lost, and whose count it is (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the field caller_lost in the emitter's vectors
+- id: REQ-AUDIT-366
+  area: AUDIT
+  statement: '`audit-receiver` MUST NOT write a raw subject to a disk, a log, an error, a metric or a trace.'
+  rationale: The receiver is where the name is replaced by the pseudonym (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a marked subject is in no file, log line, error, metric or trace, on success and on every failure'
+- id: REQ-AUDIT-367
+  area: AUDIT
+  statement: '`audit-receiver` MUST NOT start when it cannot protect its memory.'
+  rationale: Raw subjects stay in memory, with no swap and no core file (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a start without the protection fails'
+- id: REQ-AUDIT-368
+  area: AUDIT
+  statement: A product pod that calls `audit-receiver` MUST NOT hold a credential of the queue.
+  rationale: The queue's credential stays in one place (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: 'planned with the installation''s chart: a review of the product''s pod'
+- id: REQ-AUDIT-369
+  area: AUDIT
+  statement: '`audit-receiver` MUST answer success only when its transport holds the caller''s message durably.'
+  rationale: A success means that the message will not be lost (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: no success while the transport does not hold the message'
+- id: REQ-AUDIT-370
+  area: AUDIT
+  statement: '`audit-receiver` MUST NOT add up the uses of two message ids.'
+  rationale: A repeat could not be dropped, and a bill could not be checked line by line (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: each message keeps its own id and amounts'
+- id: REQ-AUDIT-371
+  area: AUDIT
+  statement: A client of `audit-receiver` MUST send the same message id, time, release and content when it repeats a call.
+  rationale: A lost answer is repeated, and the writer stores an id once (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with the thin client: the same cases pass in Go and in Kotlin'
+- id: REQ-AUDIT-372
+  area: AUDIT
+  statement: The contract MUST say for each reason of a refusal whether the row is wrong, the row waits, all rows wait or there was no answer.
+  rationale: A product must know whether to mark a row, to keep it or to stop (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the file of test values, one line for each reason
+- id: REQ-AUDIT-373
+  area: AUDIT
+  statement: A product with stored rows MUST NOT mark a row as refused for a reason that is not the row's own.
+  rationale: A rolled back receiver or a wrong list of callers must not mark good rows (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: after a rollback, and with the caller off the list, no row is marked and all arrive once'
+- id: REQ-AUDIT-374
+  area: AUDIT
+  statement: '`audit-receiver` MUST finish its running calls before it stops.'
+  rationale: A call must not be cut off by an update (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: required calls run without a break during an update'
+- id: REQ-AUDIT-375
+  area: AUDIT
+  statement: An installation MUST keep one copy of `audit-receiver` ready during an update and during the drain of a node.
+  rationale: While both copies are down, its product records nothing (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: 'planned with the installation''s chart: required calls run without a break while a node with one copy is drained'
+- id: REQ-AUDIT-376
+  area: AUDIT
+  statement: A server that writes events only to the program's log output MUST say at its start that it is not an audit log.
+  rationale: A log line is not sealed, signed or proved, and nobody should take it for audit (record 0052).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with that server, which is possible and not planned
+- id: REQ-AUDIT-377
+  area: AUDIT
+  statement: An installation MUST give `audit-seal open` and `audit-seal rewrap` each a role of its own, where `open` cannot write the wraps or the log's bucket, `rewrap` cannot read that bucket, and neither can sign.
+  rationale: The missing rights are the wall, because the key service cannot tell opening a key from wrapping one (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the two roles, by a review of their policies
+- id: REQ-AUDIT-378
+  area: AUDIT
+  statement: '`audit-seal open` MUST send the record of who, which entry and why, with the required call, before it opens the entry.'
+  rationale: A use of the command that leaves no record is the thing to prevent (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-379
+  area: AUDIT
+  statement: '`audit-seal open` MUST open nothing when its record is not stored durably.'
+  rationale: The record comes first, and a log that is down is a disaster for the recovery key (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command, with a transport that does not hold the message
+- id: REQ-AUDIT-380
+  area: AUDIT
+  statement: '`audit-seal open` MUST refuse a reason that is not `fault`, `audit_question`, `data_subject_request` or `drill` with the id of a ticket.'
+  rationale: Free text would hold names (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-381
+  area: AUDIT
+  statement: '`audit-seal open` and `audit-seal rewrap` MUST NOT open an entry or bring back a key of an erased tenant.'
+  rationale: A tenant that left stays erased (record 0048), which record 0051 keeps.
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the commands, with a list that names the tenant and with no list, where open does not start
+- id: REQ-AUDIT-382
+  area: AUDIT
+  statement: '`audit-seal open` MUST open at most one entry for each start, named by its log and its number.'
+  rationale: Opening many entries is the reader's work, and there is no search and no list (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-383
+  area: AUDIT
+  statement: '`audit-seal open` MUST NOT write the content of an entry into a log or an error.'
+  rationale: The content holds personal data (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command, with a marked content on success and on every failure
+- id: REQ-AUDIT-384
+  area: AUDIT
+  statement: '`audit-seal rewrap` MUST wrap data keys only for the recipients of the reviewed configuration.'
+  rationale: A key typed on the command line could give one person the means to open everything (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-385
+  area: AUDIT
+  statement: '`audit-seal rewrap` MUST NOT change a wrap without `--yes`.'
+  rationale: A person sees what would change first (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-386
+  area: AUDIT
+  statement: '`audit-seal rewrap` MUST NOT remove the last recipient.'
+  rationale: A data key with no recipient never opens again (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-387
+  area: AUDIT
+  statement: '`audit-seal open` MUST send a second record with the outcome, which is opened, refused or failed.'
+  rationale: The first record says what was asked, and not what happened (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the command
+- id: REQ-AUDIT-388
+  area: AUDIT
+  statement: An installation MUST raise an alert at once on every use of the role `open` or `rewrap`, to people who do not hold the role.
+  rationale: One person may act alone, so every use is seen (record 0051).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the installation's alerting
+- id: REQ-AUDIT-389
+  area: AUDIT
+  statement: A product MUST hold back a signature that somebody outside it will trust until its audit record is stored durably.
+  rationale: A signature cannot be taken back (record 0053).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: 'planned with each product''s signing path: a signature is not given out when the required call fails'

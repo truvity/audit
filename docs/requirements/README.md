@@ -87,6 +87,12 @@ REQ-AUDIT-354 is new in audit ([0040](../decisions/0040-the-emitter-is-a-block.m
 
 REQ-AUDIT-320 to 329, 341 and 342 are new in audit ([0045](../decisions/0045-every-data-key-has-a-recovery-key.md)): the recovery keys of the seal host, their refusals at the start, the start without one only when a flag says so, its warning, and the command that prints the wrapping public key. The metric, a recovery key before the first production record and the tried restore are planned.
 
+REQ-AUDIT-355 to 376 are new in audit and planned ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): every program reports through `EmitterService`, what `audit-receiver` refuses and keeps secret, and what a product that calls it does. REQ-AUDIT-355 replaces REQ-AUDIT-277, which is withdrawn.
+
+REQ-AUDIT-377 to 388 are new in audit and planned ([0051](../decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)): `audit-seal open` and `audit-seal rewrap`, their two roles, their records and their alert.
+
+REQ-AUDIT-389 is new in audit and planned ([0053](../decisions/0053-a-signature-that-leaves-the-product-waits-for-its-record.md)): a signature that leaves the product waits for its record.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

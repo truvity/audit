@@ -30,7 +30,8 @@
 //                                       message id (path original_id.time)
 //   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
 //                                       caller_lost)
-//   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
+//   failed_precondition   keys         the event names a subject by its value, and the process serving the contract has no pseudonym
+//                                       key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call
 //   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
@@ -241,13 +242,21 @@ func (x *Action) GetActivityName() string {
 	return ""
 }
 
-// Subject is the person or external actor an event concerns. It is emitter.Subject. The emitter turns it into a pseudonym with the
-// pseudonym key host of the process that serves the contract and never sends it.
+// Subject is the person or external actor an event concerns. It is emitter.Subject. It carries either value, the plain identifier,
+// or pseudonym, a pseudonym that the caller made itself: never both and never none (reason schema, path subject). The emitter turns
+// a value into a pseudonym with the pseudonym key host of the process that serves the contract and never sends it.
 type Subject struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Tenant        string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"` // the tenant whose pseudonym key is used
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`     // the kind of identity, e.g. "person"; required
-	Value         string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`   // the stable identifier of that kind; required
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Tenant string                 `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"` // the tenant whose pseudonym key is used
+	Kind   string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`     // the kind of identity, e.g. "person"; required
+	Value  string                 `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`   // the stable identifier of that kind; empty when pseudonym is set
+	// A ready pseudonym in place of value (record 0054), for a product that holds a pseudonym key of its own: p1.<YYYYMM>.<22
+	// characters of base64url>, the first 128 bits of the keyed hash (PseudonymInput and FormatPseudonym in Go, pseudonym_input and
+	// format_pseudonym in Rust). The month, in UTC, is that of the record's time (occurred_at when set), with two minutes of tolerance
+	// at the edge of a month on both sides; with original_id set it may also be that of the old id's time. A wrong form or month is
+	// refused (reason schema, path subject.pseudonym). It is written into the record as it is: no key host is asked, and a serving
+	// process without one serves it. A serving process older than this field refuses the request as unknown_field.
+	Pseudonym     string `protobuf:"bytes,4,opt,name=pseudonym,proto3" json:"pseudonym,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -299,6 +308,13 @@ func (x *Subject) GetKind() string {
 func (x *Subject) GetValue() string {
 	if x != nil {
 		return x.Value
+	}
+	return ""
+}
+
+func (x *Subject) GetPseudonym() string {
+	if x != nil {
+		return x.Pseudonym
 	}
 	return ""
 }
@@ -1596,11 +1612,12 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"\tclass_uid\x18\x02 \x01(\x05R\bclassUid\x12\x1f\n" +
 	"\vactivity_id\x18\x03 \x01(\x05R\n" +
 	"activityId\x12#\n" +
-	"\ractivity_name\x18\x04 \x01(\tR\factivityName\"K\n" +
+	"\ractivity_name\x18\x04 \x01(\tR\factivityName\"i\n" +
 	"\aSubject\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\tR\x05value\"\xa1\x01\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\x12\x1c\n" +
+	"\tpseudonym\x18\x04 \x01(\tR\tpseudonym\"\xa1\x01\n" +
 	"\tPolicyRef\x12\x1f\n" +
 	"\vdecision_id\x18\x01 \x01(\tR\n" +
 	"decisionId\x12\x16\n" +

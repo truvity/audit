@@ -30,7 +30,8 @@
 //                                       message id (path original_id.time)
 //   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
 //                                       caller_lost)
-//   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
+//   failed_precondition   keys         the event names a subject by its value, and the process serving the contract has no pseudonym
+//                                       key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call
 //   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
@@ -96,12 +97,20 @@ message Action {
   string activity_name = 4; // activity_name; required when activity_id is 99
 }
 
-// Subject is the person or external actor an event concerns. It is emitter.Subject. The emitter turns it into a pseudonym with the
-// pseudonym key host of the process that serves the contract and never sends it.
+// Subject is the person or external actor an event concerns. It is emitter.Subject. It carries either value, the plain identifier,
+// or pseudonym, a pseudonym that the caller made itself: never both and never none (reason schema, path subject). The emitter turns
+// a value into a pseudonym with the pseudonym key host of the process that serves the contract and never sends it.
 message Subject {
   string tenant = 1; // the tenant whose pseudonym key is used
   string kind = 2;   // the kind of identity, e.g. "person"; required
-  string value = 3;  // the stable identifier of that kind; required
+  string value = 3;  // the stable identifier of that kind; empty when pseudonym is set
+  // A ready pseudonym in place of value (record 0054), for a product that holds a pseudonym key of its own: p1.<YYYYMM>.<22
+  // characters of base64url>, the first 128 bits of the keyed hash (PseudonymInput and FormatPseudonym in Go, pseudonym_input and
+  // format_pseudonym in Rust). The month, in UTC, is that of the record's time (occurred_at when set), with two minutes of tolerance
+  // at the edge of a month on both sides; with original_id set it may also be that of the old id's time. A wrong form or month is
+  // refused (reason schema, path subject.pseudonym). It is written into the record as it is: no key host is asked, and a serving
+  // process without one serves it. A serving process older than this field refuses the request as unknown_field.
+  string pseudonym = 4;
 }
 
 // PolicyRef is the decision that gated an action. It is emitter.PolicyRef.

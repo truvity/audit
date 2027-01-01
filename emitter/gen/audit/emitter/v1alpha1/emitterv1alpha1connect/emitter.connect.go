@@ -30,7 +30,8 @@
 //                                       message id (path original_id.time)
 //   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
 //                                       caller_lost)
-//   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
+//   failed_precondition   keys         the event names a subject by its value, and the process serving the contract has no pseudonym
+//                                       key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call
 //   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid

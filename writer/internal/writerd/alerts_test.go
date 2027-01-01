@@ -107,7 +107,8 @@ func TestTheLogAlertsSelectTheLinesTheWriterLogs(t *testing.T) {
 	clk.jump(windowStart)
 
 	made := map[string]string{
-		"AuditMessageRefused": productionLog(t, func() { process(t, s, tooOld) }),
+		"AuditMessageRefused":       productionLog(t, func() { process(t, s, tooOld) }),
+		"AuditStreamMessageDropped": droppedLine(t),
 		"AuditWriterLosesLease": productionLog(t, func() {
 			(&lease{renew: time.Second}).keep(context.Background(), func(error) {}) // it holds nothing: lost at once
 		}),

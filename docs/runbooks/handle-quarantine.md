@@ -12,6 +12,7 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 
 ## Before you start
 
+- **A message that no transport driver wrote is not here.** The NATS driver ends it before the writer sees it and logs `NATS: a message the driver did not write is terminated` (alert `AuditStreamMessageDropped`), so it is in neither the log nor the quarantine: find who may publish on the stream.
 - **A quarantined message is kept whole,** once, as `quarantine/<sha384>` in the project's bucket. Delivering it again keeps it once. Nothing is lost, and nothing is in the log.
 - **A message of more than 1 MiB is kept in parts.** One seal holds at most 1 MiB, so the writer seals such a message in parts of 1 MiB and writes each part's envelope to `quarantine/parts/<sha384>/<n>`. Its report at `quarantine/<sha384>` has no `sealed` member: its `parts` member lists the parts in order, each with `n`, `size` and `sha384`. Part `n` opens at the address of the message followed by `/<n>`. Joined in order, the parts are the message, and their size and SHA-384 are the report's `size` and `sha384`.
 - **A refusal never blocks the log.** The writer acknowledges the message and carries on. The seal entry of the batch says how many it refused and why (`refused_by`).

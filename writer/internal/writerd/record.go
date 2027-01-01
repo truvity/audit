@@ -60,6 +60,8 @@ type checker struct {
 	scope, project string
 	actions        catalogue
 	schemas        *audit.Schemas
+	// declared is the same documents, for the path of a refusal: a checker without it says "record".
+	declared declared
 	// workloadEmitters are the emitters allowed to write a type 4 actor, a verified workload caller (record 0038), and the
 	// `unknown` actor of a gate's refusal (record 0039, gateRefusal); none by default.
 	workloadEmitters map[string]struct{}
@@ -236,9 +238,10 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		}
 		*f.dst = n
 	}
-	// REQ-AUDIT-113: the whole record against the schema of its action, the product object unmapped.<product> included. The path names the
-	// member and never a value.
-	if err := c.validate(info.event+".schema.json", rec); err != nil {
+	// REQ-AUDIT-113: the whole record against the schema of its action, the product object unmapped.<product> included. The path holds
+	// only names that the schema declares (REQ-AUDIT-340, declared.go), and never a value.
+	schema := info.event + ".schema.json"
+	if err := c.validate(schema, rec); err != nil {
 		if errors.Is(err, errValidateStuck) {
 			// Earlier validations that timed out are still running: nothing is known of this record, so it is no attempt of its.
 			return zero, &rejection{reasonRetry, pathStuck}
@@ -246,7 +249,7 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		if errors.Is(err, errValidateSlow) {
 			return zero, &rejection{reasonRetry, "record"}
 		}
-		return zero, &rejection{reasonSchema, schemaPath(err)}
+		return zero, &rejection{reasonSchema, c.declared.path(schema, root, err)}
 	}
 	return info, nil
 }
@@ -288,19 +291,6 @@ func workloadEmitters(list []string, scope string) (map[string]struct{}, error) 
 		set[e] = struct{}{}
 	}
 	return set, nil
-}
-
-// schemaPath is the path of the member that failed its schema, as a dotted path, or "record" when it is not a plain one.
-func schemaPath(err error) string {
-	var se *audit.SchemaError
-	if !errors.As(err, &se) {
-		return "record"
-	}
-	p := strings.ReplaceAll(strings.TrimPrefix(se.Path, "/"), "/", ".")
-	if p == "" || len(p) > 128 || strings.Trim(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != "" {
-		return "record"
-	}
-	return p
 }
 
 // tenantID reports whether s is a tenant id: one part of an address, and not the "-" of a record with no tenant.

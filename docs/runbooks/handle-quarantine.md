@@ -21,6 +21,8 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 
 ## The reasons
 
+For `schema`, the report's `path` holds only names that the action's schema declares under `properties` and positions in lists; a name that the schema leaves free is shown as `*` and ends the path, and a path that cannot be told is `record`.
+
 | Reason | Cause | Fix |
 |---|---|---|
 | `stale` | The message's time, or its id's time, is more than 14 days behind the writer's clock. A spool that was down longer than the window delivers such messages. | Re-emit is the operator's work, and no tool does it. Keep the message. Decide whether the event matters, and if so record it again by the product's own means. |

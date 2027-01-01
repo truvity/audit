@@ -215,6 +215,14 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
         bound(&s.value, "subject.value")?;
         bound(&s.tenant, "subject.tenant")?;
         bound(&s.kind, "subject.kind")?;
+        if !valid_tenant(&s.tenant) {
+            // The Mac makes a key for the tenant at its first use.
+            return Err(refuse_form(
+                "schema",
+                "subject.tenant",
+                "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'",
+            ));
+        }
     }
     if let Some(p) = &ev.policy {
         // OCSF's Policy object needs one of name, type or uid, and the record gives it a uid: the

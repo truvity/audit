@@ -262,6 +262,23 @@ async fn a_call_refuses_a_tenant_that_is_not_a_tenant_id() {
         ] {
             refused(&err, "schema", "tenant", form, &tenant);
         }
+        let mut ev = sign("acme");
+        ev.subject = Some(crate::Subject {
+            tenant: tenant.clone(),
+            kind: "user".into(),
+            value: "someone".into(),
+        });
+        let err = validate_event(&ev, "example").unwrap_err();
+        refused(&err, "schema", "subject.tenant", form, &tenant);
+    }
+    for tenant in words(NAMES, "tenant", "accept") {
+        let mut ev = sign("acme");
+        ev.subject = Some(crate::Subject {
+            tenant,
+            kind: "user".into(),
+            value: "someone".into(),
+        });
+        validate_event(&ev, "example").unwrap();
     }
 }
 

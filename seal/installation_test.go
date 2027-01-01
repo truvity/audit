@@ -92,6 +92,39 @@ func TestACallerActsForItsOwnProjectAlone(t *testing.T) {
 	}
 }
 
+// A Seal and a Mac are under the key of a tenant, or of the scope's own (""): a name that is no tenant id is refused, so that no key
+// is made for it.
+//
+// verifies: REQ-AUDIT-289, REQ-AUDIT-290
+func TestAKeyIsOfATenantIDOrOfTheScopeItself(t *testing.T) {
+	in := shared(t)
+	writer, emitter := seal.Caller{Role: seal.RoleWriter, Project: "project-a"}, seal.Caller{Role: seal.RoleEmitter, Project: "project-a"}
+	calls := func(tenant string) map[string]error {
+		address := tenant
+		if address == "" {
+			address = "-"
+		}
+		_, sealErr := in.Decide(writer, atoomseal.Request{Op: atoomseal.OpSeal, Purpose: seal.PurposeEvidence, Scope: tenant,
+			Address: []string{"example", address, "audit-entry", "project-a/audit/main/r1"}})
+		_, macErr := in.Decide(emitter, atoomseal.Request{Op: atoomseal.OpMac, Purpose: seal.PurposePseudonym, Scope: tenant, Label: "label-a", Generation: 202612})
+		return map[string]error{"Seal": sealErr, "Mac": macErr}
+	}
+	for _, tenant := range []string{"", "acme", "a.b_c-d", "0", "...", strings.Repeat("a", 128)} {
+		for op, err := range calls(tenant) {
+			if err != nil {
+				t.Errorf("%s under %q: %v", op, tenant, err)
+			}
+		}
+	}
+	for _, tenant := range []string{"-", ".", "..", "Acme", "a b", "a/b", "a@b", "é", "acme\n", strings.Repeat("a", 129)} {
+		for op, err := range calls(tenant) {
+			if err == nil || !strings.Contains(err.Error(), "tenant id") {
+				t.Errorf("%s under %q: %v", op, tenant, err)
+			}
+		}
+	}
+}
+
 func TestInstallationLabels(t *testing.T) {
 	in := shared(t)
 	if got := in.LabelString(); got != "project-a=label-a,project-b=label-b" {

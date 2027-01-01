@@ -140,7 +140,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | At start, a scope that no log can have: not 1 to 64 letters, digits, `.`, `_`, `-`, starting with a letter or digit (reason `schema`, path `scope`) | `metadata.log_name` must be the writer's scope |
 | At start, a [sender name](#the-sender-name) above 255 bytes (reason `bound`, path `component`) | No transport driver takes a longer one, and the actor must be the sender name |
 | When the table is made (`NewTable`, `Table::new`, and so the table file loader), an action name that is not two or more lower-case words joined by dots, with a hyphen only inside a word | No catalogue can hold it, and the writer quarantines a record whose action its catalogue does not name |
-| At the call, a tenant that is not a tenant id: not 1 to 128 of `a-z`, `0-9`, `.`, `_`, `-`, or one of `.`, `..`, `-`; empty is the operator's own tenant (reason `schema`, path `tenant`) | The writer quarantines a record whose `metadata.tenant_uid` is not a tenant id |
+| At the call, a tenant that is not a tenant id: not 1 to 128 of `a-z`, `0-9`, `.`, `_`, `-`, or one of `.`, `..`, `-`; empty is the operator's own tenant (reason `schema`, path `tenant`, or `subject.tenant` for the tenant of a subject) | The writer quarantines a record whose `metadata.tenant_uid` is not a tenant id, and the seal host makes no pseudonym key under another name |
 
 The refusals of the last six rows are `invalid_argument` (the table's is an error of `NewTable` or `Table::new`, with the number of the row). The message says the right form, and no refusal holds the value.
 

@@ -1,11 +1,6 @@
 # 0047. The products of one scope share a seal host and a reader, and each keeps its own writer
 
-Status: proposed, 2026-12-31. It waits for the owner's confirmation. When accepted, it partly supersedes these records, and their Status lines and the index follow:
-
-- [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): the audience of a project (C1), one writer for each seal host (C3), and a seal Deployment for each project (C4 and the chart).
-- [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the log key and the store of wraps of each project, and the installation's name.
-- [0037](0037-one-shared-audit-installation-for-each-vendor-and-customer.md): question 3, opening through each project's seal host.
-- [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the audience of a project, and exactly one writer.
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0031](0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md): the audience of a project (C1), one writer for each seal host (C3), and a seal Deployment for each project (C4 and the chart). Partly supersedes [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the log key and the store of wraps of each project, and the installation's name. Partly supersedes [0037](0037-one-shared-audit-installation-for-each-vendor-and-customer.md): question 3, opening through each project's seal host. Partly supersedes [0038](0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md): the audience of a project, and exactly one writer. Built in part: the seal host's rules are built; `Open` for the reader, the chart and the measurement of the limits are not (see [Built and planned](#built-and-planned)).
 
 ## The words
 
@@ -31,7 +26,7 @@ An **installation** is one scope in one environment: its seal host, its reader, 
 | Writer, its lease, stream, bucket and cloud role | project |
 
 - **The installation's name** says the environment and the scope, such as `prod-example`. It is written like a project's name, because it is also in the audience of the tokens, `audit-seal.<installation>`. It never changes after the first production record.
-- **The wrapping key** may still be shared by the installations of one environment (0032). Each installation has its own store of wraps, and no seal role may read the store of another.
+- **The wrapping key** may still be shared by the installations of one environment (0032). Each installation has its own store of wraps, and no seal role may read the store of another. Decided (the owner, 2027-01-01): each environment has one P-384 wrapping key now, and a later move to a wrapping key for each client company stays possible.
 
 ### A caller acts for its own project
 

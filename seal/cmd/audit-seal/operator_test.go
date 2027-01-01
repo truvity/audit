@@ -40,6 +40,7 @@ import (
 	"atoom.id/blob/gen/atoom/blob/v1alpha1/blobv1alpha1connect"
 	atoomseal "atoom.id/blocks/seal"
 	sealv1 "atoom.id/blocks/seal/gen/atoom/seal/v1alpha1"
+	"atoom.id/common/harden"
 	keyv1alpha1 "atoom.id/key/gen/atoom/key/v1alpha1"
 	"atoom.id/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
 	atoomsocket "atoom.id/socket"
@@ -660,6 +661,31 @@ func TestRewrapRemovesTheNamedOneAlone(t *testing.T) {
 	}
 	if w.wraps("t1", w.recovery) != 0 || w.wraps("t1", other) != 1 {
 		t.Fatalf("removed %d, other %d", w.wraps("t1", w.recovery), w.wraps("t1", other))
+	}
+}
+
+// Neither command starts when its memory cannot be protected (record 0051): no key is used and no record is made.
+//
+// verifies: REQ-AUDIT-392
+func TestNoStartWithoutMemoryProtection(t *testing.T) {
+	w, _ := openWorld(t)
+	old := hardenProcess
+	hardenProcess = func() (harden.Report, error) { return harden.Report{}, errors.New("memory can be swapped out") }
+	t.Cleanup(func() { hardenProcess = old })
+	before := w.snapshot()
+	out := filepath.Join(w.dir, "content")
+	for command, args := range map[string][]string{"open": openArgs("0", out), "rewrap": withWhy("--yes")} {
+		code, _, stderr := w.run(command, args...)
+		if code == 0 || !strings.Contains(stderr, "protection of the memory") {
+			t.Errorf("%s: %d %s", command, code, stderr)
+		}
+	}
+	w.untouched(before)
+	if _, err := os.Lstat(out); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("a file was written")
+	}
+	if len(w.queue.records(t)) != 0 {
+		t.Error("a record")
 	}
 }
 

@@ -20,7 +20,8 @@ Both go into logs of the same shape: a [C2SP `tlog-tiles`](https://c2sp.org/tlog
 
 | Piece | Language | What it does |
 |---|---|---|
-| Emitter | Go and Rust | A library in each emitting process. Builds one message from one call. |
+| Emitter | Go and Rust | A library in each emitting process. Builds one message from one call. Planned: it is the inside of the receiver, and a product holds a thin client ([0052](docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). |
+| Receiver (`audit-receiver`) | Go | The service that every product reports to, in any language. Planned. |
 | Transport | atoom port | Carries messages from emitters to the writer. |
 | Writer | Go | Validates, removes duplicates, seals batches into the logs. |
 | Witness | Go | Cosigns the writer's checkpoints. Optional. Planned. |
@@ -35,6 +36,7 @@ audit is built on [atoom](https://atoom.id) ports (blob, transport, key, source 
 | Part | State |
 |---|---|
 | Emitters, security and usage, Go and Rust ([emitter/](emitter/README.md)) | Released, and used by products |
+| `audit-receiver` and its thin client ([0052](docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) | Designed, not built |
 | Configuration kinds and their loader ([config/](config/README.md)) | Released |
 | `audit-writer` ([writer/](writer/README.md)) and `audit-seal` ([seal/](seal/README.md)) | Released as packages and images, and tested. **We know of no installation that runs them yet**: [sluis](https://github.com/truvity/sluis) still runs its own writer |
 | Opening a sealed record | Not built here: `audit-seal` gives nobody that right yet |

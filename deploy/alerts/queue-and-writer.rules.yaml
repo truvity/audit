@@ -4,6 +4,7 @@
 #
 # What each installation sets is ONLY in the group audit-installation below:
 #   - the selector of the queue: namespace, stream_name, consumer_name (and job, if two exporters report the same consumer);
+#     the two selectors of audit:stream_fill_ratio name the same stream;
 #   - the selector of the writer: namespace, and the name of its Deployment or StatefulSet;
 #   - the label names, if your exporter uses others, both in the selectors and in the `by (...)` lists.
 # The values here are examples. A wrong selector does not look like "all is well": the recorded series is then absent, and
@@ -29,6 +30,16 @@ groups:
         expr: |
           max by (namespace, stream_name, consumer_name) (
             nats_consumer_ack_floor_stream_seq{namespace="nats", stream_name="AUDIT", consumer_name="audit-writer", is_consumer_leader="true"}
+          )
+      # How full the stream is against its byte limit. A stream without a byte limit (a limit of -1 or 0) gives no series, and
+      # so does a wrong selector: the two alerts on this series are then silent, and no alert says that it is absent.
+      - record: audit:stream_fill_ratio
+        expr: |
+          max by (namespace, stream_name) (
+            nats_stream_total_bytes{namespace="nats", stream_name="AUDIT", is_stream_leader="true"}
+          )
+          / max by (namespace, stream_name) (
+            nats_stream_limit_bytes{namespace="nats", stream_name="AUDIT", is_stream_leader="true"} > 0
           )
       - record: audit:writer_ready_replicas
         expr: |
@@ -60,6 +71,28 @@ groups:
         annotations:
           summary: 'No metrics of the audit queue'
           description: 'A queue that stands still cannot be seen. The exporter is down or not scraped, the consumer does not exist or has no leader, or the selectors of the group audit-installation do not match.'
+          runbook: docs/runbooks/writer-or-witness-outage.md
+
+      # A stream that discards new messages when full refuses every one of them, and every required call of the product then
+      # fails. Acknowledged messages stay in the stream, so room comes back only as they age out.
+      - alert: AuditStreamFilling
+        expr: audit:stream_fill_ratio > 0.7
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The audit stream is over 70 % of its byte limit ({{ $labels.stream_name }})'
+          description: 'A full stream refuses every new message, and then every required call of the product fails. Acknowledged messages stay until they age out, so a working writer makes no room. Raise the byte limit of the stream.'
+          runbook: docs/runbooks/writer-or-witness-outage.md
+
+      - alert: AuditStreamNearlyFull
+        expr: audit:stream_fill_ratio > 0.9
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The audit stream is over 90 % of its byte limit ({{ $labels.stream_name }})'
+          description: 'A full stream refuses every new message, and then every required call of the product fails. Acknowledged messages stay until they age out, so a working writer makes no room. Raise the byte limit of the stream now.'
           runbook: docs/runbooks/writer-or-witness-outage.md
 
       # No ready replica, or no series at all (the workload is deleted, kube-state-metrics is not scraped, or the selector is

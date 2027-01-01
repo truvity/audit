@@ -130,6 +130,8 @@ type fakeKey struct {
 	// maxPlain is the longest plaintext of a Seal request.
 	maxPlain int
 	erased   map[string]bool // the tenants whose evidence keys are erased
+	// onSeal, when set, is called for each Seal before it is answered.
+	onSeal func(sealCall)
 }
 
 var _ Keys = (*fakeKey)(nil)
@@ -241,6 +243,12 @@ func (f *fakeKey) Seal(_ context.Context, req *connect.Request[sealv1alpha1.Seal
 	f.asked = append(f.asked, c)
 	f.maxPlain = max(f.maxPlain, len(m.GetPlaintext()))
 	failSeal := f.failSeal
+	onSeal := f.onSeal
+	f.mu.Unlock()
+	if onSeal != nil {
+		onSeal(c)
+	}
+	f.mu.Lock()
 	erased := f.erased[m.GetScope()]
 	f.mu.Unlock()
 	if m.GetPurpose() != "evidence" || len(c.address) != 4 || c.address[0] != testScope {

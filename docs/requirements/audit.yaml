@@ -3038,14 +3038,14 @@ requirements:
     ref: with every wrap still in the store, a listed tenant gets no seal and no pseudonym and no wrap is made, and the list is followed while the host serves (TestAnErasedTenantStaysErased); no list, or the one of another scope, is no start (TestNoStartWithoutTheList)
 - id: REQ-AUDIT-295
   area: AUDIT
-  statement: The writer MUST refuse a message of a tenant whose `evidence` keys are erased with the reason `erased`, keep its digest and none of its content, and go on with the messages of the other tenants.
+  statement: The writer MUST refuse a message of a tenant whose `evidence` keys are erased, unless its record is stored already, with the reason `erased`, keep its digest and none of its content, and go on with the messages of the other tenants.
   rationale: Such a message can never be sealed. It must not stop the log for the others, and content of a tenant that left must not be kept (record 0048). The tenant of a message is the one tenant id that its record names, read as far as the JSON goes; a message in which none, or more than one, can be read is sealed under the scope's own key, which is never erased.
   level: MUST
   status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: in one batch of an erased tenant's messages and another tenant's, the other's record and usage are stored, the erased ones are counted in the seal entry and reported without content, all are acknowledged, and the log verifies (TestMessagesOfAnErasedTenantDoNotStopTheLog); a record with a duplicate key or a float of an erased tenant is reported without content (TestARecordThatDoesNotParseOfAnErasedTenantIsNotKept, TestTheTenantOfARecordThatDoesNotParse)
+    ref: in one batch of an erased tenant's messages and another tenant's, the other's record and usage are stored, the erased ones are counted in the seal entry and reported without content, all are acknowledged, and the log verifies (TestMessagesOfAnErasedTenantDoNotStopTheLog); a record with a duplicate key or a float of an erased tenant is reported without content (TestARecordThatDoesNotParseOfAnErasedTenantIsNotKept, TestTheTenantOfARecordThatDoesNotParse); a stored record that comes again is a repeat, its owed usage published (TestAStoredRecordOfAnErasedTenantIsARepeat, TestTheSecondSortDoesNotRefuseWhatTheFirstGroupStored)
 - id: REQ-AUDIT-296
   area: AUDIT
   statement: The `seal` host MUST allow `Erase` only when every key it would erase is of a tenant and purpose that the installation's `AuditErasure` lists, so that a call with no purpose or no tenant is refused as a whole.

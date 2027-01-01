@@ -76,6 +76,8 @@ func TestTheCallerLostOfAnEventVectors(t *testing.T) {
 	}
 }
 
+// verifies: REQ-AUDIT-365
+//
 // The record holds the count beside lost, byte for byte as in the Rust crate, and the release of the event.
 func TestTheRecordCarriesTheCallerLost(t *testing.T) {
 	f := readCallerLost(t)

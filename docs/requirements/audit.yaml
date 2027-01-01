@@ -3599,11 +3599,11 @@ requirements:
   statement: The emitter MUST write a caller's count of lost facts into the record as `caller_lost`, apart from `lost`.
   rationale: The log should say what was lost, and whose count it is (record 0052).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned with the field caller_lost in the emitter's vectors
+    ref: a record with lost and caller_lost side by side, and each value of emitter/vectors/caller-lost-vectors.json taken or refused in Go, Rust and the writer (TestTheRecordCarriesTheCallerLost, the_record_carries_the_caller_lost, TestTheCallerLostOfAnEventVectors, the_caller_lost_of_an_event_vectors, TestTheWriterTakesAWellFormedCallerLost)
 - id: REQ-AUDIT-366
   area: AUDIT
   statement: '`audit-receiver` MUST NOT write a raw subject to a disk, a log, an error, a metric or a trace.'
@@ -3669,11 +3669,11 @@ requirements:
   statement: The contract MUST say for each reason of a refusal whether the row is wrong, the row waits, all rows wait or there was no answer.
   rationale: A product must know whether to mark a row, to keep it or to stop (record 0052).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned with the file of test values, one line for each reason
+    ref: each line of emitter/vectors/refusal-kind-vectors.json gives its kind in Go and in Rust (TestTheRefusalKindVectors, the_refusal_kind_vectors), and every reason of the contract has a line (TestEveryReasonOfTheContractHasAKind, every_reason_of_the_contract_has_a_kind)
 - id: REQ-AUDIT-373
   area: AUDIT
   statement: A product with stored rows MUST NOT mark a row as refused for a reason that is not the row's own.
@@ -3934,3 +3934,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: 'planned with audit-receiver: a short cut of the queue and an ended and renewed login fail no call'
+- id: REQ-AUDIT-399
+  area: AUDIT
+  statement: The emitters and the writer MUST check `lost` themselves and hold the rest of a record to the schema of its action, so that no schema needs to name `lost`.
+  rationale: Against a closed product object that did not name it, one lost fact made every later record of the tenant fail (record 0005).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: each value of emitter/vectors/lost-vectors.json is taken or refused at its member against a schema that does not name lost, and the records that follow a lost fact are accepted (TestAClosedSchemaTakesTheLost, TestAValidatorHoldsTheLost, a_closed_schema_takes_the_lost, a_validator_holds_the_lost, TestTheWriterTakesTheLostThatNoSchemaNames)

@@ -10,6 +10,8 @@ import (
 // The shared vectors of caller_lost (record 0052), which the Go emitter and the Rust crate pass too.
 const callerLostVectors = "../../../emitter/vectors/caller-lost-vectors.json"
 
+// verifies: REQ-AUDIT-365
+//
 // The writer takes a record that carries a well-formed caller_lost against a catalogue whose closed product object does not
 // name the member, which is every catalogue made before record 0052, and refuses any other value at the member.
 func TestTheWriterTakesAWellFormedCallerLost(t *testing.T) {

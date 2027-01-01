@@ -64,7 +64,7 @@ func inProcess(t *testing.T, b *emitterblock.Block, sink *conformance.Sink, opts
 	hc, stop := socket.InProcess(b.Handler())
 	t.Cleanup(stop)
 	client := emitterv1alpha1connect.NewEmitterServiceClient(hc, "http://audit-emitter", append(call.ClientOptions(), opts...)...)
-	return conformance.Target{Client: client, Sink: sink, HTTP: hc, URL: "http://audit-emitter"}
+	return conformance.Target{Client: client, Sink: sink, HTTP: hc, URL: "http://audit-emitter", Callers: kitCallers(t)}
 }
 
 // TestKitInProcess runs the kit through the block's Connect handler over atoom's in-memory transport.
@@ -149,7 +149,7 @@ func TestKitThroughAClientAlone(t *testing.T) {
 			b, sink := kitBlock(t, conformance.Rules())
 			client, stop := b.InProcess(opts...)
 			defer stop()
-			out := runKit(t, conformance.Target{Client: client, Sink: sink})
+			out := runKit(t, conformance.Target{Client: client, Sink: sink, Callers: kitCallers(t, opts...)})
 			if !strings.Contains(out, "note a_field_the_block_does_not_know_is_refused: not checked") {
 				t.Fatalf("the kit does not say what it did not check:\n%s", out)
 			}

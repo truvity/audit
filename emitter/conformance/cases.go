@@ -17,7 +17,7 @@ import (
 
 // Cases are the kit's cases, in the order they run.
 func Cases() []Case {
-	return []Case{
+	return append([]Case{
 		{Name: "each_emit_call_sends_the_librarys_message", Run: callsCase},
 		{Name: "every_field_of_the_event_reaches_the_record", Run: fieldsCase},
 		{Name: "usage_rides_the_required_calls_only", Run: usageCase},
@@ -35,7 +35,7 @@ func Cases() []Case {
 		{Name: "a_callers_count_of_lost_facts_is_in_the_record_and_not_stored", Run: callerLostCase},
 		{Name: "an_event_may_name_its_correlation_id", Run: correlationCase},
 		{Name: "a_ready_pseudonym_is_written_as_it_is", Run: pseudonymCase},
-	}
+	}, callerCases()...)
 }
 
 // A call is one RPC of the contract as a function of an event.

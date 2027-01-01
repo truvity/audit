@@ -24,10 +24,16 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 |---|---|---|
 | `stale` | The message's time, or its id's time, is more than 14 days behind the writer's clock. A spool that was down longer than the window delivers such messages. | Re-emit is the operator's work, and no tool does it. Keep the message. Decide whether the event matters, and if so record it again by the product's own means. |
 | `future` | More than an hour ahead of the clock. An emitter's clock is wrong, or the writer's is. | Fix the clock. See [Writer or witness outage](writer-or-witness-outage.md#the-clock-is-not-trusted). |
-| `schema` | The record does not validate against its catalogue, or its id's time is more than two minutes from its record's, or its bytes are not canonical, or it times out of validation three times | Find the emitter and its release. A bug is the product's. |
+| `canonical` | The payload is not a message of an emitter: it is not the canonical bytes of a record | Find the emitter and its release. A bug is the product's. |
+| `schema` | A required field is missing or has another type, the record does not validate against the schema of its action, its id's time is more than two minutes from its record's, or it times out of validation three times | The same. |
+| `bound` | The record is larger than the writer takes (16 KiB) | The same. |
+| `boundary` | The record's `metadata.log_name` is another scope than the log's | Send the emitter to the writer of its scope, or correct its scope. |
+| `product` | The record's `metadata.product.name` is not the project's | Send the emitter to the writer of its project, or correct the product's name. |
+| `tenant` | `metadata.tenant_uid` is not a tenant id | A bug of the product: correct what it passes as the tenant. |
+| `usage` | A usage event of the message fails its checks, or the `AuditLog` declares no usage log. The whole message is refused, its record too. | Correct the event, the meters of the catalogue or the `AuditLog`. The report's `path` names the member. |
 | `action` | The action is not in the catalogue | Publish the catalogue of that release before its emitters run ([0004](../decisions/0004-the-record-format.md)). |
 | `release` | The record names a newer release than the catalogue's, or something that is no release. A catalogue that still has a placeholder such as `0.0.0` refuses every real release. | The same: the catalogue goes out before the product's new release starts. |
-| `emitter` | The component and scope in the record are not the emitter that the transport names. **All messages of that emitter are refused**, although every call of the product succeeded. | Give the emitter and the transport's driver (`--emitter`) the same name. |
+| `emitter` | The component and scope in the record are not the emitter that the transport names. **All messages of that emitter are refused**, although every call of the product succeeded. A record of a verified workload caller is refused the same way when its emitter is not listed to write one ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). | Give the emitter and the transport's driver (`--emitter`) the same name. For a workload caller, list the emitter. |
 
 ## Steps
 

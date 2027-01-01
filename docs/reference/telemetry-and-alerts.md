@@ -1,6 +1,6 @@
 # Telemetry and alerts
 
-What the pieces publish, and what to alert on. **This page is a proposal.** The metric names and thresholds are fixed when each piece moves here and is built. The rules below are decided.
+What the pieces publish, and what to alert on. **This page is a proposal**, but for the [rule files](#alerts-that-need-no-code-of-audits) that are built. The metric names and thresholds of audit's own are fixed when each piece moves here and is built. The rules below are decided.
 
 ## Rules
 
@@ -18,7 +18,7 @@ What the pieces publish, and what to alert on. **This page is a proposal.** The 
 | `audit.transport.spool.depth` | gauge | | Messages waiting. The total is the sum over spools. An alert on one spool reads the maximum. |
 | `audit.writer.checkpoint.age` | gauge | `kind` | Seconds since the latest checkpoint. An idle log signs nothing, so this alone is not a fault. Read it with the spool depth. |
 | `audit.writer.sealed` | counter | `kind` | Batches sealed |
-| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined: `stale`, `future`, `schema`, `action`, `release`, `emitter` and the others |
+| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined, by [reason](../runbooks/handle-quarantine.md#the-reasons) |
 | `audit.writer.duplicates` | counter | | Messages dropped as repeats |
 | `audit.writer.state.bytes` | gauge | | The size of the state object. The writer warns from 1.5 MiB. |
 | `audit.writer.clock.trusted` | gauge | | 1 while the clock is trusted, 0 when it is not |
@@ -44,14 +44,33 @@ What the pieces publish, and what to alert on. **This page is a proposal.** The 
 | Index behind | Lag p99 is above the operator's bound | The indexer fails or is slow | [Rebuild the index](../runbooks/rebuild-the-index.md) |
 | Verification failed | A scheduled `audit verify` fails | An incident | [Investigate a failed verification](../runbooks/investigate-a-failed-verification.md) |
 
-### Three alerts that need no code of audit's
+### Alerts that need no code of audit's
 
-The metrics above are not built. These three alerts work without them, so an installation has them before it depends on the log. The first is set **before the first message is sent**, in a trial as well: a wrong setting makes every call succeed and every message land in quarantine, and nothing else shows it.
+The metrics above are not built. The alerts of this section work without them, so an installation has them before it depends on the log. Those on the writer's log are set **before the first message is sent**, in a trial as well: a wrong setting makes every call succeed and every message land in quarantine, and nothing else shows it.
+
+The rules are files in [deploy/alerts](../../deploy/alerts/):
+
+- [writer-logs.vmalert.yaml](../../deploy/alerts/writer-logs.vmalert.yaml): vmalert rules for VictoriaLogs, on the writer's log.
+- [queue-and-writer.rules.yaml](../../deploy/alerts/queue-and-writer.rules.yaml): rules in the Prometheus format, on the metrics of the NATS exporter and of kube-state-metrics. Their unit tests are in [queue-and-writer.test.yaml](../../deploy/alerts/queue-and-writer.test.yaml), run with `promtool test rules`.
+
+Each file says at its top what an installation sets in it.
+
+| Alert | Condition | Source | When the source is missing | What to do |
+|---|---|---|---|---|
+| **A message was refused** (`AuditMessageRefused`) | The writer logs `an audit message was refused and quarantined`, once or more. The line names the reason and the emitter. | The writer's log | Silent | [Handle quarantine](../runbooks/handle-quarantine.md) |
+| **The lease is lost again and again** (`AuditWriterLosesLease`) | Three losses or more in an hour | The writer's log | Silent | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
+| **The clock is not trusted** (`AuditWriterClockNotTrusted`) | For 30 minutes or more, as the writer reports it while it handles batches | The writer's log | Silent, and silent while the writer is idle | [Writer or witness outage](../runbooks/writer-or-witness-outage.md#the-clock-is-not-trusted) |
+| **The state is large** (`AuditWriterStateLarge`) | Over half of the limit | The writer's log | Silent | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
+| **The queue does not move** (`AuditQueueNotMoving`) | Messages wait, and for one hour none was acknowledged | NATS JetStream: the consumer's pending and unacknowledged messages and its acknowledged position | `AuditQueueMetricsAbsent` fires | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
+| **The writer is gone** (`AuditWriterGone`) | No ready replica for 10 minutes, or nothing reports the replicas | kube-state-metrics | This alert fires | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
+
+An alert on the log that is silent may mean that the log is not collected. No rule can tell, because a healthy idle writer may log nothing for days. After installation, check once that the log store holds the writer's start line, `the log key`.
+
+Two more are **proposed** and have no file:
 
 | Alert | Condition | Source | What to do |
 |---|---|---|---|
-| **A message was refused** | The writer logs `an audit message was refused and quarantined`, once or more. The line names the reason and the emitter. | The writer's log | [Handle quarantine](../runbooks/handle-quarantine.md) |
-| **The queue does not move** | Messages wait, and for one hour none was acknowledged | The queue's own metrics: for NATS JetStream the consumer's pending and unacknowledged messages and its acknowledged position; for SQS the age of the oldest message | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
+| **The queue does not move, SQS** | The oldest message is older than one hour | The queue's own metrics | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | **An outbox row is old** | The oldest row that is not sent is older than one hour | The product: a gauge over its own table | [Writer or witness outage](../runbooks/writer-or-witness-outage.md#a-product-with-an-outbox) |
 
 One hour is a starting value. What matters is that a person has days, and not hours, before the 14 days of [the queue](../runbooks/writer-or-witness-outage.md#how-long-a-message-may-wait) end.
@@ -60,4 +79,6 @@ A scheduled verification is the check that the log is intact. It is a job of the
 
 ## Built and planned
 
-Not built as a set. The emitter's total and the writer's warnings exist in sluis. The rest are proposed.
+Built: the rule files in [deploy/alerts](../../deploy/alerts/), on the writer's log and on the metrics of the queue and of the workload.
+
+Not built as a set: the metrics of audit's own and the alerts on them. The emitter's total and the writer's warnings exist in sluis. The rest are proposed.

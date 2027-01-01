@@ -61,8 +61,6 @@ type checker struct {
 	scope, project string
 	actions        catalogue
 	schemas        *audit.Schemas
-	// declared is the same documents, for the path of a refusal: a checker without it says "record".
-	declared audit.Declared
 	// workloadEmitters are the emitters allowed to write a type 4 actor, a verified workload caller (record 0038), and the
 	// `unknown` actor of a gate's refusal (record 0039, gateRefusal); none by default.
 	workloadEmitters map[string]struct{}
@@ -240,7 +238,7 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		*f.dst = n
 	}
 	// REQ-AUDIT-113: the whole record against the schema of its action, the product object unmapped.<product> included. The path holds
-	// only names that the schema declares (REQ-AUDIT-340, the emitter module's declared.go), and never a value.
+	// only names that the schema declares (REQ-AUDIT-340, the emitter module's SchemaError), and never a value.
 	schema := info.event + ".schema.json"
 	if err := c.validate(schema, rec); err != nil {
 		if errors.Is(err, errValidateStuck) {
@@ -250,7 +248,12 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 		if errors.Is(err, errValidateSlow) {
 			return zero, &rejection{reasonRetry, "record"}
 		}
-		return zero, &rejection{reasonSchema, c.declared.Path(schema, root, err)}
+		path := "record"
+		var se *audit.SchemaError
+		if errors.As(err, &se) {
+			path = se.Path
+		}
+		return zero, &rejection{reasonSchema, path}
 	}
 	return info, nil
 }

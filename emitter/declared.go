@@ -2,12 +2,12 @@ package emitter
 
 // The path of a refusal for a schema. A member name of a record is shown only when the schema of the action declares it under
 // `properties`: where a schema allows free names, a name is data of the record (0030: a record may carry what must not be
-// repeated). The keywords walked here are those of the catalogue's policy (policy.go). The emitter and the writer both take the
-// path from here, the Rust crate does the same, and vectors/schema-path-vectors.json holds both to it.
+// repeated). The keywords walked here are those of the catalogue's policy (policy.go). Schemas.Validate gives this path, so a
+// table, the writer and any other caller have the same one; the Rust crate does the same, and vectors/schema-path-vectors.json
+// holds both to it.
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,13 +24,12 @@ const (
 	recordPath  = "record"
 )
 
-// Declared is the schema documents of a catalogue as JSON values, by file name: the names that the path of a refusal may show.
-// A nil Declared declares nothing.
-type Declared map[string]any
+// declared is the schema documents of a catalogue as JSON values, by file name: the names that the path of a refusal may show.
+type declared map[string]any
 
-// DeclaredOf reads the documents. They are the ones that ParseSchemas took; one that is not JSON declares nothing.
-func DeclaredOf(files map[string]string) Declared {
-	d := Declared{}
+// declaredOf reads the documents. ParseSchemas compiles them first, so each is JSON; one that is not declares nothing.
+func declaredOf(files map[string]string) declared {
+	d := declared{}
 	for name, text := range files {
 		var v any
 		if json.Unmarshal([]byte(text), &v) == nil {
@@ -40,26 +39,22 @@ func DeclaredOf(files map[string]string) Declared {
 	return d
 }
 
-// Path is the dotted path of the member of record that failed the document doc: the names that the schema declares, the
-// positions in lists, and "*" for the first member that the schema does not name, where the path ends. It is "record" when the
-// path cannot be told. err is what Schemas.Validate returned, and record is the record as JSON values.
-func (d Declared) Path(doc string, record any, err error) string {
-	var se *SchemaError
-	if !errors.As(err, &se) {
+// path is the dotted path of the member of record at segments that failed the document doc: the names that the schema
+// declares, the positions in lists, and "*" for the first member that the schema does not name, where the path ends. It is
+// "record" when the path cannot be told. record is the record as JSON values, and segments are the names and positions from its
+// root, unescaped.
+func (d declared) path(doc string, record any, segments []string) string {
+	root, ok := d[doc]
+	if !ok || len(segments) == 0 || (len(segments) == 1 && segments[0] == "") {
 		return recordPath
 	}
-	root, ok := d[doc]
-	if p := strings.TrimPrefix(se.Path, "/"); ok && p != "" {
-		return d.walk(d.apply(nil, root, 0), record, strings.Split(p, "/"))
-	}
-	return recordPath
+	return d.walk(d.apply(nil, root, 0), record, segments)
 }
 
-// walk follows the segments of a JSON pointer through the value and the schemas that apply to it.
-func (d Declared) walk(schemas []map[string]any, value any, segments []string) string {
+// walk follows the segments through the value and the schemas that apply to it.
+func (d declared) walk(schemas []map[string]any, value any, segments []string) string {
 	var out []string
-	for _, escaped := range segments {
-		seg := strings.ReplaceAll(strings.ReplaceAll(escaped, "~1", "/"), "~0", "~")
+	for _, seg := range segments {
 		var next []map[string]any
 		switch v := value.(type) {
 		case []any:
@@ -103,7 +98,7 @@ func (d Declared) walk(schemas []map[string]any, value any, segments []string) s
 }
 
 // apply appends to out the schema s and every schema that it applies to the same value: its $ref, allOf, anyOf, if and then.
-func (d Declared) apply(out []map[string]any, s any, depth int) []map[string]any {
+func (d declared) apply(out []map[string]any, s any, depth int) []map[string]any {
 	m, ok := s.(map[string]any)
 	if !ok || depth > maxRefDepth {
 		return out

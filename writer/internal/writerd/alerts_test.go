@@ -65,10 +65,11 @@ var (
 	rulePhrase  = regexp.MustCompile(`^_time:\w+ "([^"]+)"`)
 	ruleExtract = regexp.MustCompile(`extract "([^"<]+)<(\w+)>`)
 	ruleAtLeast = regexp.MustCompile(`filter untrusted_for:>=(\w+)`)
+	ruleReason  = regexp.MustCompile(`filter reason:=(\w+)`)
 )
 
 // selects reports whether a line is one that the rule counts: it holds the rule's phrase, every value the rule takes from
-// it, and, where the rule asks for a duration, one that is long enough.
+// it, where the rule asks for a duration, one that is long enough, and where it asks for a reason, that one.
 func selects(t *testing.T, expr, line string) bool {
 	t.Helper()
 	phrase := rulePhrase.FindStringSubmatch(expr)
@@ -76,6 +77,9 @@ func selects(t *testing.T, expr, line string) bool {
 		t.Fatalf("no message phrase in the rule: %s", expr)
 	}
 	if !strings.Contains(line, phrase[1]) {
+		return false
+	}
+	if want := ruleReason.FindStringSubmatch(expr); want != nil && !strings.Contains(line, " reason="+want[1]+" ") {
 		return false
 	}
 	for _, e := range ruleExtract.FindAllStringSubmatch(expr, -1) {
@@ -106,9 +110,13 @@ func TestTheLogAlertsSelectTheLinesTheWriterLogs(t *testing.T) {
 	tooOld := messageAt(t, em, "acme", clk.now())
 	clk.jump(windowStart)
 
+	e.key.erase("gone")
+	ofErased := messageAt(t, em, "gone", clk.now())
+
 	made := map[string]string{
 		"AuditMessageRefused":       productionLog(t, func() { process(t, s, tooOld) }),
 		"AuditStreamMessageDropped": droppedLine(t),
+		"AuditErasedTenantRefused":  productionLog(t, func() { process(t, s, ofErased) }),
 		"AuditWriterLosesLease": productionLog(t, func() {
 			(&lease{renew: time.Second}).keep(context.Background(), func(error) {}) // it holds nothing: lost at once
 		}),
@@ -151,6 +159,13 @@ func TestTheLogAlertsSelectTheLinesTheWriterLogs(t *testing.T) {
 	for _, want := range []string{" ERROR ", " reason=stale ", " emitter=key@dev "} {
 		if !strings.Contains(made["AuditMessageRefused"], want) {
 			t.Errorf("missing %q in: %s", want, made["AuditMessageRefused"])
+		}
+	}
+
+	// The rule of erased tenants counts no other refusal.
+	for line := range strings.Lines(made["AuditMessageRefused"]) {
+		if selects(t, rules["AuditErasedTenantRefused"], strings.TrimSuffix(line, "\n")) {
+			t.Errorf("the alert of erased tenants counts another reason: %s", line)
 		}
 	}
 

@@ -26,7 +26,7 @@ groups:
           severity: critical
         annotations:
           summary: 'The audit writer refused a message (reason {{ $labels.reason }}, emitter {{ $labels.emitter }})'
-          description: 'The writer refused {{ $value }} message(s) in the last 15 minutes and kept each whole in quarantine. They are not in the log, and the product was told that its call succeeded. One is enough: find the cause before more follow.'
+          description: 'The writer refused {{ $value }} message(s) in the last 15 minutes and kept each in quarantine: whole, but for a tenant whose keys are erased, of which only the digest is kept. They are not in the log, and the product was told that its call succeeded. One is enough: find the cause before more follow.'
           runbook: docs/runbooks/handle-quarantine.md
 
       # The line is the NATS driver's, in the writer's process (atoom's transport/nats): the message has no sender header or bytes
@@ -39,6 +39,15 @@ groups:
           summary: 'a message on the audit stream was not written by a transport driver and was dropped'
           description: 'it is in neither the log nor the quarantine, find who may publish on the stream'
           runbook: docs/runbooks/handle-quarantine.md
+
+      - alert: AuditErasedTenantRefused
+        expr: '_time:15m "an audit message was refused and quarantined" | extract "reason=<reason> " from _msg keep_original_fields | extract "emitter=<emitter> " from _msg keep_original_fields | filter reason:=erased | stats by (emitter) count() as refused | filter refused:>0'
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The audit writer refused a message of an erased tenant (emitter {{ $labels.emitter }})'
+          description: 'The writer refused {{ $value }} message(s) of a tenant on the list of erased tenants in the last 15 minutes and did not keep their content. Either the product still sends records of a tenant that left, or the list is wrong and records are being lost. Act at once.'
+          runbook: docs/runbooks/handle-quarantine.md#a-message-of-an-erased-tenant
 
       - alert: AuditWriterLosesLease
         expr: '_time:1h "this replica lost the lease: it stops writing" | stats count() as lost | filter lost:>=3'

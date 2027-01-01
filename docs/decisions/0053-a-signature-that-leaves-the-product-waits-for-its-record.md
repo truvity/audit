@@ -12,7 +12,7 @@ Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). It makes one ex
 
 - **A signature here is made with a private key and can be checked by others afterwards.** A code made with a shared secret, such as the one on a webhook, is not one: [0050](0050-when-a-product-may-use-an-outbox.md) decides there. A credential that is made with a shared secret is still an issued credential, and keeps the required call by 0050.
 - **Every signature that somebody outside the product will trust uses the required call,** also when the product stores a row with it. The record is held durably before the signature leaves the product.
-- **The record may come before the signing.** A product that has another service sign and deliver in one call cannot hold the signature back afterwards. It stores the required record that it asks for the signature, and what is to be signed, before that call, and makes no call without it. The result follows, also a failure, and may be a stored row with the same request id. The service that signs keeps this rule for itself when it reports to audit.
+- **The record may come before the signing.** A product that has another service sign and deliver in one call cannot hold the signature back afterwards. It stores the required record that it asks for the signature, and what is to be signed, before that call, and makes no call without it. The result follows, also a failure. It carries the same correlation id, may be a stored row, and may carry the usage. The service that signs keeps this rule for itself when it reports to audit.
 - **When the call fails, the product gives no signature out.**
 - **A signature that stays inside the product** may use the outbox, when 0050's rule allows it.
 

@@ -19,8 +19,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.1
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.0
-	github.com/truvity/audit/config v0.32.0
-	github.com/truvity/audit/emitter v0.32.0
+	github.com/truvity/audit/config v0.33.0
+	github.com/truvity/audit/emitter v0.33.0
 	golang.org/x/time v0.16.0
 )
 

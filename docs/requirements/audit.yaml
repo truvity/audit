@@ -3729,101 +3729,101 @@ requirements:
   statement: '`audit-seal open` MUST send the record of who, which entry and why, with the required call, before it opens the entry.'
   rationale: A use of the command that leaves no record is the thing to prevent (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'the first record names the person of the sign-in as a pseudonym, the entry by its log and number and the reason, and is sent with the required call before a private key is used; nothing of the environment names the person (TestOpen, TestTheRecordNamesThePersonOfTheSignIn)'
 - id: REQ-AUDIT-379
   area: AUDIT
   statement: '`audit-seal open` MUST open nothing when its record is not stored durably.'
   rationale: The record comes first, and a log that is down is a disaster for the recovery key (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command, with a transport that does not hold the message
+    ref: 'with a queue that takes nothing, no private key is used and no file is written (TestOpenRefusals)'
 - id: REQ-AUDIT-380
   area: AUDIT
   statement: '`audit-seal open` MUST refuse a reason that is not `fault`, `audit_question`, `data_subject_request` or `drill` with the id of a ticket.'
   rationale: Free text would hold names (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'no reason, free text as the reason and free text as the ticket are refused before a record is made (TestOpenRefusals)'
 - id: REQ-AUDIT-381
   area: AUDIT
   statement: '`audit-seal open` and `audit-seal rewrap` MUST NOT open an entry or bring back a key of an erased tenant.'
   rationale: A tenant that left stays erased (record 0048), which record 0051 keeps.
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the commands, with a list that names the tenant and with no list, where open does not start
+    ref: 'an entry of an erased tenant is refused and opens no key, without the list neither command starts, and rewrap writes and removes nothing of an erased tenant''s keys and counts what stays (TestOpenRefusals, TestRewrapLeavesErasedTenantsAlone, TestRewrapRefusals, TestRewrapSaysWhatStays)'
 - id: REQ-AUDIT-382
   area: AUDIT
   statement: '`audit-seal open` MUST open at most one entry for each start, named by its log and its number.'
   rationale: Opening many entries is the reader's work, and there is no search and no list (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'a second number, a range and a missing number are refused (TestOpenRefusals)'
 - id: REQ-AUDIT-383
   area: AUDIT
   statement: '`audit-seal open` MUST NOT write the content of an entry into a log or an error.'
   rationale: The content holds personal data (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command, with a marked content on success and on every failure
+    ref: 'a marked content is in no output and no record on success, on every refusal and on a failed output (TestOpen, TestOpenRefusals, TestOpenWithAFailedOutput)'
 - id: REQ-AUDIT-384
   area: AUDIT
   statement: '`audit-seal rewrap` MUST wrap data keys only for the recipients of the reviewed configuration.'
   rationale: A key typed on the command line could give one person the means to open everything (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'the wraps written are those of the recipients of the settings, and a settings file, recovery key file or erasure directory that is not root''s or that others may write is refused, as is a start in a user namespace, which guards against a wrong or foreign file and not against the person who runs the command (TestRewrapYes, TestRewrapRemovesOnlyByName, TestOnlyTheAdministratorsFiles, TestWritableByOthersIsRefused, TestNoStartWhereTheSurroundingsAreNotWhatTheySeem)'
 - id: REQ-AUDIT-385
   area: AUDIT
   statement: '`audit-seal rewrap` MUST NOT change a wrap without `--yes`.'
   rationale: A person sees what would change first (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'without --yes the store is as it was and no record is made (TestRewrapShowsAndDoesNothing)'
 - id: REQ-AUDIT-386
   area: AUDIT
   statement: '`audit-seal rewrap` MUST NOT remove the last recipient.'
   rationale: A data key with no recipient never opens again (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'the installation''s wrapping key and a listed recipient are refused for removal, and so is every removal with no_recovery_key or beside a bad wrap (TestRewrapRefusals, TestRewrapRemovesNothingWithoutARecoveryKey, TestRewrapBadWraps)'
 - id: REQ-AUDIT-387
   area: AUDIT
   statement: '`audit-seal open` MUST send a second record with the outcome, which is opened, refused or failed.'
   rationale: The first record says what was asked, and not what happened (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'the second record says opened, refused or failed, opened also when the output failed, is sent after a hang-up, and its loss is said (TestOpen, TestOpenRefusals, TestOpenWithAFailedOutput, TestHangUpStillRecordsTheOutcome, TestOpenSaysWhenTheSecondRecordIsLost, TestOpenSaysWhichRecord)'
 - id: REQ-AUDIT-388
   area: AUDIT
   statement: An installation MUST raise an alert at once on every use of the role `open` or `rewrap`, to people who do not hold the role.
@@ -3859,21 +3859,21 @@ requirements:
   statement: The running seal host MUST refuse the calls that open an entry and wrap a key again to every caller.
   rationale: A way to open would otherwise be on the network, in the process that holds every key (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the commands, every role is refused both calls
+    ref: 'a running seal host refuses Open and Rewrap to a writer and to an emitter (TestTheSealHostOpensForNoRole)'
 - id: REQ-AUDIT-392
   area: AUDIT
   statement: '`audit-seal open` MUST NOT start when it cannot protect its memory as the seal host does.'
   rationale: The command holds keys and content in memory (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command, a start without the protection fails
+    ref: 'with the protection failing neither command uses a key, writes a file or makes a record (TestNoStartWithoutMemoryProtection)'
 - id: REQ-AUDIT-393
   area: AUDIT
   statement: An installation MUST compare the key service's log with the records of both commands once a day, under the role that watches the keys.
@@ -3889,21 +3889,21 @@ requirements:
   statement: '`audit-seal open` MUST write the content only to a new file that only the caller may read, or to the terminal when asked.'
   rationale: The content holds personal data (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'the file is a new one of mode 0600, one that exists is kept and a link is not followed, and the terminal is used only when asked and gets no control bytes (TestOpen, TestOpenOnTheTerminal, TestTheContentGoesToANewFileAlone, TestOpenShowsNoControlBytes)'
 - id: REQ-AUDIT-395
   area: AUDIT
   statement: '`audit-seal open` MUST compare the content with the readable part of the entry and say that it did not prove the entry''s place in the log, until the verification is built.'
   rationale: A reader of the content must know what was checked (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command, with an entry whose content and readable part differ
+    ref: 'a content that says else than the readable part, or lacks its time, is told, and every opened entry is said not to be proved (TestOpen, TestOpenSaysWhenTheReadablePartDoesNotAgree, TestAMissingTimeIsADisagreement)'
 - id: REQ-AUDIT-396
   area: AUDIT
   statement: An installation MUST keep the records of both commands in a log of their own, which holds the actions of operators alone.
@@ -3919,11 +3919,11 @@ requirements:
   statement: '`audit-seal rewrap` MUST show what would change before it changes a wrap.'
   rationale: A person must see what a run does before agreeing to it (record 0051).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the command
+    ref: 'the numbers of wraps to write, to remove and of those that stay are shown without --yes and before a change (TestRewrapShowsAndDoesNothing, TestRewrapSaysWhatStays, TestRewrapBadWraps)'
 - id: REQ-AUDIT-398
   area: AUDIT
   statement: '`audit-receiver` MUST keep trying to reach its queue for ever, also after its login has ended and been renewed, so that a cut shorter than the caller''s time limit fails no call.'

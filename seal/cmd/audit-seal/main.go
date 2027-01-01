@@ -245,7 +245,14 @@ func (f subjectFlag) Set(s string) error { return f.is.AddSubject(s) }
 // callerFlag is the repeatable --caller UID=ROLE, sa:<namespace>/<name>=ROLE or CANONICAL=ROLE.
 type callerFlag struct{ c *seal.Callers }
 
-func (f callerFlag) String() string     { return f.c.String() }
+// String is "" on a zero value, which the flag package makes to tell a default apart.
+func (f callerFlag) String() string {
+	if f.c == nil {
+		return ""
+	}
+	return f.c.String()
+}
+
 func (f callerFlag) Set(s string) error { return f.c.Add(s) }
 
 // kmsKeyFlag is the repeatable --kms-key PURPOSE=KEY, over the purposes of the key driver.

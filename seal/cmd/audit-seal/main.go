@@ -156,7 +156,7 @@ func main() {
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: audit-seal serve|key-purposes|wrapping-key|version")
+		_, _ = fmt.Fprintln(stderr, "usage: audit-seal serve|open|rewrap|key-purposes|wrapping-key|operator-catalogue|version")
 		return 2
 	}
 	switch args[0] {
@@ -167,6 +167,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return keyPurposes(args[1:], stdout, stderr)
 	case "wrapping-key":
 		return wrappingKey(ctx, args[1:], stdout, stderr)
+	case "open":
+		return openCommand(ctx, args[1:], stdout, stderr)
+	case "rewrap":
+		return rewrapCommand(ctx, args[1:], stdout, stderr)
+	case "operator-catalogue":
+		return operatorCatalogue(args[1:], stdout, stderr)
 	case "serve":
 		f, err := parseServe(args[1:], stderr)
 		if err != nil {
@@ -187,7 +193,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "audit-seal: unknown command %q (serve, key-purposes, wrapping-key or version)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "audit-seal: unknown command %q (serve, open, rewrap, key-purposes, wrapping-key, operator-catalogue or version)\n", args[0])
 		return 2
 	}
 }

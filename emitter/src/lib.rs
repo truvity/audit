@@ -48,6 +48,7 @@ mod names;
 mod original;
 mod policy;
 mod record;
+mod refusal_kind;
 mod table;
 mod usage;
 mod uuid;
@@ -73,6 +74,7 @@ pub use canonical::canonical;
 pub use names::sender_name;
 pub use policy::{POLICY_VERSION, check_policy, max_cost, valid_release};
 pub use record::{USER_TYPE_WORKLOAD, WORKLOAD_NAME_MAX, is_canonical_workload_name};
+pub use refusal_kind::{RefusalKind, refusal_kind};
 pub use table::{Activity, DEFS_NAME, Row, Table, check_documents};
 pub use usage::{
     ENVELOPE_VERSION, MAX_USAGE_EVENTS, Meter, MeterKind, Parts, Usage, UsageInput, Use,
@@ -1158,6 +1160,8 @@ mod name_tests;
 mod occurred_tests;
 #[cfg(test)]
 mod original_tests;
+#[cfg(test)]
+mod refusal_kind_tests;
 #[cfg(test)]
 mod release_tests;
 #[cfg(test)]

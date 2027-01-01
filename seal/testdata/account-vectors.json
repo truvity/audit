@@ -1,0 +1,24 @@
+{
+  "comment": "The identities of a ServiceAccount, sa:<namespace>/<name>, that a caller list takes and refuses (record 0031, C3). Read by seal.ParseAccount and by the copy of it in receiver/, which does not import seal. In reject, each value is a part of the refusal's text.",
+  "accept": ["sa:example-a/audit-writer", "sa:example-b/emitter.v1", "sa:a/b", "sa:example-a/default-2", "sa:default/w"],
+  "reject": {
+    "sa:example-a/default": "default ServiceAccount",
+    "sa:example-c/default": "default ServiceAccount",
+    "sa:*/audit-writer": "wildcard",
+    "sa:example-a/*": "wildcard",
+    "sa:example-?/w": "wildcard",
+    "sa:example-a/w[12]": "wildcard",
+    "sa:example-a/w{1,2}": "wildcard",
+    "example-a/w": "sa:<namespace>/<name>",
+    "sa:example-a": "sa:<namespace>/<name>",
+    "sa:example-a/w/x": "sa:<namespace>/<name>",
+    "sa:/w": "namespace",
+    "sa:Example/w": "namespace",
+    "sa:-a/w": "namespace",
+    "sa:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/w": "namespace",
+    "sa:example-a/": "ServiceAccount is not",
+    "sa:example-a/W": "ServiceAccount is not",
+    "sa:example-a/w-": "ServiceAccount is not",
+    "sa:example-a/w..x": "ServiceAccount is not"
+  }
+}

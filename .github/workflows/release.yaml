@@ -1,7 +1,7 @@
 # The release of audit (docs/release.md, record 0036). It starts on the root tag vX.Y.Z only, which the release bot cuts (the shared auto-release
 # workflow, .github/workflows/auto-release.yaml: one annotated, unsigned tag on the merge commit of the release pull request) or, as the break-glass
 # way, an owner makes and signs by hand (`just release-tag X.Y.Z`). This workflow never makes the root tag; it makes the tags of the Go libraries
-# (config/vX.Y.Z, emitter/vX.Y.Z, seal/vX.Y.Z, writer/vX.Y.Z) once the gate has passed (`tag-modules`). Those have a slash and do not match the
+# (config/vX.Y.Z, emitter/vX.Y.Z, receiver/vX.Y.Z, seal/vX.Y.Z, writer/vX.Y.Z) once the gate has passed (`tag-modules`). Those have a slash and do not match the
 # trigger. Copied from atoom's release.yaml: besides the libraries, the programs of tools/release/binaries.tsv (audit-config, audit-seal,
 # audit-writer) are released as tarballs, .deb and .rpm packages and OCI images (records 0016 and 0020).
 #

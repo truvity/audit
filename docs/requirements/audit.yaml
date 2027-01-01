@@ -3136,6 +3136,127 @@ requirements:
   verification:
   - kind: integration-test
     ref: both forms name each of them (audit-writer TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue)
+- id: REQ-AUDIT-320
+  area: AUDIT
+  statement: The `seal` host MUST wrap every data key that it makes for its own wrapping key and for each recovery key that it is given.
+  rationale: With one wrap for one key, the loss of that key loses every record (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: with each recovery key's private half and the host's public key alone, a second block opens from a copy of the store what was sealed since the keys were given, with the same pseudonym, and nothing made before (TestARecoveryKeyAloneOpensWhatWasSealedSinceItWasGiven)
+- id: REQ-AUDIT-321
+  area: AUDIT
+  statement: The `seal` host MUST refuse to start when the file of a recovery key cannot be read or is not one public key on P-384 as SPKI PEM.
+  rationale: A key that cannot open the wraps is found at the start and not at the day of a restore (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a missing file, a directory, another curve or type, two blocks, another block, a broken and a very long file stop the start before a key is made (TestRecoveryKeysRefusedAtTheStart)
+- id: REQ-AUDIT-322
+  area: AUDIT
+  split_from: REQ-AUDIT-321
+  statement: The `seal` host MUST refuse a recovery key's file that holds a private key, with a message that says so and holds no key material.
+  rationale: audit never holds the private half of a recovery key (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: private keys in PEM and DER, and one beside a public key, are refused as private (TestRecoveryKeysRefusedAtTheStart)
+- id: REQ-AUDIT-323
+  area: AUDIT
+  statement: The `seal` host MUST refuse to start with the same recovery key twice or with its own wrapping key as a recovery key.
+  rationale: Either looks like a second key and is none (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: one file twice, one key in two files and the host's own public key are refused with the fingerprint (TestRecoveryKeysRefusedAtTheStart)
+- id: REQ-AUDIT-324
+  area: AUDIT
+  statement: The `seal` host MUST refuse more than 99 recovery keys.
+  rationale: The wraps of a data key are written in one transaction of the store, which takes at most 100 writes.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 100 flags are refused (TestRecoveryKeysRefusedAtTheStart), and with 99 a data key is made with 100 wraps (TestTheMostRecoveryKeys)
+- id: REQ-AUDIT-325
+  area: AUDIT
+  statement: The `seal` host MUST log the fingerprint of each recovery key at its start.
+  rationale: A key that somebody else put into the configuration shows in the log (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: one line for each key with the block's recipient label (TestTheStartSaysWhetherThereIsARecoveryKey, TestARecoveryKeyAloneOpensWhatWasSealedSinceItWasGiven)
+- id: REQ-AUDIT-326
+  area: AUDIT
+  statement: A `seal` host without a recovery key MUST say so at its start in a warning of fixed words.
+  rationale: An installation must see, and be able to alarm on, that a lost key loses its records (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the warning without a recovery key, and none with one (TestTheStartSaysWhetherThereIsARecoveryKey)
+- id: REQ-AUDIT-327
+  area: AUDIT
+  statement: With `--require-recovery-key` the `seal` host MUST NOT start without a recovery key.
+  rationale: A production seal host has a recovery key before its first record, and a data key made without one stays without it (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the flag without a recovery key is refused, and with one the host starts (TestRecoveryKeysRefusedAtTheStart, TestTheStartSaysWhetherThereIsARecoveryKey)
+- id: REQ-AUDIT-328
+  area: AUDIT
+  statement: '`audit-seal wrapping-key` MUST print the public half of the host''s wrapping key as SPKI PEM, with its recipient label.'
+  rationale: A recovery key opens nothing without the public key of the maker of the wraps, so it is part of the backup (record 0045).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the printed key and label are the driver's (TestWrappingKey), and a restore that trusts the printed key opens (TestARecoveryKeyAloneOpensWhatWasSealedSinceItWasGiven)
+- id: REQ-AUDIT-329
+  area: AUDIT
+  statement: '`audit-seal wrapping-key` MUST NOT make a key.'
+  rationale: A key made by the command that prints it would be backed up beside wraps that another key made.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: on an empty key directory the command fails and the directory stays empty (TestWrappingKey)
+- id: REQ-AUDIT-341
+  area: AUDIT
+  statement: A `seal` host without a recovery key MUST say so in a metric.
+  rationale: A start line is read once, and a metric can be alarmed on while the host runs (record 0045).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the seal host's metrics
+- id: REQ-AUDIT-342
+  area: AUDIT
+  statement: An installation MUST try a restore with the recovery key and a backup of the wraps, on a copy, before its first production record.
+  rationale: A backup that was never restored is not known to open anything (record 0045).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: manual
+    ref: planned with the way to take the wraps out and the runbook
 - id: REQ-AUDIT-340
   area: AUDIT
   statement: The path of a writer's refusal for a schema MUST hold only member names that the schema declares under `properties`, positions in lists and `*` for the first name it does not declare, where the path ends.

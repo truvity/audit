@@ -10,6 +10,7 @@ Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). It makes one ex
 
 ## Decision
 
+- **A signature here is made with a private key and can be checked by others afterwards.** A code made with a shared secret, such as the one on a webhook, is not one: [0050](0050-when-a-product-may-use-an-outbox.md) decides there. A credential that is made with a shared secret is still an issued credential, and keeps the required call by 0050.
 - **Every signature that somebody outside the product will trust uses the required call,** also when the product stores a row with it. The record is held durably before the signature leaves the product.
 - **When the call fails, the product gives no signature out.**
 - **A signature that stays inside the product** may use the outbox, when 0050's rule allows it.

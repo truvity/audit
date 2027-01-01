@@ -5,10 +5,11 @@
 use serde_json::Value;
 
 use crate::tests::{arr, parse, refusal_of as reason_path, text};
-use crate::usage::{check_ident, meter_name, payer, product, rfc3339_ms, unit};
+use crate::usage::rfc3339_ms;
 use crate::{
     Activity, DEFS_NAME, MAX_USAGE_EVENTS, Meter, MeterKind, Row, Status, Table, Usage, UsageInput,
-    Use, build_usage, encode_payload, split_payload,
+    Use, build_usage, encode_payload, split_payload, valid_customer_id, valid_meter,
+    valid_product_id, valid_unit,
 };
 
 const USAGE: &str = include_str!("../vectors/usage-vectors.json");
@@ -334,27 +335,72 @@ fn the_table_refuses_a_meter_no_document_could_declare() {
     assert!(Table::new(rows, DOCS).is_ok());
 }
 
-/// The names of a usage event have one form in both emitters, the writer and the configuration loader.
+/// Whether the emitter takes a usage part with these identifiers.
+fn usage_taken(customer: &str, product: &str, organisation: &str) -> bool {
+    let usage = Usage {
+        customer_id: customer.into(),
+        product_id: product.into(),
+        organization_id: Some(organisation.into()),
+        uses: vec![Use {
+            meter: COUNT.name.into(),
+            amount: 1,
+        }],
+        ..Usage::default()
+    };
+    build_usage(&UsageInput {
+        component: "billing",
+        uid: "01950000-0000-7000-8000-000000000001",
+        time_ms: 1,
+        tenant: "acme",
+        status: Status::Success,
+        meters: &[COUNT],
+        usage: &usage,
+    })
+    .is_ok()
+}
+
+/// Whether a table takes a row with this one meter.
+fn meter_taken(name: &str, unit: &str) -> bool {
+    let meter = Meter {
+        name: leak_str(name),
+        unit: leak_str(unit),
+        ..COUNT
+    };
+    Table::new(leak(vec![row("key.sign", leak(vec![meter]))]), DOCS).is_ok()
+}
+
+/// The names of a usage event have one form in both emitters, the writer and the configuration loader. For each value, the
+/// function a product calls and the emitter's own refusal give the answer of the file.
 ///
 /// verifies: REQ-AUDIT-297
 #[test]
 fn the_names_of_a_usage_event_have_one_form() {
     let names = parse(NAMES);
-    type Form = fn(&str) -> bool;
-    let forms: [(&str, Form); 4] = [
-        ("meter", meter_name),
-        ("unit", unit),
-        ("product_id", |s| check_ident(product, s, "p").is_ok()),
-        ("customer_id", |s| check_ident(payer, s, "p").is_ok()),
+    type Check = fn(&str) -> bool;
+    let forms: [(&str, &str, Check, Check); 5] = [
+        ("meter", "meter", valid_meter, |v| {
+            meter_taken(v, "requests")
+        }),
+        ("unit", "unit", valid_unit, |v| meter_taken("a", v)),
+        ("product_id", "product_id", valid_product_id, |v| {
+            usage_taken("c", v, "o")
+        }),
+        ("customer_id", "customer_id", valid_customer_id, |v| {
+            usage_taken(v, "p", "o")
+        }),
+        ("organization_id", "customer_id", valid_customer_id, |v| {
+            usage_taken("c", "p", v)
+        }),
     ];
-    for (name, form) in forms {
-        let values = names.get(name).unwrap();
+    for (name, key, valid, taken) in forms {
+        let values = names.get(key).unwrap();
         for (list, want) in [("accept", true), ("refuse", false)] {
             let list = arr(values, list);
             assert!(!list.is_empty(), "{name}: no values");
             for v in list {
                 let v = v.as_str().unwrap();
-                assert_eq!(form(v), want, "{name} {v:?}");
+                assert_eq!(valid(v), want, "{name} {v:?}: the exported check");
+                assert_eq!(taken(v), want, "{name} {v:?}: the emitter's refusal");
             }
         }
     }

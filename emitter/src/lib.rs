@@ -74,7 +74,8 @@ pub use record::{USER_TYPE_WORKLOAD, WORKLOAD_NAME_MAX, is_canonical_workload_na
 pub use table::{Activity, DEFS_NAME, Row, Table, check_documents};
 pub use usage::{
     ENVELOPE_VERSION, MAX_USAGE_EVENTS, Meter, MeterKind, Parts, Usage, UsageInput, Use,
-    build_usage, encode_payload, split_payload,
+    build_usage, encode_payload, split_payload, valid_customer_id, valid_meter, valid_product_id,
+    valid_unit,
 };
 pub use uuid::{MESSAGE_ID_SKEW_MS, new_uuid_v7, parse_uuid_v7};
 

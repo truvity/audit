@@ -2,6 +2,8 @@
 
 The audit emitter: the library inside each emitting process ([0002](../docs/decisions/0002-pieces-and-holders.md)). From one call it builds one message, an OCSF security record as RFC 8785 canonical JSON ([0004](../docs/decisions/0004-the-record-format.md)), checks it against the product's action table, and hands it to atoom's [transport port](https://github.com/truvity/atoom/blob/master/transport/docs/transport-port.md) as a `Message` whose id is the record's `metadata.uid` and whose payload is the record ([the message](../docs/reference/emitters.md#the-message)). What one call does, the three calls and what the emitter refuses are on the [emitters page](../docs/reference/emitters.md).
 
+**Planned** ([0052](../docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the library becomes the inside of `audit-receiver`, the service that every product reports to through a thin client. A program that calls the library today may do so until it moves.
+
 | Language | Name | State |
 |---|---|---|
 | Rust | the crate `audit-emitter` (`audit_emitter`) in this directory | Built. Moved from sluis's `sluis-audit`, with the same bytes. |
@@ -64,7 +66,7 @@ err = e.Emit(ctx, emitter.Event{Action: action, Status: emitter.StatusSuccess})
 
 ## Use it from a process that is not in Go
 
-The same emitter is a Connect service, `audit.emitter.v1alpha1.EmitterService`, for a Go process that serves it on a UNIX socket beside a product in another language ([0040](../docs/decisions/0040-the-emitter-is-a-block.md)). The contract is [`proto/audit/emitter/v1alpha1/emitter.proto`](proto/audit/emitter/v1alpha1/emitter.proto), the generated Go code is in `gen/`, the handler is the package `emitterblock`, which also loads an action table from a file (`LoadTable`), and the kit is the package `conformance`. The page is [emitter block](../docs/reference/emitter-block.md). The process that serves it is not in this repository. The Rust crate stays a library.
+The same emitter is a Connect service, `audit.emitter.v1alpha1.EmitterService`, for a Go process that serves it on a UNIX socket beside a product in another language ([0040](../docs/decisions/0040-the-emitter-is-a-block.md)). The contract is [`proto/audit/emitter/v1alpha1/emitter.proto`](proto/audit/emitter/v1alpha1/emitter.proto), the generated Go code is in `gen/`, the handler is the package `emitterblock`, which also loads an action table from a file (`LoadTable`), and the kit is the package `conformance`. The page is [emitter block](../docs/reference/emitter-block.md). The process that serves it today is not in this repository. Planned: `audit-receiver`, built here, serves the same contract over TLS ([0052](../docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). The Rust crate stays a library.
 
 ## Usage
 

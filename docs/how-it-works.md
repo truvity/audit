@@ -10,9 +10,10 @@ audit writes down after the work: what happened, and what was used. [quota](http
 
 | Part | Where it runs | Its job | State |
 | --- | --- | --- | --- |
-| Emitter | Inside a product in Go or Rust, or in a helper that serves the [emit service](reference/emitter-block.md) | Builds one message from one call and sends it to the queue | Released |
+| Emitter | Inside a product in Go or Rust, or in a helper that serves the [emit service](reference/emitter-block.md). Planned: inside `audit-receiver` | Builds one message from one call and sends it to the queue | Released |
+| Thin client | Inside a product in any language | Calls the emit service of the receiver. Generated from the contract | Planned ([record 0052](decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) |
 | `quota-sidecar` (from quota) | In the pod of a product that is not in Go or Rust | Serves the emit service on a local socket. Supported until its users have moved to the receiver | Released |
-| `audit-receiver` | Outside the product's pods | Checks who calls, builds the record, sends it to the queue | Planned; no decision record yet |
+| `audit-receiver` | Outside the product's pods, one for each product | Checks who calls, builds the record, sends it to the queue | Planned ([record 0052](decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) |
 | `audit-writer` | One for each product | Checks, drops repeats, writes the logs. Cannot open what it wrote | Released |
 | `audit-seal` | One for each installation | Seals, signs and makes pseudonyms. Opens a record for nobody today | Released |
 | Indexer and reader | One for each installation | Fill a search index, answer people and billing | Planned |
@@ -37,33 +38,45 @@ The full path of one paid action. **State: Released.** Reading the log to make a
 
 Only the product knows whether the work was done, so it asks first and records after. quota and audit do not call each other.
 
+Planned: the product sends step 4 through [`audit-receiver`](#a-product-reports-a-use).
+
 ## Write it down
 
-### A product in Go or Rust reports a use
+### A product reports a use
 
-A paid action, written by the library inside the product. **State: Released.**
+A paid action, the normal way for every product, in Go or any other language. **State: Planned** ([record 0052](decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).
 
-![A product in Go or Rust sends a message to a queue. audit-writer takes it, audit-seal seals it, and the writer writes both logs.](images/go-reports.svg)
+![A product's thin client reports to audit-receiver, which is planned. The receiver puts the message in the queue and audit-writer writes it.](images/product-reports.svg)
 
-1. **Product:** does the work. The emitter library inside it makes one message: what happened, and how much was used.
-2. **Product:** sends it to the queue. If the queue does not take it, the call fails, so no use is lost in silence.
-3. **audit-writer:** takes it and checks it.
-4. **audit-seal:** seals it with the customer's key.
-5. **audit-writer:** writes the use to the usage log and the event to the audit log.
+1. **Product:** does the work and stores "one used" in its own database, in one step.
+2. **Thin client:** reports it a moment later, with an id that is made once and never changes.
+3. **audit-receiver:** checks who calls, builds the record, and says yes only when the queue has it.
+4. **audit-writer:** takes it and checks it.
+5. **audit-writer:** writes the use to the usage log and the event to the audit log, sealed by audit-seal.
+
+**Today** there is no receiver and no thin client. A product in Go or Rust links the emitter library, which builds the message and sends it to the queue itself; if the queue does not take it, the call fails. A product in another language calls the emit service of `quota-sidecar`, on a local socket in its pod. Both are released. A program that calls the library may do so until it moves, and its records do not change with the move.
 
 See [emitters](reference/emitters.md) and [the usage event](reference/usage-event.md).
 
-### Any other product reports a use
+### The receiver in short
 
-A paid action. **State: Planned** for `audit-receiver`. Today the emit service of `quota-sidecar` does this job, and it is released.
+**State: Planned** ([record 0052](decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).
 
-![A product reports to audit-receiver, which is planned. The receiver puts the message in the queue and audit-writer writes it.](images/other-product-reports.svg)
+- **One copy always answers.** There are two copies, on different nodes. An update starts a new copy and waits until it is ready before it stops an old one, and a drained node never takes the last one. A copy that stops finishes the calls it has.
+- **It stores nothing.** A yes means that the queue holds the message.
+- **The same server can run inside the program's own process,** over a connection in memory, in two cases: a program that the receiver needs for its own work, such as the host of the keys; and an installation with no place for a service that runs all the time, such as a function or a single host. Such a program is still rebuilt for changes of audit.
 
-1. **Product:** does the work and stores "one used" in its own database, in one step.
-2. **Product:** reports it a moment later, with an id that never changes.
-3. **audit-receiver:** checks who calls, builds the record, and says yes only when the queue has it.
-4. **audit-writer:** takes it and checks it. From here all is as for a product in Go or Rust.
-5. **audit-writer:** writes it to both logs, sealed by audit-seal.
+A refusal names a reason, and the reason says what to do with a stored row:
+
+| Kind | Example | What the product does |
+| --- | --- | --- |
+| The row is wrong | It is too old | Marks the row, raises an alert, goes on with the others |
+| This row waits | An action that the receiver's table does not have yet | Keeps the row, raises an alert, goes on, tries it again every hour |
+| All rows wait | The caller is not on the receiver's list | Stops sending, raises an alert, tries one row every 5 minutes |
+
+A reason that the product does not know means: this row waits. No answer is not a refusal: the same row goes again soon.
+
+The receiver and quota never call each other: see [quota's architecture](https://github.com/truvity/quota/blob/master/docs/architecture.md).
 
 ### Someone signs in
 
@@ -78,6 +91,8 @@ A security record with a person in it. **State: Released.**
 5. **audit-writer:** writes it to the audit log, sealed.
 
 This works in Go and Rust only. `quota-sidecar` cannot reach audit-seal, so it refuses a record that names a person.
+
+Planned: with [`audit-receiver`](#a-product-reports-a-use) it works in every language. The name then travels once, over TLS, from the product to the receiver, which replaces it. It still reaches no queue and no writer.
 
 ### The same message comes twice
 

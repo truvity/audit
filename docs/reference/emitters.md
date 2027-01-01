@@ -2,6 +2,8 @@
 
 The decisions are in [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md), [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0004](../decisions/0004-the-record-format.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0022](../decisions/0022-the-usage-envelope.md). The emitter is a library. There is one in Go and one in Rust. Both write the same bytes, and the shared vectors keep them so ([action table and catalogue](action-table-and-catalogue.md#conformance-vectors)).
 
+**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the library becomes the inside of `audit-receiver`, and a product holds a thin client of the [emitter block](emitter-block.md)'s contract instead. A program that calls the library today may do so until it moves. This page describes what is built.
+
 ## What one call does
 
 A product describes an action once: the action, the outcome, the tenant, the fields and the meters. The emitter:
@@ -83,7 +85,7 @@ What the product keeps to:
 - **An action or a meter is not removed while rows that name it may wait.** The emitter would refuse them.
 - **A row that is refused is an alert of the product.** It stays in the table until a person repairs it or writes it off. A relay never drops one in silence.
 
-A mistake in an event shows at the relay and not in the transaction. `metadata.product.version` names the release that sent the record, and the correlation id is that of the relay's call unless the row keeps the first one (`Event.correlation_id` in Rust; in Go, the context of the call). A use that arrives more than 72 hours late counts at the time it was recorded, marked `time_adjusted` ([0007](../decisions/0007-meters.md)). An effect that can be undone or repeated still uses the required call at the time of the action, and `Message` with `SendMessage` stays for a product that wants the message checked inside its transaction.
+A mistake in an event shows at the relay and not in the transaction. `metadata.product.version` names the release that sent the record (planned with the receiver, [0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md): the release that did the action, which the row stores), and the correlation id is that of the relay's call unless the row keeps the first one (`Event.correlation_id` in Rust; in Go, the context of the call). A use that arrives more than 72 hours late counts at the time it was recorded, marked `time_adjusted` ([0007](../decisions/0007-meters.md)). An effect that can be undone or repeated still uses the required call at the time of the action, and `Message` with `SendMessage` stays for a product that wants the message checked inside its transaction.
 
 ### When a product may use an outbox
 

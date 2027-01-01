@@ -2,6 +2,8 @@
 
 The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md). The emitter ([emitters](emitters.md)) is a Go library. The block is the same emitter behind a Connect service, so that a process that is not in Go emits through a Go process that serves it on a UNIX socket. The service adds no meaning to the library's calls.
 
+**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): `audit-receiver`, built in this repository, serves this contract over TLS with a workload token. It is then the normal way for every product, Go included, and what this page says about a UNIX socket is the form that is built today.
+
 | Part | Where |
 |---|---|
 | The contract | [`emitter/proto/audit/emitter/v1alpha1/emitter.proto`](../../emitter/proto/audit/emitter/v1alpha1/emitter.proto): the service, the messages and the refusals, which are listed in its header |
@@ -41,6 +43,8 @@ The message `Event` is `emitter.Event`, field for field. A field that is unset i
 | `usage` | `Usage` | `organization_id` is `optional`: unset leaves it out, set and empty is refused ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) |
 
 Nothing in a request names the caller, the product, the release, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid. The product, the release, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded.
+
+Planned ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the receiver knows a network caller by its token and takes the component from a reviewed list, and the release becomes a field of each event. A call that carries usage must then carry `message_id`.
 
 ## Refusals
 
@@ -117,4 +121,4 @@ A generated client cannot send an unknown field in every form: it never writes a
 
 ## Built and planned
 
-Built: the contract, the generated code, the handler, the loader and the kit. Planned: the process that serves it (quota's sidecar), the file made by the generator, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The Rust twin is out of scope: the crate stays a library.
+Built: the contract, the generated code, the handler, the loader and the kit. The process that serves it today is quota's sidecar, which is in quota's repository. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, the fields `release` and `caller_lost`, the file made by the generator, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The Rust twin is out of scope: the crate stays a library.

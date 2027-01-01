@@ -207,11 +207,11 @@ type Event struct {
 	// ahead of it; anything else is refused with failed_precondition (reason `occurred_at`).
 	OccurredAt time.Time
 	// OriginalID is set on a repair only (record 0050): the id of the message whose row was too old to be sent, or whose content a
-	// person had to correct, which this event stands for. That id was made at the action, so its time is the time of use. It is written as original_id of the
-	// product object, beside lost, and as data.original_id of each usage event. It is a UUIDv7 in the canonical lower-case form
-	// whose time is earlier than the message id's; anything else is refused with failed_precondition (reason `original_id`).
-	// Empty, the event is not a repair. A gauge sample is not repaired: that is the product's rule, and the emitter does not
-	// hold it.
+	// person had to correct, which this event stands for. That id was made at the action, so its time is the time of use. It is
+	// written as original_id of the product object, beside lost, and as data.original_id of each usage event. It is a UUIDv7
+	// in the canonical lower-case form whose time is earlier than the message id's; anything else is refused with
+	// failed_precondition (reason `original_id`). Empty, the event is not a repair. A gauge sample is not repaired: that is
+	// the product's rule, and the emitter does not hold it.
 	OriginalID string
 	// Release is the release of the product that did the action (record 0052): metadata.product.version, in the form of
 	// Config.Release and refused as it is (reason `schema` or `bound`, path `release`). Empty, Config.Release is used; an

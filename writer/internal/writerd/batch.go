@@ -55,20 +55,15 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 		// A record that has already timed out maxSlowAttempts times is refused at once, without a validation that would cost
 		// the full budget again.
 		var (
-			info   recordInfo
-			rej    *rejection
-			rec    []byte
-			events [][]byte
-			usage  []usageEvent
+			info  recordInfo
+			rej   *rejection
+			rec   []byte
+			usage []usageEvent
 		)
 		if s.slowAttempts(m.GetId()) >= maxSlowAttempts {
 			rej = &rejection{reasonSchema, "record"}
-		} else if rec, events, rej = splitPayload(m.GetPayload(), s.usage != nil); rej == nil {
-			info, rej = s.chk.check(m.GetId(), d.GetEmitter(), rec)
-			if rej == nil {
-				// A usage part that fails its checks fails its whole message, the security part included (record 0006).
-				usage, rej = s.chk.checkUsage(info, events)
-			}
+		} else {
+			info, rec, usage, rej = s.chk.message(m.GetId(), d.GetEmitter(), m.GetPayload(), s.usage != nil, nowMS, trust.ok)
 		}
 		if rej != nil && rej.Reason == reasonRetry && rej.Path == pathStuck {
 			// Validations that timed out are still running (the engine, or the board's CPU, is stuck). No attempt is charged to
@@ -86,9 +81,6 @@ func (s *Server) processBatch(ctx context.Context, ds []*transportv1alpha1.Deliv
 				return fmt.Errorf("validation of a record did not finish in time (attempt %d of %d): the batch is delivered again", n, maxSlowAttempts)
 			}
 			rej = &rejection{reasonSchema, "record"}
-		}
-		if rej == nil {
-			rej = timeRefusal(info, m.GetId(), nowMS, trust.ok)
 		}
 		if rej != nil {
 			refused = append(refused, refusedMessage{d, rej})

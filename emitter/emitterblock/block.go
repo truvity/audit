@@ -58,7 +58,8 @@ func New(opts Options) (*Block, error) {
 // MaxRequestBytes: connect.WithReadMaxBytes replaces it.
 //
 // The handler reads JSON with atoom's codec (codec.HandlerOptions), so that the refusal of a request it cannot read holds no value of
-// the request: an event can hold personal data, and callers log errors.
+// the request: an event can hold personal data, and callers log errors. The block applies codec.HandlerOptions itself: a host does not
+// pass it again in opts, or the reporting interceptor it holds runs twice.
 func (b *Block) Handler(opts ...connect.HandlerOption) (string, http.Handler) {
 	own := append([]connect.HandlerOption{connect.WithReadMaxBytes(MaxRequestBytes)}, opts...)
 	return emitterv1alpha1connect.NewEmitterServiceHandler(b, codec.HandlerOptions(own...)...)

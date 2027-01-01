@@ -10,6 +10,8 @@ What an operator does, step by step. Each runbook has a Purpose, Preconditions, 
 | [Rebuild the index](rebuild-the-index.md) | Search is behind, wrong or gone |
 | [Handle quarantine](handle-quarantine.md) | The writer refused messages and kept them whole |
 | [Writer or witness outage](writer-or-witness-outage.md) | The write path or a witness is down |
+| [Open one entry](open-an-entry.md) | The content of one record is needed: a fault, an auditor's question, a data subject's request, a drill |
+| [Wrap data keys again](rewrap-data-keys.md) | A recovery key was added or retired |
 
 **What is built.** The check of a log is [`audit-writer verify`](../reference/audit-verify.md), the form that `audit verify` has until the program `audit` exists. The writer's refusals exist in `audit-writer`. `audit read`, `audit search` and `audit reindex` do not exist yet. A step that needs a tool that is not built says so and names what to do instead. The commands are written as they will be named here.
 

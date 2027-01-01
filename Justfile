@@ -14,6 +14,10 @@ check: docs lint test check-licenses check-advisories release-rehearsal release-
 docs:
     python3 .github/scripts/check.py
 
+# The pictures of docs/how-it-works.md, written again from tools/diagrams/generate.py.
+diagrams:
+    python3 tools/diagrams/generate.py
+
 # Format and lint: the proto files and their generated code, Go, Rust, the shell scripts and the workflows.
 lint: proto-lint gen-check go-lint rust-lint shell-lint workflow-lint
 

@@ -37,12 +37,14 @@ The message `Event` is `emitter.Event`, field for field. A field that is unset i
 | `status` | `Status` | `STATUS_SUCCESS` is 1 and `STATUS_FAILURE` is 2; unspecified is refused |
 | `status_code`, `tenant`, `facts`, `caller`, `operation`, `subject_best_effort`, `message_id` | the field of the same name | `caller` is `src_endpoint.name` of an API Activity action, the source of the fact and not the identity of the calling process |
 | `occurred_at` | `OccurredAt` | a `google.protobuf.Timestamp`, unset for the emitter's clock; only with `message_id` ([an event that says when it occurred](emitters.md#an-event-that-says-when-it-occurred)). The record holds whole milliseconds |
-| `original_id` | `OriginalID` | on a repair, the message id of the row that was too old to be sent ([a repair](emitters.md#a-repair-names-the-message-it-stands-for)); empty otherwise |
+| `original_id` | `OriginalID` | on a repair, the message id of the row that was too old to be sent, or whose content a person had to correct ([a repair](emitters.md#a-repair-names-the-message-it-stands-for)); empty otherwise |
+| `release` | `Release` | the release that did the action; empty for the release of the serving process's configuration ([the release of an event](emitters.md#the-release-of-an-event-and-a-callers-count-of-lost-facts)) |
+| `caller_lost` | `CallerLost` | the caller's own count of lost facts: `process`, `total`, `since` in Unix milliseconds; unset for none. `BuildMessage` refuses it |
 | `subject`, `policy`, `entity` | `Subject`, `Policy`, `Entity` | unset is nil; `decision` of a policy is `DECISION_UNSPECIFIED` (none), allowed or denied |
 | `product_object` | `ProductObject` | a `ProductValue` is a string, a bool, an `int64`, a list of strings or a nested object; one with nothing set is refused with the path of its member |
 | `usage` | `Usage` | `organization_id` is `optional`: unset leaves it out, set and empty is refused ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)) |
 
-Nothing in a request names the caller, the product, the release, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid. The product, the release, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded.
+Nothing in a request names the caller, the product, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid. The product, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded. The release is that configuration's too, unless the event names its own; a process that is configured with none (`Config.NoRelease`) refuses an event without one.
 
 Planned ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the receiver knows a network caller by its token and takes the component from a reviewed list, and the release becomes a field of each event. A call that carries usage must then carry `message_id`.
 
@@ -62,6 +64,21 @@ A refusal is a Connect error with the `atoom.common.v1alpha1.Refusal` detail: a 
 Two refusals of [record 0050](../decisions/0050-when-a-product-may-use-an-outbox.md) are the emitter's own. `SendMessage` refuses a message more than 13 days old (`failed_precondition`, `too_old`, `message_id.time`), and an `original_id` that is not a canonical UUIDv7 older than the message id is refused (`failed_precondition`, `original_id`). A serving process that does not know `original_id` refuses it as `unknown_field`, so it is upgraded before the client.
 
 Because the service refuses what it does not know, a product updates the helper (the process that serves the contract) before the client.
+
+## What a stored row does after a refusal
+
+A product that stores rows and sends them later decides by the reason of a refusal (record 0052). The list is [`refusal-kind-vectors.json`](../../emitter/vectors/refusal-kind-vectors.json); a new reason is not added without its line, and the tests of both languages hold the [header of the contract](../../emitter/proto/audit/emitter/v1alpha1/emitter.proto) to it. `RefusalKindOf` (Go) and `refusal_kind` (Rust) give the kind of an error.
+
+| Kind | Reasons | What the product does |
+|---|---|---|
+| `row_wrong` | `bound`, `envelope`, `message_id`, `too_old`, `original_id`, `occurred_at` with the path `occurred_at.past`, and `schema` with any path but `action` and `release` | marks the row, raises an alert, goes on with the others |
+| `row_waits` | `unknown_field`, `meter`, `schema` with the path `action` or `release`, `occurred_at` otherwise, `keys` with any code but `unavailable`, `call`, `rule`, and every reason that it does not know | keeps the row unsent, raises an alert at once, goes on with the others, tries this one again every hour |
+| `all_rows_wait` | `token`, `caller`, `keys` with `unavailable`; without a reason, every code but the four of `no_answer` | stops sending, raises an alert at once, tries one row again every 5 minutes |
+| `no_answer` | `upstream`, `deadline`, `canceled`, `internal`, `schema` with the code `internal`; without a reason, `unavailable`, `deadline_exceeded`, `unknown` and `canceled` | sends the same row again, soon, and raises an alert when that goes on |
+
+An error without a reason is not an answer of the service. `unknown` may be a broken connection, an HTTP 500 or a wrong address, so the row is repeated and an alert is raised when it goes on. `canceled` is among them because a client can give it for a connection that was reset (connect-go does).
+
+A client reads its token again and repeats once after `unauthenticated` before it acts on the kind. A required call has no row: any refusal fails its action.
 
 ## The action table as a file
 
@@ -115,7 +132,7 @@ client, stop := b.InProcess() // or the generated client over atoom's in-memory 
 
 ## The kit
 
-`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the age of a stored message, a repair with its `original_id`, the time of an action, the count of lost facts, the host's rules, and the [refusal of an unknown field](#refusals).
+`emitter/conformance` holds the service to the library. A host starts the block with the kit's configuration (`conformance.Config`, `Rules`, and a `Sink` as the transport) and calls `conformance.Run` with a client. For each case the kit builds an event twice, as a message and as a Go value, and checks that the message that reaches the transport is the one the library builds, with the same blocking flag, and that a refusal has the code, the reason and the field path the library gives. The cases cover each call, every field, the usage part, the organisation, the types of the product object, the refusals, `BuildMessage` with `SendMessage`, the age of a stored message, a repair with its `original_id`, the release of an event, a caller's count of lost facts, the time of an action, the count of lost facts, the host's rules, and the [refusal of an unknown field](#refusals).
 
 A generated client cannot send an unknown field in every form: it never writes a JSON name that its message does not have. So for that refusal the target may also give the HTTP client and the base URL that reach the block (`Target.HTTP`, `Target.URL`), and the kit writes the bodies itself: each call, with the field at the top of the request, in the event and deeper, in the binary form and in JSON under both names of its content type. Without them the case sends the binary form through the client, when the client speaks it, and writes a line `note` that says what it did not check. The repository runs the kit with them, through the handler in-process and through a UNIX socket.
 

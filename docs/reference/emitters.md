@@ -109,6 +109,16 @@ A row that is more than 13 days old is not sent. A person repairs it: the produc
 - **Only the emitter writes it.** A product's own object may not have a member of that name, and a table need not declare one.
 - **The library checks nothing else.** A reader's rule about a use that is already counted ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)), and the rule that a refused gauge sample is not repaired, are not checks of the emitter.
 
+`original_id` may also name a row whose content a person had to correct: an earlier try may be stored although its answer was lost, so a corrected row never goes out under the same id.
+
+### The release of an event and a caller's count of lost facts
+
+Record 0052. Both are fields of the event, for a process that reports for a product that does not hold the emitter.
+
+- **The release.** `Event.Release` (Go), `Event::release` (Rust), `release` of the contract: the release that did the action, written as `metadata.product.version`. It has the form of the configured release and is refused as it is (`invalid_argument`, path `release`, reason `schema`, or `bound` above 1,024 bytes). Empty, the configured release is used. A host may configure none on purpose (`Config.NoRelease`; `Emitter::new_without_release`), and then every event must carry one. A stored message holds its release, so `SendMessage` needs none.
+- **The caller's count.** `Event.CallerLost`, `Event::caller_lost`, `caller_lost`: every best-effort fact of the tenant that the caller lost, before a call (for example one without a pseudonym that it had to make) or without an answer. A call that the serving process answered is counted by that process, in `lost`. It holds `process` (16 lower-case hex digits), `total` (1 to 2^53 - 1) and `since` (Unix milliseconds, 0 to 2^53 - 1), the bounds of `lost`, and is written as `unmapped.<product>.caller_lost`. A table need not declare it. The four emit calls and `Record` take it; `Message` refuses it (`failed_precondition`, reason `call`, path `caller_lost`), because a stored message is sent later.
+- **The order of an upgrade:** the writer first, then the process that serves the emitter, then the product. A serving process older than a field refuses it as `unknown_field`, and a writer older than `caller_lost` refuses the record that holds it.
+
 ### A plain row in the product's transaction
 
 ```go
@@ -162,7 +172,9 @@ An emit is answered only when the message is durable, whichever call is used.
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
 | A verified caller (`VerifiedCaller`, `verified_caller`) that is not a canonical workload name; an unverified caller (`UnverifiedCaller`, `unverified_caller`) beside a verified caller, on a class other than 6003 API Activity, or with the status Success (reason `schema`, path `actor.user.uid`) | [Record format](record-format.md#a-verified-workload-caller), [0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md), [0039](../decisions/0039-the-receiving-gate-records-the-verified-caller.md) |
 | The `lost` field in an event from a caller | Only the emitter writes it |
-| A member `original_id` in the product object of an event from a caller (reason `schema`) | Only the emitter writes it |
+| A member `original_id` or `caller_lost` in the product object of an event from a caller (reason `schema`) | Only the emitter writes it |
+| A release of an event that is not a semantic version (reason `schema`, or `bound`, path `release`), or none where the emitter has none of its own | The release of a record must be one |
+| A caller's count outside its bounds (reason `schema` or `bound`, path `caller_lost.process`, `.total` or `.since`), or in `Message` (`failed_precondition`, reason `call`, path `caller_lost`) | [above](#the-release-of-an-event-and-a-callers-count-of-lost-facts) |
 | At start, a release that is not a semantic version (`MAJOR.MINOR.PATCH` with an optional prerelease and build, no `v`; `0.0.0-dev` is one) (reason `schema`, path `release`) | The writer quarantines a record whose release is not one |
 | At start, a product that no project can be named: not 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter or digit (reason `schema`, path `product`) | `metadata.product.name` must be the writer's project |
 | At start, a scope that no log can have: not 1 to 64 letters, digits, `.`, `_`, `-`, starting with a letter or digit (reason `schema`, path `scope`) | `metadata.log_name` must be the writer's scope |
@@ -232,3 +244,5 @@ Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/R
 Built in both, and in the emitter block: [an event that says when it occurred](#an-event-that-says-when-it-occurred). The writer and the formats did not change for it.
 
 Built in both, and in the emitter block: the refusal of a message more than 13 days old and [`original_id`](#a-repair-names-the-message-it-stands-for); the writer takes the member ([record format](record-format.md#the-emitters-fields)).
+
+Built in both, and in the emitter block: [the release of an event and a caller's count](#the-release-of-an-event-and-a-callers-count-of-lost-facts), and the [kinds of a refusal](emitter-block.md#what-a-stored-row-does-after-a-refusal); the writer takes `caller_lost`. Planned: the `audit-receiver` of record 0052.

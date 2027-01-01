@@ -69,6 +69,8 @@ REQ-AUDIT-272 is new in audit ([0034](../decisions/0034-a-product-supplies-the-m
 
 REQ-AUDIT-278 is new in audit ([0041](../decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md)): the loader reads a plain document from its source, refuses a missing or malformed one, and asks for no signature. It replaces REQ-AUDIT-209, 225, 226, 230, 269, 270 and 271, which are withdrawn: the signature check, the publisher pins file and its mode and owner, the co-signer, and `audit-config sign` and `verify`. The code that they described is removed.
 
+REQ-AUDIT-298 is new in audit ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)): the writer refuses a record for its release only when it is not a semantic version. It replaces REQ-AUDIT-146, which refused a release newer than the catalogue's, and is withdrawn.
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

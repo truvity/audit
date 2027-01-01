@@ -284,16 +284,18 @@ func TestABatchThatOnlyRefusesIsSealedWithTheCountAndTheReasons(t *testing.T) {
 	process(t, s, newMessage(t, em, "key.sign", "acme"), newMessage(t, em, "key.sign", "globex"))
 	sealsBefore := len(sealEntries(logEntries(t, e.logDir())))
 
-	// An emitter of a release newer than the catalogue's (REQ-AUDIT-146), one whose action the catalogue lacks, and one
-	// whose record fails the schema of its action (REQ-AUDIT-113): three reasons, no record taken.
-	newer, err := audit.New(audit.Config{Product: testProject, Component: "key", Scope: testScope, Release: "9.0.0", Transport: dummyTransport{}, Table: openAuditTable(t)})
-	if err != nil {
-		t.Fatal(err)
+	// Two records whose release is no version (REQ-AUDIT-298) and one whose action the catalogue lacks: two reasons, no
+	// record taken. The emitter writes no such release, so the records are changed after it.
+	noVersion := func() message {
+		m := newMessage(t, em, "key.sign", "acme")
+		v, err := parseStrict(m.rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.(map[string]any)["metadata"].(map[string]any)["product"].(map[string]any)["version"] = "not-a-version"
+		return message{uid: m.uid, rec: canonical(t, v)}
 	}
-	process(t, s,
-		newMessage(t, newer, "key.sign", "acme"), newMessage(t, newer, "key.sign", "acme"),
-		newMessage(t, em, "key.nothing", "acme"),
-	)
+	process(t, s, noVersion(), noVersion(), newMessage(t, em, "key.nothing", "acme"))
 	seals := sealEntries(logEntries(t, e.logDir()))
 	if len(seals) != sealsBefore+1 {
 		t.Fatalf("%d seal entries, want %d: a batch that only refuses is sealed", len(seals), sealsBefore+1)
@@ -318,10 +320,11 @@ func TestABatchThatOnlyRefusesIsSealedWithTheCountAndTheReasons(t *testing.T) {
 	e.mustVerify(t)
 }
 
-// verifies: REQ-AUDIT-113, REQ-AUDIT-146
+// verifies: REQ-AUDIT-113, REQ-AUDIT-298
 //
-// The same through processBatch for the two reasons of the catalogue, with the example schemas: a record that
-// fails the schema of its action, and a record of a newer release, are refused, quarantined and sealed into the log.
+// The same through processBatch with the example schemas and a catalogue of release 0.0.0. A record of a newer release
+// that fits the schema of its action is accepted and sealed. A record is refused, quarantined and sealed into the log for
+// an action the catalogue lacks, for a member its schema lacks, and for a release that is missing or is no version.
 func TestABatchOfRecordsTheCatalogueRefusesIsQuarantinedAndSealed(t *testing.T) {
 	e := newEnv(t)
 	e.cfg.Now = func() time.Time { return time.UnixMilli(1_793_750_400_000) } // the time of the examples
@@ -340,29 +343,47 @@ func TestABatchOfRecordsTheCatalogueRefusesIsQuarantinedAndSealed(t *testing.T) 
 		mut(r)
 		return message{uid: uidOf(n), rec: canonical(t, r)}
 	}
-	// The example is old enough for the catalogue (0.0.0-test is below 0.0.0) and valid.
-	process(t, s, msg(1, func(map[string]any) {}))
-	if n := len(recordEntries(logEntries(t, e.logDir()))); n != 1 {
-		t.Fatalf("%d record entries, the example was not taken", n)
+	product := func(r map[string]any) map[string]any {
+		return r["metadata"].(map[string]any)["product"].(map[string]any)
 	}
-	// A newer release, and a schema failure (a member the action lacks).
-	newer := msg(2, func(r map[string]any) {
-		r["metadata"].(map[string]any)["product"].(map[string]any)["version"] = "0.0.1"
-	})
-	bad := msg(3, func(r map[string]any) {
-		r["unmapped"].(map[string]any)["example"].(map[string]any)["extra"] = "x"
-	})
-	process(t, s, newer, bad)
+	newer := func(r map[string]any) { product(r)["version"] = "9.0.0" }
+	// The example as it is, and the same of releases newer than the catalogue's: all fit the schema of the action.
+	process(t, s,
+		msg(1, func(map[string]any) {}),
+		msg(2, func(r map[string]any) { product(r)["version"] = "0.0.1" }),
+		msg(3, newer),
+	)
 	seals := sealEntries(logEntries(t, e.logDir()))
 	last := seals[len(seals)-1]
-	if last["records"] != float64(0) || last["refused"] != float64(2) {
-		t.Fatalf("seal entry = %v, want 0 records and 2 refused", last)
+	if last["records"] != float64(3) || last["refused"] != float64(0) {
+		t.Fatalf("seal entry = %v, want 3 records and 0 refused", last)
 	}
-	if got := refusalReasons(t, last); !reflect.DeepEqual(got, map[string]float64{reasonRelease: 1, reasonSchema: 1}) {
+	if n := len(recordEntries(logEntries(t, e.logDir()))); n != 3 {
+		t.Fatalf("%d record entries, want 3", n)
+	}
+	process(t, s,
+		msg(4, func(r map[string]any) {
+			newer(r)
+			r["metadata"].(map[string]any)["event_code"] = "key.nothing"
+		}),
+		msg(5, func(r map[string]any) {
+			newer(r)
+			r["unmapped"].(map[string]any)["example"].(map[string]any)["extra"] = "x"
+		}),
+		msg(6, func(r map[string]any) { product(r)["version"] = "not-a-version" }),
+		msg(7, func(r map[string]any) { delete(product(r), "version") }),
+	)
+	seals = sealEntries(logEntries(t, e.logDir()))
+	last = seals[len(seals)-1]
+	if last["records"] != float64(0) || last["refused"] != float64(4) {
+		t.Fatalf("seal entry = %v, want 0 records and 4 refused", last)
+	}
+	want := map[string]float64{reasonAction: 1, reasonSchema: 2, reasonRelease: 1}
+	if got := refusalReasons(t, last); !reflect.DeepEqual(got, want) {
 		t.Fatalf("refused_by = %v", got)
 	}
-	if q, _ := filepath.Glob(filepath.Join(e.root, "quarantine", "*")); len(q) != 2 {
-		t.Fatalf("%d quarantine objects, want 2", len(q))
+	if q, _ := filepath.Glob(filepath.Join(e.root, "quarantine", "*")); len(q) != 4 {
+		t.Fatalf("%d quarantine objects, want 4", len(q))
 	}
 	e.mustVerify(t)
 }

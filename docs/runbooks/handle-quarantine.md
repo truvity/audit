@@ -31,8 +31,8 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 | `product` | The record's `metadata.product.name` is not the project's | Send the emitter to the writer of its project, or correct the product's name. |
 | `tenant` | `metadata.tenant_uid` is not a tenant id | A bug of the product: correct what it passes as the tenant. |
 | `usage` | A usage event of the message fails its checks, or the `AuditLog` declares no usage log. The whole message is refused, its record too. | Correct the event, the meters of the catalogue or the `AuditLog`. The report's `path` names the member. |
-| `action` | The action is not in the catalogue | Publish the catalogue of that release before its emitters run ([0004](../decisions/0004-the-record-format.md)). |
-| `release` | The record names a newer release than the catalogue's, or something that is no release. A catalogue that still has a placeholder such as `0.0.0` refuses every real release. | The same: the catalogue goes out before the product's new release starts. |
+| `action` | The catalogue lacks the record's action | Publish the catalogue with the action before its emitters run ([0004](../decisions/0004-the-record-format.md)). A field the catalogue does not know yet is refused as `schema`, with the same fix. |
+| `release` | The record's `metadata.product.version` is not a semantic version. A release newer than the catalogue's is not refused ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)). | Find the emitter. A bug is the product's. |
 | `emitter` | The component and scope in the record are not the emitter that the transport names. **All messages of that emitter are refused**, although every call of the product succeeded. A record of a verified workload caller is refused the same way when its emitter is not listed to write one ([0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md)). | Give the emitter and the transport's driver (`--emitter`) the same name. For a workload caller, list the emitter. |
 
 ## Steps
@@ -49,7 +49,7 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 
 3. **Open a message** through the reader's `Get` with a grant that covers the tenant. For a report with `parts`, open each part object at its own address, join them in order, and check that the SHA-384 of the result is the report's `sha384`. Read its product, release and action, and the reason. Verify: you can name the emitter and the release.
 
-4. **Fix the cause** in the table above. For an `action` or a `release` refusal, publish the catalogue and confirm that new messages of that release are accepted.
+4. **Fix the cause** in the table above. For an `action` refusal, or a `schema` refusal of a new field, publish the catalogue and confirm that new messages of that release are accepted.
 
 5. **Keep the evidence.** The quarantined objects stay. They are locked and expire with the project's lifecycle. If a matter needs them longer, place a hold ([Place and release a legal hold](legal-hold.md)).
 

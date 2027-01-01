@@ -49,6 +49,40 @@ func TestTheCorrelationIDOfAnEventVectors(t *testing.T) {
 	}
 }
 
+// The same cases as the id of the call, the event having none: one of the form is in the record, and any other is dropped and
+// the event is sent all the same.
+func TestTheCorrelationIDOfACallVectors(t *testing.T) {
+	var f correlationFile
+	readVectors(t, "correlation-id-vectors.json", &f)
+	if len(f.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range f.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			tr := &fakeTransport{}
+			cfg := occurredEmitter(t, tr, nil).cfg
+			cfg.Correlation = func(context.Context) string { return c.CorrelationID }
+			e, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.EmitRequired(context.Background(), signEvent); err != nil || len(tr.reqs) != 1 {
+				t.Fatalf("%v, %d sent", err, len(tr.reqs))
+			}
+			var got struct {
+				Metadata map[string]any `json:"metadata"`
+			}
+			if err := json.Unmarshal(tr.reqs[0].GetMessage().GetPayload(), &got); err != nil {
+				t.Fatal(err)
+			}
+			v, there := got.Metadata["correlation_uid"]
+			if there != c.OK || (c.OK && v != c.CorrelationID) {
+				t.Fatalf("correlation_uid %v, present %v", v, there)
+			}
+		})
+	}
+}
+
 // The id of the event wins over that of the call, byte for byte as in the Rust crate; without one the call's is taken, and a
 // call's that is not of the form is dropped as before.
 func TestTheEventsCorrelationIDWins(t *testing.T) {

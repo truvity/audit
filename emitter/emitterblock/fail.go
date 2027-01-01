@@ -12,7 +12,8 @@ import (
 // The reasons of the block's own refusals, beside the reasons of the emitter, which pass through as they are (proto header, "How a call
 // refuses"): a closed list.
 const (
-	ReasonRule     = "rule"     // the host's rules refused the call
+	ReasonRule     = "rule"     // the host's rules refused the call, or what it carries is not the caller's own
+	ReasonCaller   = "caller"   // Options.EmitterFor has no emitter for the caller
 	ReasonUpstream = "upstream" // what the emitter calls (the transport, the pseudonym key host) failed with a Connect error that gave no reason
 	ReasonCanceled = "canceled" // the caller went away
 	ReasonDeadline = "deadline" // the caller's deadline passed

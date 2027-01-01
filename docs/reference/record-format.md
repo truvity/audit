@@ -108,7 +108,7 @@ The member `entry` names the kind. Every time is in milliseconds and every numbe
 
 An empty cell means that the kind never has the member. A reader refuses an entry of a kind it does not know, and does not skip it in silence.
 
-**`sealed`** is standard base64 with padding (RFC 4648, section 4) of an envelope of [atoom's `seal` block](https://github.com/truvity/atoom/blob/master/blocks/seal/docs/seal-block.md#the-envelope):
+**`sealed`** is standard base64 with padding (RFC 4648, section 4) of an envelope of [atoom's `seal` block](https://atoom.id/blocks/seal):
 
 | Octets | Holds |
 |---|---|

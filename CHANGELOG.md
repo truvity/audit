@@ -4,6 +4,47 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.32.0 - 2027-01-01
+
+One version for the whole repository: every library is tagged 0.32.0, changed or not.
+
+Libraries that changed since v0.31.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+**Breaking for a product whose names no writer could accept: its emitter now refuses them, at the start or at the call.** Every product with correct names takes this release with no change.
+
+### Upgrade (breaking)
+
+- **Check four values before you update a product,** in Go and in Rust. An emitter with a wrong one does not start any more. Until now the emitter started, and the writer put its records into quarantine.
+
+  | Value | Form |
+  |---|---|
+  | release | a semantic version, `MAJOR.MINOR.PATCH`, without a `v` |
+  | product | 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter or digit |
+  | scope | 1 to 64 letters, digits, `.`, `_`, `-`, starting with a letter or digit |
+  | `<component>@<scope>` | at most 255 bytes |
+
+- **Check the tenants that a product names.** A call with a tenant that is not a tenant id is refused: 1 to 128 of `a-z`, `0-9`, `.`, `_`, `-`, and not `.`, `..` or `-`. An empty tenant is allowed, as before. Where a call of the product depends on its record, that call then fails.
+- **An action table with a name that no catalogue can hold is refused.**
+- **A message that is built already is still sent.** `SendMessage` does not check these forms, so an outbox can be emptied.
+- **A program that compares the paths of refusals** in the writer's log or in a quarantine report will see `*` or `record` in some of them: see Changed.
+
+### Added
+
+- **`SenderName(component, scope)` and `Emitter.SenderName()` in Go, `sender_name` in Rust:** the name that a host must give to its transport driver. The writer refuses a record whose actor is another name.
+- **`audit-writer try`.** It judges messages by the checks of the running writer, for a product's own CI, in any language. It stores nothing and says so in every answer, and it takes no setting of a bucket, a key service, a lease store or a queue. See [the writer's README](writer/README.md#audit-writer-try).
+
+### Changed
+
+- **The path of a refusal for a schema holds only names that the schema declares,** and positions in lists. A name that the schema leaves free is shown as `*` and ends the path. A path that cannot be told is `record`.
+
+### Fixed
+
+- **The usage text of `audit-seal serve`** no longer holds a panic message.
+
 ## v0.31.0 - 2027-01-01
 
 One version for the whole repository: every library is tagged 0.31.0, changed or not.

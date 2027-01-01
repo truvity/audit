@@ -29,8 +29,8 @@ require (
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.55.0
 	github.com/transparency-dev/formats v0.1.1
-	github.com/truvity/audit/config v0.31.0
-	github.com/truvity/audit/emitter v0.31.0
+	github.com/truvity/audit/config v0.32.0
+	github.com/truvity/audit/emitter v0.32.0
 	golang.org/x/mod v0.43.0
 	google.golang.org/protobuf v1.36.12
 )

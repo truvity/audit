@@ -69,13 +69,13 @@ A client generated from the proto, without atoom and without the emitter. The ru
 | Answer | What the client does |
 |---|---|
 | Success | The row is sent |
-| No answer: `unavailable`, `deadline_exceeded` or `unknown` without a reason, or a broken connection | It does not know. The same row again after 1 second, then twice as long each time up to 5 minutes, with a random part. No answer for more than 5 minutes is an alert |
+| No answer: a broken connection, or `unavailable`, `deadline_exceeded`, `canceled` or `unknown` without a reason | It does not know. The same row again after 1 second, then twice as long each time up to 5 minutes, with a random part. No answer for more than 5 minutes is an alert |
 | `unauthenticated` | It reads the token again and repeats once. Refused again, all rows wait |
 | Any other error without a reason, such as `unimplemented` from a wrong address | All rows wait, with an alert at once |
 | A refusal with a reason | By the reason: [the row is wrong, this row waits, or all rows wait](#is-the-row-wrong-or-the-service) |
 
 - **Each try has a limit of its own, and a repeat goes out on a new connection.** One kept connection stays on one copy, and that copy may be dead. The client also pings a kept connection.
-- **Some faults of the installation look like no answer,** such as a wrong CA or a missing token file. The alert after 5 minutes finds them.
+- **Some faults of the installation look like no answer,** such as a wrong CA, a missing token file, or a wrong address that answers with a web page. The alert after 5 minutes finds them.
 - **An action that must not happen without its record uses `EmitBlocking`.**
 - **A required call** always carries an id, which the client makes if the product has none. It has one try of 1 second and at most one repeat, inside its 2 seconds. Without success the action does not happen. A record of an action that then did not happen is possible after a lost answer, as it is today.
 - **An unsent row raises the alerts of [0050](0050-when-a-product-may-use-an-outbox.md#what-the-relay-does)** after one hour and after 10 days, and is refused after 13 days.

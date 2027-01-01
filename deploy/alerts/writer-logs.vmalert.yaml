@@ -1,0 +1,61 @@
+# Alerts on the log of audit-writer: vmalert rules for VictoriaLogs (LogsQL). Load them BEFORE the first message is sent:
+# a wrong setting makes every call succeed and every message land in quarantine, and only the writer's log shows it.
+#
+# What each installation sets: one thing, the group's `params` below, and only when the log store holds more than this
+# installation's writer. Without it the rules read every log line in the store and match the writer's own messages.
+# The value depends on the field names of your log collector. A wrong filter silences every rule of the group without an
+# error, so check it with a query before you set it.
+#
+# When the source is missing (the writer's log is not collected, or the filter is wrong) these rules are SILENT, and no rule
+# here can tell: a healthy idle writer may log nothing for days. The metric rules (queue-and-writer.rules.yaml) cover a
+# writer that is gone. Check once after installation that the store holds the writer's start line, `the log key`.
+#
+# The writer writes plain text lines (`2006/01/02 15:04:05 LEVEL message key=value`), so the rules select on the message and
+# take the values from the line. writer/internal/writerd/alerts_test.go holds the rules to the lines the writer logs: keep
+# each `expr` on one line.
+groups:
+  - name: audit-writer-logs
+    type: vlogs
+    interval: 1m
+    # params:
+    #   extra_filters: ['"kubernetes.pod_namespace":="audit"']
+    rules:
+      - alert: AuditMessageRefused
+        expr: '_time:15m "an audit message was refused and quarantined" | extract "reason=<reason> " from _msg keep_original_fields | extract "emitter=<emitter> " from _msg keep_original_fields | stats by (reason, emitter) count() as refused | filter refused:>0'
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The audit writer refused a message (reason {{ $labels.reason }}, emitter {{ $labels.emitter }})'
+          description: 'The writer refused {{ $value }} message(s) in the last 15 minutes and kept each whole in quarantine. They are not in the log, and the product was told that its call succeeded. One is enough: find the cause before more follow.'
+          runbook: docs/runbooks/handle-quarantine.md
+
+      - alert: AuditWriterLosesLease
+        expr: '_time:1h "this replica lost the lease: it stops writing" | stats count() as lost | filter lost:>=3'
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The audit writer lost its lease again and again'
+          description: 'Replicas lost the lease {{ $value }} times in the last hour. Each time the writer stops and another replica has to take over. Look at the lease store and at the load and the network of the replicas.'
+          runbook: docs/runbooks/writer-or-witness-outage.md
+
+      # The writer says "still not trusted" about every 10 minutes, and only while it handles batches: an idle writer is silent,
+      # and the alert then resolves although the clock is still not trusted.
+      - alert: AuditWriterClockNotTrusted
+        expr: '_time:20m "the clock is still not trusted" | extract "for=<untrusted_for>" from _msg | filter untrusted_for:>=30m | stats count() as untrusted | filter untrusted:>0'
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The audit writer has not trusted its clock for 30 minutes or more'
+          description: 'While the clock is not trusted the writer refuses nothing by its time and forgets no id, so its state grows. Give the node a time source.'
+          runbook: docs/runbooks/writer-or-witness-outage.md
+
+      # Logged when the state passes half of the limit, again at each further tenth of growth, and again after a restart. The
+      # alert resolving does not mean the state has shrunk.
+      - alert: AuditWriterStateLarge
+        expr: "_time:6h \"the writer's state is over half of what it puts\" | stats count() as warned | filter warned:>0"
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The state of the audit writer is over half of its limit'
+          description: 'At the limit the writer stops with ErrStateTooLarge. The usual cause is a long time without a trusted clock. Fix the time source while there is room.'
+          runbook: docs/runbooks/writer-or-witness-outage.md

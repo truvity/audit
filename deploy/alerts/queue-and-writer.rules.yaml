@@ -1,0 +1,75 @@
+# Alerts on metrics of the queue and of audit-writer, in the Prometheus rule format. audit publishes no metrics: these read the
+# NATS exporter (prometheus-nats-exporter, with JetStream consumer metrics: `-jsz=all`) and kube-state-metrics.
+# For vmalert the recording rules need -remoteWrite.url and -remoteRead.url.
+#
+# What each installation sets is ONLY in the group audit-installation below:
+#   - the selector of the queue: namespace, stream_name, consumer_name (and job, if two exporters report the same consumer);
+#   - the selector of the writer: namespace, and the name of its Deployment or StatefulSet;
+#   - the label names, if your exporter uses others, both in the selectors and in the `by (...)` lists.
+# The values here are examples. A wrong selector does not look like "all is well": the recorded series is then absent, and
+# the alerts on an absent series fire. One copy of this file serves one installation.
+#
+# Not covered: a queue other than NATS JetStream (for SQS alert on the age of the oldest message), a writer that does not
+# run on Kubernetes (remove AuditWriterGone and watch its process), and a product's outbox, which is the product's metric.
+groups:
+  - name: audit-installation
+    interval: 1m
+    rules:
+      # Messages that wait: not yet delivered, and delivered but not yet acknowledged. Only the consumer's leader is read.
+      - record: audit:queue_waiting
+        expr: |
+          sum by (namespace, stream_name, consumer_name) (
+            nats_consumer_num_pending{namespace="nats", stream_name="AUDIT", consumer_name="audit-writer", is_consumer_leader="true"}
+          )
+          + sum by (namespace, stream_name, consumer_name) (
+            nats_consumer_num_ack_pending{namespace="nats", stream_name="AUDIT", consumer_name="audit-writer", is_consumer_leader="true"}
+          )
+      # The acknowledged position: the stream sequence up to which every message is acknowledged.
+      - record: audit:queue_acked_seq
+        expr: |
+          max by (namespace, stream_name, consumer_name) (
+            nats_consumer_ack_floor_stream_seq{namespace="nats", stream_name="AUDIT", consumer_name="audit-writer", is_consumer_leader="true"}
+          )
+      - record: audit:writer_ready_replicas
+        expr: |
+          sum by (namespace) (
+            kube_deployment_status_replicas_available{namespace="audit", deployment="audit-writer"}
+            or kube_statefulset_status_replicas_ready{namespace="audit", statefulset="audit-writer"}
+          )
+
+  - name: audit-alerts
+    interval: 1m
+    rules:
+      # Messages wait and the position has not moved for an hour. A queue that drains, however slowly, starts the hour again with
+      # each acknowledgement. Silent when its source is missing: AuditQueueMetricsAbsent covers that.
+      - alert: AuditQueueNotMoving
+        expr: audit:queue_waiting > 0 and changes(audit:queue_acked_seq[5m]) == 0
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The audit queue does not move ({{ $labels.stream_name }} / {{ $labels.consumer_name }})'
+          description: 'Messages wait and none was acknowledged for an hour: the writer is down, stopped, or stuck on a message. A message may wait 14 days at most, so act within days.'
+          runbook: docs/runbooks/writer-or-witness-outage.md
+
+      - alert: AuditQueueMetricsAbsent
+        expr: absent(audit:queue_waiting) or absent(audit:queue_acked_seq)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'No metrics of the audit queue'
+          description: 'A queue that stands still cannot be seen. The exporter is down or not scraped, the consumer does not exist or has no leader, or the selectors of the group audit-installation do not match.'
+          runbook: docs/runbooks/writer-or-witness-outage.md
+
+      # No ready replica, or no series at all (the workload is deleted, kube-state-metrics is not scraped, or the selector is
+      # wrong).
+      - alert: AuditWriterGone
+        expr: audit:writer_ready_replicas < 1 or absent(audit:writer_ready_replicas)
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The audit writer is gone'
+          description: 'No replica of the writer is ready, or nothing reports its replicas. Messages wait in the queue and none reaches the log.'
+          runbook: docs/runbooks/writer-or-witness-outage.md

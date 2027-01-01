@@ -23,9 +23,9 @@ import (
 // wrapped for it beside the host's own wrapping key, so its private half opens every such wrap without the wrapping key. The block takes
 // each listed key as a maker of data keys too, so the list comes from the host's flags and never from the store of wraps.
 
-// MaxRecoveryKeys is the most recovery keys a seal host takes. The block writes the wraps of a data key in one transaction of the store,
-// and the strictest store driver of the port takes 100 writes: one is the host's own wrap.
-const MaxRecoveryKeys = 99
+// MaxRecoveryKeys is the most recovery keys a seal host takes. Each one is one more key agreement for each data key that is made, inside
+// the fixed time the block gives that, and each must be guarded as strictly as the wrapping key, which nobody can do for many.
+const MaxRecoveryKeys = 8
 
 // recoveryFileMax is the most bytes read of a recovery key's file: a P-384 public key in PEM takes 215.
 const recoveryFileMax = 16 << 10
@@ -148,8 +148,8 @@ func ReadRecoveryKeys(files []string) ([]RecoveryKey, error) {
 
 // TooManyRecoveryKeys is the refusal of n recovery keys, n over MaxRecoveryKeys.
 func TooManyRecoveryKeys(n int) error {
-	return fmt.Errorf("--recovery-key is given %d times: at most %d, because a data key's wraps are written in one transaction of the "+
-		"store, of at most 100 writes", n, MaxRecoveryKeys)
+	return fmt.Errorf("--recovery-key is given %d times: at most %d, because each one is one more key agreement for each data key "+
+		"inside a fixed time, and each is guarded as strictly as the wrapping key", n, MaxRecoveryKeys)
 }
 
 // CheckRecoveryKeys refuses the seal host's own wrapping key among the recovery keys: it would recover nothing when that key is lost.

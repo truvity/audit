@@ -3179,14 +3179,14 @@ requirements:
     ref: one file twice, one key in two files and the host's own public key are refused with the fingerprint (TestRecoveryKeysRefusedAtTheStart)
 - id: REQ-AUDIT-324
   area: AUDIT
-  statement: The `seal` host MUST refuse more than 99 recovery keys.
-  rationale: The wraps of a data key are written in one transaction of the store, which takes at most 100 writes.
+  statement: The `seal` host MUST refuse more than 8 recovery keys.
+  rationale: Each one is one more key agreement for each data key inside a fixed time, and each must be guarded as strictly as the wrapping key, which nobody can do for many.
   level: MUST
   status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: 100 flags are refused (TestRecoveryKeysRefusedAtTheStart), and with 99 a data key is made with 100 wraps (TestTheMostRecoveryKeys)
+    ref: 9 flags are refused (TestRecoveryKeysRefusedAtTheStart), and with 8 a data key is made with 9 wraps (TestTheMostRecoveryKeys)
 - id: REQ-AUDIT-325
   area: AUDIT
   statement: The `seal` host MUST log the fingerprint of each recovery key at its start.
@@ -3209,14 +3209,14 @@ requirements:
     ref: the warning without a recovery key, and none with one (TestTheStartSaysWhetherThereIsARecoveryKey)
 - id: REQ-AUDIT-327
   area: AUDIT
-  statement: With `--require-recovery-key` the `seal` host MUST NOT start without a recovery key.
+  statement: The `seal` host MUST refuse to start unless it is given either `--recovery-key` or `--no-recovery-key`, and not both.
   rationale: A production seal host has a recovery key before its first record, and a data key made without one stays without it (record 0045).
   level: MUST
   status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: the flag without a recovery key is refused, and with one the host starts (TestRecoveryKeysRefusedAtTheStart, TestTheStartSaysWhetherThereIsARecoveryKey)
+    ref: neither and both are refused as wrong flags, and each alone starts (TestRecoveryKeysRefusedAtTheStart, TestUsage, TestTheStartSaysWhetherThereIsARecoveryKey)
 - id: REQ-AUDIT-328
   area: AUDIT
   statement: '`audit-seal wrapping-key` MUST print the public half of the host''s wrapping key as SPKI PEM, with its recipient label.'

@@ -93,7 +93,7 @@ func freeAddr(t *testing.T) string {
 func (e *netEnv) args(callers ...string) []string {
 	out := []string{"--listen", e.listen, "--tls-cert", e.cert, "--tls-key", e.key, "--token-issuer", e.iss.URL,
 		"--token-audience", audienceA, "--token-jwks-ca", e.iss.CAFile, "--self", selfSA, "--health-listen", e.health,
-		"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock, "--config-dir", e.configDir}
+		"--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", e.keyDir, "--store-driver", "socket", "--store-socket", e.storeSock, "--config-dir", e.configDir, "--no-recovery-key"}
 	for _, c := range callers {
 		out = append(out, "--caller", c)
 	}
@@ -454,7 +454,7 @@ func TestNetworkUsage(t *testing.T) {
 	}
 
 	// The socket refuses the network's flags and callers.
-	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", "/tmp/keys",
+	sock := []string{"--socket", "/tmp/x.sock", "--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", "/tmp/keys", "--no-recovery-key",
 		"--store-driver", "socket", "--store-socket", "/tmp/store.sock", "--config-dir", "/tmp/config"}
 	for name, tc := range map[string]struct {
 		args []string

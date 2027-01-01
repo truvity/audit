@@ -191,7 +191,7 @@ func TestARecoveryKeyAloneOpensWhatWasSealedSinceItWasGiven(t *testing.T) {
 	}
 	with := []string{"--recovery-key", writeFile(t, publicPEM(t, first)), "--recovery-key", writeFile(t, publicPEM(t, second))}
 
-	write("before", "example-old")
+	write("before", "example-old", "--no-recovery-key")
 	write("again", "example-old", with...)
 	write("after", "example-new", with...)
 	for _, p := range []string{seal.PurposeEvidence, seal.PurposePseudonym} {
@@ -272,8 +272,8 @@ func logLines(t *testing.T) func() []map[string]any {
 	}
 }
 
-// TestTheStartSaysWhetherThereIsARecoveryKey: a host with none says so once, as a warning in fixed words; a host with some names each
-// by its fingerprint and warns of nothing.
+// TestTheStartSaysWhetherThereIsARecoveryKey: a host started with --no-recovery-key says so once, as a warning in fixed words; a host
+// with recovery keys names each by its fingerprint and warns of nothing.
 func TestTheStartSaysWhetherThereIsARecoveryKey(t *testing.T) {
 	skipForbiddenUID(t)
 	dir := shortDir(t)
@@ -288,7 +288,7 @@ func TestTheStartSaysWhetherThereIsARecoveryKey(t *testing.T) {
 		"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1), "--caller", ownUID() + "=writer:project-a"}
 
 	lines := logLines(t)
-	startSeal(t, sock, base...).stop()
+	startSeal(t, sock, append(base, "--no-recovery-key")...).stop()
 	got := lines()
 	if len(got) != 1 || got[0]["level"] != "WARN" ||
 		got[0]["msg"] != "audit-seal has no recovery key: if the wrapping key is lost, no record can be opened" {
@@ -298,7 +298,7 @@ func TestTheStartSaysWhetherThereIsARecoveryKey(t *testing.T) {
 	_, first := softwareKey(t)
 	_, second := softwareKey(t)
 	lines = logLines(t)
-	startSeal(t, sock, append(base, "--require-recovery-key", "--recovery-key", writeFile(t, publicPEM(t, first)),
+	startSeal(t, sock, append(base, "--recovery-key", writeFile(t, publicPEM(t, first)),
 		"--recovery-key", writeFile(t, publicPEM(t, second)))...).stop()
 	got = lines()
 	if len(got) != 2 {
@@ -440,10 +440,13 @@ func TestRecoveryKeysRefusedAtTheStart(t *testing.T) {
 		extra []string
 		want  string
 	}{
-		"too many":              {many, "--recovery-key is given 100 times: at most 99"},
-		"no name of a file":     {[]string{"--recovery-key", ""}, "the name of a file"},
-		"required and none":     {[]string{"--require-recovery-key"}, "--require-recovery-key: no --recovery-key is given"},
-		"required as =true too": {[]string{"--require-recovery-key=true"}, "--require-recovery-key: no --recovery-key is given"},
+		"too many":            {many, "--recovery-key is given 9 times: at most 8"},
+		"no name of a file":   {[]string{"--recovery-key", ""}, "the name of a file"},
+		"neither":             {nil, "one of --recovery-key and --no-recovery-key is required: --recovery-key FILE names"},
+		"none, not meant":     {[]string{"--no-recovery-key=false"}, "one of --recovery-key and --no-recovery-key is required"},
+		"both":                {[]string{"--recovery-key", goodFile, "--no-recovery-key"}, "--recovery-key and --no-recovery-key are exclusive: --recovery-key FILE names"},
+		"both, the record":    {[]string{"--recovery-key", goodFile, "--no-recovery-key"}, "(record 0045)"},
+		"neither, the record": {nil, "records may be thrown away (record 0045)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -456,7 +459,7 @@ func TestRecoveryKeysRefusedAtTheStart(t *testing.T) {
 	}
 }
 
-// TestTheMostRecoveryKeys: with MaxRecoveryKeys a data key is made, its wraps and the host's own in one transaction of 100 writes.
+// TestTheMostRecoveryKeys: with MaxRecoveryKeys a data key is made, with a wrap for each and the host's own.
 func TestTheMostRecoveryKeys(t *testing.T) {
 	skipForbiddenUID(t)
 	dir := shortDir(t)

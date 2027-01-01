@@ -125,8 +125,8 @@ message ProductValue {
   }
 }
 
-// ProductObject is the product object, unmapped.<product>, or an object nested in it. The member "lost" at the top is the emitter's own
-// and is refused when a caller sends it.
+// ProductObject is the product object, unmapped.<product>, or an object nested in it. The members "lost" and "original_id" at the top
+// are the emitter's own and are refused when a caller sends them.
 message ProductObject {
   map<string, ProductValue> members = 1;
 }
@@ -167,6 +167,10 @@ message Event {
   // Unset, the emitter takes its clock. It is valid only with message_id, whose time is then held to it; it may be 13 days behind the
   // emitter's clock and 2 minutes ahead of it.
   google.protobuf.Timestamp occurred_at = 15;
+  // Set on a repair only: the id of the message whose row was too old to be sent. The emitter writes it as original_id of the product
+  // object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
+  // message id's; empty, the event is not a repair. A serving process older than this field refuses the request as unknown_field.
+  string original_id = 16;
 }
 
 message EmitRequest {

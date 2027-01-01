@@ -606,8 +606,8 @@ func (*ProductValue_StringList) isProductValue_Kind() {}
 
 func (*ProductValue_Object) isProductValue_Kind() {}
 
-// ProductObject is the product object, unmapped.<product>, or an object nested in it. The member "lost" at the top is the emitter's own
-// and is refused when a caller sends it.
+// ProductObject is the product object, unmapped.<product>, or an object nested in it. The members "lost" and "original_id" at the top
+// are the emitter's own and are refused when a caller sends them.
 type ProductObject struct {
 	state         protoimpl.MessageState   `protogen:"open.v1"`
 	Members       map[string]*ProductValue `protobuf:"bytes,1,rep,name=members,proto3" json:"members,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -810,7 +810,11 @@ type Event struct {
 	// The time at which the action occurred, for an event that is built later than its action: the record's time, in whole milliseconds.
 	// Unset, the emitter takes its clock. It is valid only with message_id, whose time is then held to it; it may be 13 days behind the
 	// emitter's clock and 2 minutes ahead of it.
-	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	// Set on a repair only: the id of the message whose row was too old to be sent. The emitter writes it as original_id of the product
+	// object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
+	// message id's; empty, the event is not a repair. A serving process older than this field refuses the request as unknown_field.
+	OriginalId    string `protobuf:"bytes,16,opt,name=original_id,json=originalId,proto3" json:"original_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -948,6 +952,13 @@ func (x *Event) GetOccurredAt() *timestamppb.Timestamp {
 		return x.OccurredAt
 	}
 	return nil
+}
+
+func (x *Event) GetOriginalId() string {
+	if x != nil {
+		return x.OriginalId
+	}
+	return ""
 }
 
 type EmitRequest struct {
@@ -1511,7 +1522,7 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"request_id\x18\x04 \x01(\tR\trequestId\x12\x10\n" +
 	"\x03key\x18\x05 \x01(\tR\x03key\x12/\n" +
 	"\x04uses\x18\x06 \x03(\v2\x1b.audit.emitter.v1alpha1.UseR\x04usesB\x12\n" +
-	"\x10_organization_id\"\xb9\x05\n" +
+	"\x10_organization_id\"\xda\x05\n" +
 	"\x05Event\x126\n" +
 	"\x06action\x18\x01 \x01(\v2\x1e.audit.emitter.v1alpha1.ActionR\x06action\x126\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1e.audit.emitter.v1alpha1.StatusR\x06status\x12\x1f\n" +
@@ -1531,7 +1542,9 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"\n" +
 	"message_id\x18\x0e \x01(\tR\tmessageId\x12;\n" +
 	"\voccurred_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"occurredAt\"B\n" +
+	"occurredAt\x12\x1f\n" +
+	"\voriginal_id\x18\x10 \x01(\tR\n" +
+	"originalId\"B\n" +
 	"\vEmitRequest\x123\n" +
 	"\x05event\x18\x01 \x01(\v2\x1d.audit.emitter.v1alpha1.EventR\x05event\"\x0e\n" +
 	"\fEmitResponse\"J\n" +

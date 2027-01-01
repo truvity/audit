@@ -18,6 +18,7 @@ use serde_json::Value;
 
 use crate::declared;
 use crate::names::valid_action_name;
+use crate::original;
 use crate::usage::{Meter, check_meters};
 use crate::{Action, Result};
 
@@ -245,11 +246,13 @@ impl Table {
     /// cannot be told.
     pub fn validate(&self, record: &[u8]) -> Result<()> {
         let bad = |path: &str| refusal(ErrorCode::InvalidArgument, "schema", path);
-        let v: Value = serde_json::from_slice(record).map_err(|_| bad("record"))?;
+        let mut v: Value = serde_json::from_slice(record).map_err(|_| bad("record"))?;
         // The profile of a record first: integers of 64 bits and no float, as the canonical form has it.
         if !profile_ok(&v, 0) {
             return Err(bad("record"));
         }
+        // The original_id of a repair (record 0050) is checked here and not by the document, which need not name it.
+        original::set_aside(&mut v).map_err(|path| bad(&path))?;
         let name = v["metadata"]["event_code"].as_str().unwrap_or("");
         let Some(validator) = self.validators.get(name) else {
             return Err(bad("metadata.event_code"));

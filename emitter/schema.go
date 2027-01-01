@@ -89,7 +89,8 @@ func ParseSchemas(files map[string]string) (*Schemas, error) {
 	return s, nil
 }
 
-// Validate checks a record (RFC 8785 bytes) against the document of the given name.
+// Validate checks a record (RFC 8785 bytes) against the document of the given name. The original_id of a repair (record
+// 0050) is checked here and not by the document, which need not name it (setAsideOriginalID).
 func (s *Schemas) Validate(name string, record []byte) error {
 	sch, ok := s.compiled[name]
 	if !ok {
@@ -98,6 +99,9 @@ func (s *Schemas) Validate(name string, record []byte) error {
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(record))
 	if err != nil {
 		return &SchemaError{"json", recordPath}
+	}
+	if err := setAsideOriginalID(inst); err != nil {
+		return err
 	}
 	if err := sch.Validate(inst); err != nil {
 		var ve *jsonschema.ValidationError

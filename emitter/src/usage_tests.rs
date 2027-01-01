@@ -102,6 +102,7 @@ fn the_usage_vectors() {
             status: status_of(c),
             meters,
             usage: &usage,
+            original_id: "",
         })
         .unwrap_or_else(|e| panic!("{}: {e:?}", text(c, "name")));
         let want: Vec<&str> = arr(c, "expected")
@@ -131,6 +132,7 @@ fn the_usage_refusal_vectors() {
             status: status_of(c),
             meters,
             usage: &usage,
+            original_id: "",
         })
         .expect_err(text(c, "name"));
         assert_eq!(
@@ -355,6 +357,7 @@ fn usage_taken(customer: &str, product: &str, organisation: &str) -> bool {
         status: Status::Success,
         meters: &[COUNT],
         usage: &usage,
+        original_id: "",
     })
     .is_ok()
 }

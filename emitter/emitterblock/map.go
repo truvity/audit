@@ -23,6 +23,7 @@ func eventOf(m *pb.Event) emitter.Event {
 		Operation:         m.GetOperation(),
 		SubjectBestEffort: m.GetSubjectBestEffort(),
 		MessageID:         m.GetMessageId(),
+		OriginalID:        m.GetOriginalId(),
 	}
 	if t := m.GetOccurredAt(); t != nil {
 		ev.OccurredAt = t.AsTime()

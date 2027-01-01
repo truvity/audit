@@ -250,6 +250,9 @@ pub struct UsageInput<'a> {
     pub meters: &'a [Meter],
     /// The usage part.
     pub usage: &'a Usage,
+    /// `data.original_id` of each event of a repair (record 0050), as [`Event::original_id`](crate::Event::original_id);
+    /// empty for none.
+    pub original_id: &'a str,
 }
 
 /// Checks a usage part and lays out its usage events, each as RFC 8785 bytes, in order. Only a use whose meter records
@@ -262,6 +265,10 @@ pub struct UsageInput<'a> {
 pub fn build_usage(inp: &UsageInput<'_>) -> Result<Vec<Vec<u8>>> {
     let u = inp.usage;
     validate_usage(u, inp.meters)?;
+    if !inp.original_id.is_empty() {
+        let uid_ms = crate::parse_uuid_v7(inp.uid).unwrap_or(0);
+        crate::original::check_original_id(inp.original_id, uid_ms)?;
+    }
     let subject = if u.key.is_empty() { inp.tenant } else { &u.key };
     let when = rfc3339_ms(inp.time_ms);
     let mut out: Vec<Vec<u8>> = Vec::new();
@@ -282,6 +289,9 @@ pub fn build_usage(inp: &UsageInput<'_>) -> Result<Vec<Vec<u8>>> {
         }
         if !u.request_id.is_empty() {
             data.insert("request_id".into(), u.request_id.clone().into());
+        }
+        if !inp.original_id.is_empty() {
+            data.insert("original_id".into(), inp.original_id.into());
         }
         let mut ev = Map::new();
         ev.insert("specversion".into(), "1.0".into());

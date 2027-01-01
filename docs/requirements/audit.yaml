@@ -3377,6 +3377,8 @@ requirements:
   verification:
   - kind: test-vectors
     ref: each case of vectors/schema-path-vectors.json gives its path in Go and in Rust (TestThePathOfASchemaRefusalHoldsOnlyDeclaredNames, the_path_of_a_schema_refusal_holds_only_declared_names), and Schemas.Validate shows no free name (TestSchemasValidateNeverShowsAFreeMemberName)
+  - kind: test-vectors
+    ref: no refusal of a product object or of Canonical shows a member name of the caller (TestNoRefusalShowsAMemberNameOfTheCaller, the record vectors)
 - id: REQ-AUDIT-344
   area: AUDIT
   statement: The `seal` host MUST refuse a `Seal` or a `Mac` under a name that is neither empty nor a tenant id.

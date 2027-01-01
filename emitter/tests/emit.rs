@@ -652,7 +652,7 @@ async fn the_product_scope_and_component_are_the_configurations() {
     let err = e.record(ev).await.unwrap_err();
     assert_eq!(
         atoom_common::refusal::detail(&err).unwrap().field_path,
-        "unmapped.other.n"
+        "unmapped.other.*"
     );
 }
 

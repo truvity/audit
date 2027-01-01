@@ -739,8 +739,8 @@ func TestTheProductScopeAndComponentAreTheConfiguration(t *testing.T) {
 	}
 	ev.ProductObject = map[string]any{"n": 1.5}
 	_, _, err = e.Record(context.Background(), ev)
-	if p, _ := refusal.FieldPath(err); p != "unmapped.other.n" {
-		t.Fatalf("err = %v at %q, want the path unmapped.other.n", err, p)
+	if p, _ := refusal.FieldPath(err); p != "unmapped.other.*" {
+		t.Fatalf("err = %v at %q, want the path unmapped.other.*", err, p)
 	}
 }
 

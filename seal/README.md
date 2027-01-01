@@ -93,6 +93,7 @@ The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisi
 - **How a call is refused.** A token that is missing or does not verify: `unauthenticated`, reason `token`. While audit-seal holds no key set recent enough: `unavailable`, reason `keys`, so the caller retries. A verified ServiceAccount with no role: `permission_denied`, reason `caller`. A call the role may not make: `permission_denied`, reason `rule`. The token is never logged; a refusal logs the ServiceAccount when the token verified.
 - **The health port.** `--health-listen ADDR` serves plain HTTP for the kubelet: `GET /livez` answers 200 while the process runs, `GET /readyz` answers 200 once the key set is in and 503 before. It names no caller and no key.
 - **The rules and the keys do not change.** `seal.Decide` is the same table. The replicas of a project share its KMS keys and its strict store of wraps; more than one replica needs `key/awskms`.
+- **The limits of a connection** (connections not yet accepted, streams, slow answers) are the defaults of atoom's socket; audit-seal has no flag for them. Every call of the seal port is a single request and answer.
 - **What stands in front.** A NetworkPolicy admits only the allowed callers' pods to the TLS port. It is the first wall; the token is the second. The chart that holds it is planned.
 
 ### A list of issuers

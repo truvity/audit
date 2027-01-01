@@ -41,7 +41,7 @@ The decisions ask for more keys, which are **planned**:
 | `subject_path`, `target_path`, `request_id_path` | The paths that the index reads |
 | `filterable`, `facetable`, `searchable` | The fields the index may filter, count and search |
 
-A field that is not in a row is refused: the object is closed. `lost` is in no row, because the emitter adds it to any record, and the schema allows it everywhere. `original_id` is in no row either: it is the emitter's own too ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)). The schema need not allow it, because the emitters and the writer check it and set it aside before they hold the record to the schema. A table declares no field of that name; such a field would never be taken from a caller.
+A field that is not in a row is refused: the object is closed. `lost` is in no row, because the emitter adds it to any record, and the schema allows it everywhere. `caller_lost` is in no row either, and no schema needs to name it. `original_id` is in no row either: it is the emitter's own too ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)). The schema need not allow it, because the emitters and the writer check it and set it aside before they hold the record to the schema. A table declares no field of that name; such a field would never be taken from a caller.
 
 **Rules for a change.** Within a major version of a product, a member is only added, never removed or retyped, and a new member is optional. A meter is never renamed, retyped or dropped without being retired. CI compares the new table with the previous release's and fails on a breaking change, and on any use of an item that the pinned OCSF version deprecates.
 

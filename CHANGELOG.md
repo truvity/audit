@@ -4,6 +4,25 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## Unreleased
+
+### Upgrade
+
+- **Update in this order: the writer, then the process that serves the emitter service, then the product.** A serving process older than the fields `release` and `caller_lost` refuses them as `unknown_field`, and an older writer refuses a record with `caller_lost`. A product that uses neither needs no change.
+- **The member `caller_lost` of a product object is reserved.** An event that sets it is refused.
+- **Rust:** `Event` has the new fields `release` and `caller_lost`. A struct literal of `Event` needs `..Event::default()`.
+
+### Added
+
+- **An event may name the release that did its action** (record 0052): `Event.Release` in Go, `Event::release` in Rust, `release` in the emitter service. Empty, the configured release is used. A host may configure an emitter with none on purpose (`Config.NoRelease`, `Emitter::new_without_release`).
+- **A caller's own count of lost facts** (record 0052): `Event.CallerLost`, `Event::caller_lost`, `caller_lost`, written into the record as `caller_lost` beside `lost`. No catalogue changes. `Message` refuses it.
+- **The kind of a refusal, for a product with stored rows:** [`refusal-kind-vectors.json`](emitter/vectors/refusal-kind-vectors.json), with `RefusalKindOf` in Go and `refusal_kind` in Rust.
+- **Two cases in the conformance kit:** the release of an event, and a caller's count.
+
+### Changed
+
+- **`original_id` may also name a row whose content a person had to correct,** not only a row that was too old to send.
+
 ## v0.34.0 - 2027-01-01
 
 One version for the whole repository: every library is tagged 0.34.0, changed or not.

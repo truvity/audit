@@ -25,7 +25,7 @@ The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../dec
 | `customer_id` | The customer: who pays the product for the use. **Required.** An opaque id, never personal data: 1 to 128 characters of `[A-Za-z0-9._:+=@~*-]` |
 | `product_id` | The product. **Required.** A lower-case letter, then at most 62 of `a-z`, `0-9` and `-` |
 | `organization_id` | The organisation. **Optional.** An opaque id in the form of `customer_id`. Carried when the emitting product knows the organisation, and left out otherwise. |
-| `original_id` | **Optional, on a repair only.** The message id of the row that was refused as too old: a canonical UUIDv7 made before the message id of the event. The emitter writes it on each usage event of the message ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md), [emitters](emitters.md#a-repair-names-the-message-it-stands-for)). |
+| `original_id` | **Optional, on a repair only.** The message id of the row that was refused as too old, or whose content a person had to correct: a canonical UUIDv7 made before the message id of the event. The emitter writes it on each usage event of the message ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md), [emitters](emitters.md#a-repair-names-the-message-it-stands-for)). |
 
 The member names are fixed by [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md): `_id` like `request_id`, and the US spelling of OCSF, CloudEvents and OpenMeter in the name, while the prose says "organisation".
 

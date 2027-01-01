@@ -1,0 +1,25 @@
+# Alerts on the log of audit-seal: vmalert rules for VictoriaLogs (LogsQL).
+#
+# What each installation sets: one thing, the group's `params` below, and only when the log store holds more than this
+# installation's seal host. Without it the rules read every log line in the store. A wrong filter silences every rule of the
+# group without an error, so check it with a query before you set it.
+#
+# When the source is missing (the seal host's log is not collected, or the filter is wrong) these rules are SILENT. Check once
+# after installation that the store holds the seal host's start line, `audit-seal serves`.
+#
+# The seal host writes JSON lines. The rule selects the field `action` where the collector parses the line, and the raw text
+# of the line where it does not. seal/cmd/audit-seal/alerts_test.go holds the rule to the line the host writes: keep each
+# `expr` on one line.
+groups:
+  - name: audit-seal-logs
+    type: vlogs
+    interval: 1m
+    # params:
+    #   extra_filters: ['"kubernetes.pod_namespace":="audit"']
+    rules:
+      - alert: AuditSealWrapUntrusted
+        expr: '_time:15m (action:="wrap.untrusted" or `"action":"wrap.untrusted"`) | stats count() as untrusted | filter untrusted:>0'
+        labels:
+          severity: critical
+        annotations:
+          summary: 'a wrapped key in the store did not prove its maker: check the installation name and the recipients'

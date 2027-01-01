@@ -7,6 +7,8 @@
 // asks a reference emitter of the same configuration for the message each should make: a call through the service must send those
 // bytes, with the same blocking flag, and must refuse with the code, the reason and the field path that the library gives.
 //
+// A server that serves many callers (record 0052) is started a second time for Target.Callers, and held to the cases of that.
+//
 // The repository's own tests run the kit through the block's Connect handler in-process.
 package conformance
 
@@ -74,6 +76,7 @@ func Table() (*emitter.Table, error) {
 			{Name: MeterDepth, Unit: "items", Kind: emitter.MeterGauge, Combine: "last", Outcomes: both},
 		}},
 		{Name: ActionDenied, Component: "kit", Class: 6003, Activities: []emitter.Activity{{ID: 99, Name: "Denied"}}, Outcomes: both},
+		{Name: ActionOther, Component: OtherComponent, Class: 6003, Activities: []emitter.Activity{{ID: 99, Name: "Call"}}, Outcomes: both},
 	}
 	schemas := map[string]string{emitter.DefsName: `{}`}
 	for _, r := range rows {
@@ -183,6 +186,8 @@ type Target struct {
 	// together or not at all; without them the kit writes a line "note" for what it did not check.
 	HTTP connect.HTTPClient
 	URL  string
+	// Callers is a server of many callers; nil for a host that serves one, and the cases of many callers then say so.
+	Callers *Callers
 }
 
 // A Case is one case of the kit.
@@ -202,6 +207,8 @@ type Kit struct {
 	http   connect.HTTPClient
 	url    string
 	notes  []string
+
+	callers *Callers
 }
 
 // note records what a case did not check: Run writes it under the case's line.
@@ -224,7 +231,7 @@ func Run(ctx context.Context, t Target, out io.Writer) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	k := &Kit{Client: t.Client, Sink: t.Sink, ref: ref, http: t.HTTP, url: t.URL}
+	k := &Kit{Client: t.Client, Sink: t.Sink, ref: ref, http: t.HTTP, url: t.URL, callers: t.Callers}
 	var res Result
 	var failed []error
 	for _, c := range Cases() {

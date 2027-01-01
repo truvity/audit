@@ -1,5 +1,5 @@
 {
- "comment": "Vectors for the correlation id that an event names, read by the Rust crate and the Go package. The record is that of the row: the id of the event, with another id in the context of the call.",
+ "comment": "Vectors for the correlation id that an event names, read by the Rust crate and the Go package. The record is that of the row: the id of the event, with another id in the context of the call. Each case is played twice: as the id of the event, where ok false means that it is refused; and as the id of the call, the event having none, where ok true means that it is in the record and false that it is dropped and the event is still sent, never refused.",
  "message_id": "01a1a3da-fc00-7000-8011-223344556677",
  "row": {"context": "req-of-the-call", "correlation_id": "req-of-the-event", "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"correlation_uid\":\"req-of-the-event\",\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01a1a3da-fc00-7000-8011-223344556677\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}"},
  "cases": [

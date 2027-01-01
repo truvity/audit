@@ -1,14 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // a failed unwrap in a test is the failure
 //! The shared vectors of `vectors/correlation-id-vectors.json`, which the Go package passes too.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use connectrpc::error::ErrorCode;
 use serde_json::Value;
 
-use crate::Event;
 use crate::occurred_tests::{Keys, Sent, emitter, event};
 use crate::tests::{arr, parse, refusal_of, text};
+use crate::{Event, split_payload};
 
 const CORRELATION: &str = include_str!("../vectors/correlation-id-vectors.json");
 
@@ -42,6 +43,34 @@ async fn the_correlation_id_of_an_event_vectors() {
             "{name}"
         );
         assert!(sent.reqs().is_empty(), "{name}");
+    }
+}
+
+thread_local! {
+    static OF_THE_CALL: RefCell<String> = RefCell::default();
+}
+
+/// The same cases as the id of the call, the event having none: one of the form is in the record, and any other is dropped
+/// and the event is sent all the same.
+#[tokio::test]
+async fn the_correlation_id_of_a_call_vectors() {
+    let f = parse(CORRELATION);
+    assert!(!arr(&f, "cases").is_empty());
+    for c in arr(&f, "cases") {
+        let (name, id) = (text(c, "name"), text(c, "correlation_id"));
+        let (sent, keys) = (Arc::<Sent>::default(), Arc::<Keys>::default());
+        let mut e = emitter(&sent, &keys);
+        OF_THE_CALL.with_borrow_mut(|v| *v = id.into());
+        e.correlation = || Some(OF_THE_CALL.with_borrow(Clone::clone));
+        let mut ev = event("", None);
+        ev.subject = None;
+        e.emit_required(ev).await.expect(name);
+        let reqs = sent.reqs();
+        assert_eq!(reqs.len(), 1, "{name}");
+        let (rec, _) = split_payload(&reqs[0].message.payload).unwrap();
+        let v: Value = serde_json::from_slice(rec).unwrap();
+        let got = v["metadata"]["correlation_uid"].as_str();
+        assert_eq!(got, c["ok"].as_bool().unwrap().then_some(id), "{name}");
     }
 }
 

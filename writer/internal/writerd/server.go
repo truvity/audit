@@ -292,7 +292,7 @@ func (s *Server) Init(ctx context.Context) error {
 		return fmt.Errorf("meter: %w", err)
 	}
 	s.chk = checker{scope: s.cfg.Scope, project: s.project, actions: actions, schemas: schemas, running: new(atomic.Int32),
-		actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
+		declared: declaredOf(cat.Schemas), actionMeters: cat.ActionMeters, meters: meters, workloadEmitters: s.workloadEmitters}
 
 	pk, err := s.keys.PublicKey(ctx, connect.NewRequest(&sealv1alpha1.PublicKeyRequest{Purpose: logKeyPurpose}))
 	if err != nil {

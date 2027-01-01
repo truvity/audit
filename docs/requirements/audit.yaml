@@ -2976,3 +2976,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: refused tenants add to one total that the operator's next record carries (TestALossOfATenantThatIsNotATenantIDIsTheOperators, a_loss_of_a_tenant_that_is_not_a_tenant_id_is_the_operators)
+- id: REQ-AUDIT-340
+  area: AUDIT
+  statement: The path of a writer's refusal for a schema MUST hold only member names that the schema declares under `properties`, positions in lists and `*` for the first name it does not declare, where the path ends.
+  rationale: A name that a schema leaves free is data of the record, and the path goes into the log and the quarantine report.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: free, declared, referenced and listed members each give their path (TestThePathOfARefusalHoldsOnlyDeclaredNames), and a path that cannot be told is `record` (TestAPathThatCannotBeToldIsTheRecord)

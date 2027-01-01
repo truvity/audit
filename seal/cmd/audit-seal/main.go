@@ -349,6 +349,9 @@ type serveFlags struct {
 
 	// configDir or appConfig is where the AuditErasure document is read (record 0048).
 	configDir, appConfig string
+	// clients makes the AWS clients of an operator's command, which takes nothing of where a service is from its environment; the
+	// zero value makes those of serve.
+	clients awsClients
 
 	keyDriver      string
 	keyDir         string
@@ -883,7 +886,7 @@ func openErasure(ctx context.Context, f serveFlags) (seal.Erased, func(), error)
 	so := config.SourceOptions{ConfigDir: f.configDir, AppConfig: f.appConfig}
 	if f.appConfig != "" {
 		var err error
-		if so.AppConfigAPI, err = newAppConfig(ctx); err != nil {
+		if so.AppConfigAPI, err = f.clients.appConfigClient(ctx); err != nil {
 			return nil, nil, fmt.Errorf("aws appconfig: %w", err)
 		}
 	}
@@ -922,6 +925,34 @@ func sayErasure(set *config.Set) {
 	slog.Info("the list of erased tenants in force", "seq", d.Seq, "tenants", len(set.AuditErasure().GetTenants()))
 }
 
+// awsClients makes the AWS clients that the openers use; a nil member takes the one of serve.
+type awsClients struct {
+	kms       func(context.Context) (awskms.API, error)
+	dynamoDB  func(context.Context) (storedyn.API, error)
+	appConfig func(context.Context) (appconfig.API, error)
+}
+
+func (c awsClients) kmsClient(ctx context.Context) (awskms.API, error) {
+	if c.kms != nil {
+		return c.kms(ctx)
+	}
+	return newKMS(ctx)
+}
+
+func (c awsClients) dynamoDBClient(ctx context.Context) (storedyn.API, error) {
+	if c.dynamoDB != nil {
+		return c.dynamoDB(ctx)
+	}
+	return newDynamoDB(ctx)
+}
+
+func (c awsClients) appConfigClient(ctx context.Context) (appconfig.API, error) {
+	if c.appConfig != nil {
+		return c.appConfig(ctx)
+	}
+	return newAppConfig(ctx)
+}
+
 // openKeys mounts the key driver in this process with the block's declaration: the wrapping key and the log key. The KMS driver never
 // makes a key: the deployment makes them and holds their key policy.
 func openKeys(ctx context.Context, f serveFlags) (keyv1alpha1connect.KeyStoreServiceClient, func(), error) {
@@ -937,7 +968,7 @@ func openKeys(ctx context.Context, f serveFlags) (keyv1alpha1connect.KeyStoreSer
 		}
 		path, h = s.Handler()
 	default:
-		api, err := newKMS(ctx)
+		api, err := f.clients.kmsClient(ctx)
 		if err != nil {
 			return nil, nil, fmt.Errorf("aws kms: %w", err)
 		}
@@ -956,7 +987,7 @@ func openStore(ctx context.Context, f serveFlags) (storev1alpha1connect.ItemServ
 	if f.storeDriver == storeOnSocket {
 		return storev1alpha1connect.NewItemServiceClient(atoomsocket.Client(f.storeSocket), "http://store", call.ClientOptions()...), func() {}, nil
 	}
-	api, err := newDynamoDB(ctx)
+	api, err := f.clients.dynamoDBClient(ctx)
 	if err != nil {
 		return nil, nil, fmt.Errorf("aws dynamodb: %w", err)
 	}

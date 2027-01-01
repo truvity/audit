@@ -102,9 +102,9 @@ func parseRecoveryPEM(data []byte) (*ecdh.PublicKey, error) {
 }
 
 // readRecoveryKey reads the file of one recovery key.
-func readRecoveryKey(file string) (*ecdh.PublicKey, error) {
+func readRecoveryKey(file string, open func(string) (*os.File, error)) (*ecdh.PublicKey, error) {
 	var data []byte
-	f, err := os.Open(file) //nolint:gosec // the operator's flag names the file
+	f, err := open(file)
 	if err == nil {
 		data, err = io.ReadAll(io.LimitReader(f, recoveryFileMax+1))
 		_ = f.Close()
@@ -126,13 +126,19 @@ func readRecoveryKey(file string) (*ecdh.PublicKey, error) {
 // ReadRecoveryKeys reads the public halves of the recovery keys from their files, and refuses a file that is not one P-384 public key in
 // SPKI PEM, a private key, the same key twice and more than MaxRecoveryKeys. No error holds more of a key than its fingerprint.
 func ReadRecoveryKeys(files []string) ([]RecoveryKey, error) {
+	return ReadRecoveryKeysWith(files, os.Open)
+}
+
+// ReadRecoveryKeysWith is ReadRecoveryKeys for a caller that opens the files itself, such as one that checks who may write a file
+// before it is read: what is read is what open returned.
+func ReadRecoveryKeysWith(files []string, open func(string) (*os.File, error)) ([]RecoveryKey, error) {
 	if len(files) > MaxRecoveryKeys {
 		return nil, TooManyRecoveryKeys(len(files))
 	}
 	out := make([]RecoveryKey, 0, len(files))
 	seen := map[string]string{}
 	for _, file := range files {
-		pub, err := readRecoveryKey(file)
+		pub, err := readRecoveryKey(file, open)
 		if err != nil {
 			return nil, fmt.Errorf("--recovery-key %s: %w", file, err)
 		}

@@ -1,5 +1,5 @@
 //! A repair (record 0050) is a new message that names, in `original_id`, the id of the message whose row was too old to be
-//! sent. The record holds it in the product object, beside `lost`, and each usage event in `data`. The name is reserved: a
+//! sent, or whose content a person had to correct. The record holds it in the product object, beside `lost`, and each usage event in `data`. The name is reserved: a
 //! product's table declares no field of it, and a caller's product object carries no member of it. The Go package does the
 //! same, and `vectors/original-id-vectors.json` holds both to it.
 
@@ -26,8 +26,24 @@ pub(crate) fn check_original_id(original: &str, message_ms: i64) -> Result<()> {
 
 /// Checks the `original_id` of the product object of a record and takes it out before the schema of the action sees the
 /// record: the member is the emitter's own and a catalogue need not name it, so that a catalogue made before record 0050
-/// takes a repair. The product object that held nothing else goes with it. `Err` holds the path of a malformed value.
+/// takes a repair. `Err` holds the path of a malformed value.
 pub(crate) fn set_aside(record: &mut Value) -> std::result::Result<(), String> {
+    set_aside_member(record, ORIGINAL_ID_KEY, |value, message_ms| {
+        match (value.as_str(), message_ms) {
+            (Some(original), Some(ms)) => check_original_id(original, ms).is_ok(),
+            _ => false,
+        }
+    })
+}
+
+/// Takes the member `key` out of the product object of a record, if it is there and well formed: `ok` is given its value and
+/// the time of `metadata.uid`. The product object that held nothing else goes with it. `Err` holds the path of a malformed
+/// value.
+pub(crate) fn set_aside_member(
+    record: &mut Value,
+    key: &str,
+    ok: impl Fn(&Value, Option<i64>) -> bool,
+) -> std::result::Result<(), String> {
     let name = record["metadata"]["product"]["name"]
         .as_str()
         .unwrap_or("")
@@ -42,20 +58,16 @@ pub(crate) fn set_aside(record: &mut Value) -> std::result::Result<(), String> {
     let Some(object) = unmapped.get_mut(&name).and_then(Value::as_object_mut) else {
         return Ok(());
     };
-    let Some(value) = object.remove(ORIGINAL_ID_KEY) else {
+    let Some(value) = object.remove(key) else {
         return Ok(());
     };
-    let well_formed = match (value.as_str(), message_ms) {
-        (Some(original), Some(ms)) => check_original_id(original, ms).is_ok(),
-        _ => false,
-    };
-    if !well_formed {
+    if !ok(&value, message_ms) {
         let plain = !name.is_empty()
             && name
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c));
         return Err(if plain {
-            format!("unmapped.{name}.{ORIGINAL_ID_KEY}")
+            format!("unmapped.{name}.{key}")
         } else {
             "record".to_owned()
         });

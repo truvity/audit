@@ -2,8 +2,9 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::caller_lost::CALLER_LOST_KEY;
 use crate::canonical::{MAX_DEPTH, MAX_SAFE_INT, canonical, invalid};
-use crate::names::{refuse_form, sender_name, valid_tenant};
+use crate::names::{RELEASE_FORM, refuse_form, sender_name, valid_tenant};
 use crate::original::ORIGINAL_ID_KEY;
 use crate::{Decision, Event, LostNote, OCSF_VERSION, RECORD_MAX, Result, STRING_MAX};
 
@@ -197,6 +198,16 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
     ] {
         check_text(v, path)?;
     }
+    if !ev.release.is_empty() {
+        // The form and the refusals of `Config::release`.
+        bound(&ev.release, "release")?;
+        if !crate::valid_release(&ev.release) {
+            return Err(refuse_form("schema", "release", RELEASE_FORM));
+        }
+    }
+    if let Some(c) = &ev.caller_lost {
+        crate::caller_lost::check_caller_lost(&c.process, c.total, c.since)?;
+    }
     if !valid_tenant(&ev.tenant) {
         // The writer quarantines a record whose tenant_uid is not a tenant id.
         return Err(refuse_form(
@@ -294,6 +305,10 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
     if ev.product_object.contains_key(LOST_KEY) {
         return Err(invalid("schema", &format!("{root}.{LOST_KEY}")));
     }
+    // `caller_lost` is the emitter's own too (record 0052): it comes from `Event::caller_lost`.
+    if ev.product_object.contains_key(CALLER_LOST_KEY) {
+        return Err(invalid("schema", &format!("{root}.{CALLER_LOST_KEY}")));
+    }
     // `original_id` is the emitter's own too (record 0050): it comes from `Event::original_id`.
     if ev.product_object.contains_key(ORIGINAL_ID_KEY) {
         return Err(invalid("schema", &format!("{root}.{ORIGINAL_ID_KEY}")));
@@ -360,10 +375,16 @@ pub(crate) fn build_record(inp: &RecordInput<'_>) -> Result<Vec<u8>> {
     let a = &ev.action;
     let class = i64::from(a.class_uid);
     let activity = i64::from(a.activity_id);
+    // The release that did the action (record 0052).
+    let release = if ev.release.is_empty() {
+        inp.release
+    } else {
+        ev.release.as_str()
+    };
     let mut md = json!({
         "event_code": a.name,
         "log_name": inp.scope,
-        "product": {"name": inp.product, "version": inp.release},
+        "product": {"name": inp.product, "version": release},
         "uid": inp.uid,
         "version": OCSF_VERSION,
     });
@@ -441,12 +462,18 @@ pub(crate) fn build_record(inp: &RecordInput<'_>) -> Result<Vec<u8>> {
         _ => {}
     }
     let with_own;
-    let object = if inp.lost.total > 0 || ev.original_id.is_some() {
+    let object = if inp.lost.total > 0 || ev.caller_lost.is_some() || ev.original_id.is_some() {
         let mut m = ev.product_object.clone();
         if inp.lost.total > 0 {
             m.insert(
                 LOST_KEY.into(),
                 json!({"process": inp.lost.process, "total": inp.lost.total, "since": inp.lost.since}),
+            );
+        }
+        if let Some(c) = &ev.caller_lost {
+            m.insert(
+                CALLER_LOST_KEY.into(),
+                json!({"process": c.process, "total": c.total, "since": c.since}),
             );
         }
         if let Some(original) = &ev.original_id {

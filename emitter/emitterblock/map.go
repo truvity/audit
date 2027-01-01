@@ -24,6 +24,10 @@ func eventOf(m *pb.Event) emitter.Event {
 		SubjectBestEffort: m.GetSubjectBestEffort(),
 		MessageID:         m.GetMessageId(),
 		OriginalID:        m.GetOriginalId(),
+		Release:           m.GetRelease(),
+	}
+	if c := m.GetCallerLost(); c != nil {
+		ev.CallerLost = &emitter.CallerLost{Process: c.GetProcess(), Total: c.GetTotal(), Since: c.GetSince()}
 	}
 	if t := m.GetOccurredAt(); t != nil {
 		ev.OccurredAt = t.AsTime()

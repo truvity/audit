@@ -4,15 +4,17 @@
 // same transport behind it. The messages mirror the Go values field for field and add no meaning.
 //
 // Who is calling. The caller is the one the socket's guard admitted (atoom's socket guard, by the peer's uid). No request carries an
-// identity, a token or the name of a product: the product, the release, the scope and the component of every record are the
-// configuration of the process that serves the contract, and the action table is the one that process loaded.
+// identity, a token or the name of a product: the product, the scope and the component of every record are the configuration of the
+// process that serves the contract, and the action table is the one that process loaded. The release is that configuration's too,
+// unless an event names its own (Event.release) or the process is configured to have none.
 //
 // How a call refuses. A refusal is a Connect error that carries the atoom.common.v1alpha1.Refusal detail: a reason from the closed list
 // below and the path of the request field at fault, never a value. The codes and reasons are the emitter's own and are not changed on
 // the way out.
 //
 //   invalid_argument      schema       a field of the event is missing, malformed or not allowed for the action, or the record does not validate
-//                                       against the schema of its action; the path names the member
+//                                       against the schema of its action; the path names the member. A release that is not a semantic version,
+//                                       or none where the serving process has none of its own, is refused so (path release)
 //   invalid_argument      bound        a string, an object, a list or a number is longer, deeper or larger than the bound
 //   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
 //   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
@@ -26,14 +28,20 @@
 //                                       message_id.time)
 //   failed_precondition   original_id  original_id is not a UUIDv7 in the canonical form (path original_id), or is not older than the
 //                                       message id (path original_id.time)
-//   failed_precondition   call         a best-effort call carries a usage part
+//   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
+//                                       caller_lost)
 //   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call
+//   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
+//   permission_denied     caller       audit-receiver only (record 0052; planned): the caller is not listed
 //   canceled              canceled     the caller went away
 //   deadline_exceeded     deadline     the caller's deadline passed
 //   (the code of the cause) upstream     the transport or the pseudonym key host failed with a Connect error that gave no reason
 //   internal              internal     a fault of the emitter's host that is not a Connect error; the message holds nothing else
+//
+// What a product with stored rows does after a refusal (the row is wrong, this row waits, all rows wait, there was no answer) is
+// one line for each reason in emitter/vectors/refusal-kind-vectors.json (record 0052). A new reason is not added without its line.
 //
 // A failure of the transport behind the emitter (the port the emitter hands the message to), or of the host of the pseudonym key, keeps
 // the code that it gave, unavailable among them, and keeps its detail when it has one; when it has none the reason is upstream, and
@@ -610,8 +618,8 @@ func (*ProductValue_StringList) isProductValue_Kind() {}
 
 func (*ProductValue_Object) isProductValue_Kind() {}
 
-// ProductObject is the product object, unmapped.<product>, or an object nested in it. The members "lost" and "original_id" at the top
-// are the emitter's own and are refused when a caller sends them.
+// ProductObject is the product object, unmapped.<product>, or an object nested in it. The members "lost", "caller_lost" and
+// "original_id" at the top are the emitter's own and are refused when a caller sends them.
 type ProductObject struct {
 	state         protoimpl.MessageState   `protogen:"open.v1"`
 	Members       map[string]*ProductValue `protobuf:"bytes,1,rep,name=members,proto3" json:"members,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -794,6 +802,68 @@ func (x *Usage) GetUses() []*Use {
 	return nil
 }
 
+// CallerLost is a caller's own count of the best-effort facts of the record's tenant that got no answer, as the record holds it in
+// unmapped.<product>.caller_lost, beside the emitter's own "lost" (record 0052). It is emitter.CallerLost.
+type CallerLost struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Process       string                 `protobuf:"bytes,1,opt,name=process,proto3" json:"process,omitempty"` // 16 lower-case hex digits, random for the life of one process of the caller; required
+	Total         int64                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`    // the running total of the process, from 1 to 2^53-1
+	Since         int64                  `protobuf:"varint,3,opt,name=since,proto3" json:"since,omitempty"`    // the time of the first loss not yet reported, in Unix milliseconds, from 0 to 2^53-1
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CallerLost) Reset() {
+	*x = CallerLost{}
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CallerLost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CallerLost) ProtoMessage() {}
+
+func (x *CallerLost) ProtoReflect() protoreflect.Message {
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CallerLost.ProtoReflect.Descriptor instead.
+func (*CallerLost) Descriptor() ([]byte, []int) {
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *CallerLost) GetProcess() string {
+	if x != nil {
+		return x.Process
+	}
+	return ""
+}
+
+func (x *CallerLost) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *CallerLost) GetSince() int64 {
+	if x != nil {
+		return x.Since
+	}
+	return 0
+}
+
 // Event is one audit event. It is emitter.Event, field for field.
 type Event struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
@@ -815,17 +885,27 @@ type Event struct {
 	// Unset, the emitter takes its clock. It is valid only with message_id, whose time is then held to it; it may be 13 days behind the
 	// emitter's clock and 2 minutes ahead of it.
 	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
-	// Set on a repair only: the id of the message whose row was too old to be sent. The emitter writes it as original_id of the product
-	// object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
+	// Set on a repair only: the id of the message whose row was too old to be sent, or whose content a person had to correct. The
+	// emitter writes it as original_id of the product object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
 	// message id's; empty, the event is not a repair. A serving process older than this field refuses the request as unknown_field.
-	OriginalId    string `protobuf:"bytes,16,opt,name=original_id,json=originalId,proto3" json:"original_id,omitempty"`
+	OriginalId string `protobuf:"bytes,16,opt,name=original_id,json=originalId,proto3" json:"original_id,omitempty"`
+	// The release of the product that did the action: metadata.product.version, a semantic version without a "v". Empty, the release of
+	// the serving process's configuration is used; a serving process that has none refuses the event (reason schema, path release).
+	// SendMessage needs none: a stored message holds its release. A serving process older than this field refuses the request as
+	// unknown_field.
+	Release string `protobuf:"bytes,17,opt,name=release,proto3" json:"release,omitempty"`
+	// The caller's count of lost facts (record 0052). Accepted by the four emit calls and refused by BuildMessage, whose message is
+	// stored and sent later (reason call, path caller_lost). A serving process older than this field refuses the request as
+	// unknown_field, and a writer older than it refuses the record: update the writer first, then the serving process, then the
+	// product.
+	CallerLost    *CallerLost `protobuf:"bytes,18,opt,name=caller_lost,json=callerLost,proto3" json:"caller_lost,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[9]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -837,7 +917,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[9]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -850,7 +930,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{9}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Event) GetAction() *Action {
@@ -965,6 +1045,20 @@ func (x *Event) GetOriginalId() string {
 	return ""
 }
 
+func (x *Event) GetRelease() string {
+	if x != nil {
+		return x.Release
+	}
+	return ""
+}
+
+func (x *Event) GetCallerLost() *CallerLost {
+	if x != nil {
+		return x.CallerLost
+	}
+	return nil
+}
+
 type EmitRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Event         *Event                 `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
@@ -974,7 +1068,7 @@ type EmitRequest struct {
 
 func (x *EmitRequest) Reset() {
 	*x = EmitRequest{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[10]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -986,7 +1080,7 @@ func (x *EmitRequest) String() string {
 func (*EmitRequest) ProtoMessage() {}
 
 func (x *EmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[10]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -999,7 +1093,7 @@ func (x *EmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitRequest.ProtoReflect.Descriptor instead.
 func (*EmitRequest) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{10}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *EmitRequest) GetEvent() *Event {
@@ -1017,7 +1111,7 @@ type EmitResponse struct {
 
 func (x *EmitResponse) Reset() {
 	*x = EmitResponse{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[11]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1029,7 +1123,7 @@ func (x *EmitResponse) String() string {
 func (*EmitResponse) ProtoMessage() {}
 
 func (x *EmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[11]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1042,7 +1136,7 @@ func (x *EmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitResponse.ProtoReflect.Descriptor instead.
 func (*EmitResponse) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{11}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{12}
 }
 
 type EmitRequiredRequest struct {
@@ -1054,7 +1148,7 @@ type EmitRequiredRequest struct {
 
 func (x *EmitRequiredRequest) Reset() {
 	*x = EmitRequiredRequest{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[12]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1066,7 +1160,7 @@ func (x *EmitRequiredRequest) String() string {
 func (*EmitRequiredRequest) ProtoMessage() {}
 
 func (x *EmitRequiredRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[12]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1079,7 +1173,7 @@ func (x *EmitRequiredRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitRequiredRequest.ProtoReflect.Descriptor instead.
 func (*EmitRequiredRequest) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{12}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EmitRequiredRequest) GetEvent() *Event {
@@ -1097,7 +1191,7 @@ type EmitRequiredResponse struct {
 
 func (x *EmitRequiredResponse) Reset() {
 	*x = EmitRequiredResponse{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[13]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1109,7 +1203,7 @@ func (x *EmitRequiredResponse) String() string {
 func (*EmitRequiredResponse) ProtoMessage() {}
 
 func (x *EmitRequiredResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[13]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1122,7 +1216,7 @@ func (x *EmitRequiredResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitRequiredResponse.ProtoReflect.Descriptor instead.
 func (*EmitRequiredResponse) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{13}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{14}
 }
 
 type EmitBlockingRequest struct {
@@ -1134,7 +1228,7 @@ type EmitBlockingRequest struct {
 
 func (x *EmitBlockingRequest) Reset() {
 	*x = EmitBlockingRequest{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[14]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1146,7 +1240,7 @@ func (x *EmitBlockingRequest) String() string {
 func (*EmitBlockingRequest) ProtoMessage() {}
 
 func (x *EmitBlockingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[14]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1159,7 +1253,7 @@ func (x *EmitBlockingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitBlockingRequest.ProtoReflect.Descriptor instead.
 func (*EmitBlockingRequest) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{14}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *EmitBlockingRequest) GetEvent() *Event {
@@ -1177,7 +1271,7 @@ type EmitBlockingResponse struct {
 
 func (x *EmitBlockingResponse) Reset() {
 	*x = EmitBlockingResponse{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[15]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1189,7 +1283,7 @@ func (x *EmitBlockingResponse) String() string {
 func (*EmitBlockingResponse) ProtoMessage() {}
 
 func (x *EmitBlockingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[15]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1202,7 +1296,7 @@ func (x *EmitBlockingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitBlockingResponse.ProtoReflect.Descriptor instead.
 func (*EmitBlockingResponse) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{15}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{16}
 }
 
 type EmitBlockingBestEffortRequest struct {
@@ -1214,7 +1308,7 @@ type EmitBlockingBestEffortRequest struct {
 
 func (x *EmitBlockingBestEffortRequest) Reset() {
 	*x = EmitBlockingBestEffortRequest{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[16]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1226,7 +1320,7 @@ func (x *EmitBlockingBestEffortRequest) String() string {
 func (*EmitBlockingBestEffortRequest) ProtoMessage() {}
 
 func (x *EmitBlockingBestEffortRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[16]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1239,7 +1333,7 @@ func (x *EmitBlockingBestEffortRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitBlockingBestEffortRequest.ProtoReflect.Descriptor instead.
 func (*EmitBlockingBestEffortRequest) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{16}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *EmitBlockingBestEffortRequest) GetEvent() *Event {
@@ -1257,7 +1351,7 @@ type EmitBlockingBestEffortResponse struct {
 
 func (x *EmitBlockingBestEffortResponse) Reset() {
 	*x = EmitBlockingBestEffortResponse{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[17]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1269,7 +1363,7 @@ func (x *EmitBlockingBestEffortResponse) String() string {
 func (*EmitBlockingBestEffortResponse) ProtoMessage() {}
 
 func (x *EmitBlockingBestEffortResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[17]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1282,7 +1376,7 @@ func (x *EmitBlockingBestEffortResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitBlockingBestEffortResponse.ProtoReflect.Descriptor instead.
 func (*EmitBlockingBestEffortResponse) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{17}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{18}
 }
 
 type BuildMessageRequest struct {
@@ -1294,7 +1388,7 @@ type BuildMessageRequest struct {
 
 func (x *BuildMessageRequest) Reset() {
 	*x = BuildMessageRequest{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[18]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1306,7 +1400,7 @@ func (x *BuildMessageRequest) String() string {
 func (*BuildMessageRequest) ProtoMessage() {}
 
 func (x *BuildMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[18]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1319,7 +1413,7 @@ func (x *BuildMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildMessageRequest.ProtoReflect.Descriptor instead.
 func (*BuildMessageRequest) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{18}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *BuildMessageRequest) GetEvent() *Event {
@@ -1339,7 +1433,7 @@ type BuildMessageResponse struct {
 
 func (x *BuildMessageResponse) Reset() {
 	*x = BuildMessageResponse{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[19]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1351,7 +1445,7 @@ func (x *BuildMessageResponse) String() string {
 func (*BuildMessageResponse) ProtoMessage() {}
 
 func (x *BuildMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[19]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1364,7 +1458,7 @@ func (x *BuildMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildMessageResponse.ProtoReflect.Descriptor instead.
 func (*BuildMessageResponse) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{19}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *BuildMessageResponse) GetMessageId() string {
@@ -1391,7 +1485,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[20]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1497,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[20]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1510,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{20}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SendMessageRequest) GetId() string {
@@ -1441,7 +1535,7 @@ type SendMessageResponse struct {
 
 func (x *SendMessageResponse) Reset() {
 	*x = SendMessageResponse{}
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[21]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1547,7 @@ func (x *SendMessageResponse) String() string {
 func (*SendMessageResponse) ProtoMessage() {}
 
 func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[21]
+	mi := &file_audit_emitter_v1alpha1_emitter_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1560,7 @@ func (x *SendMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageResponse.ProtoReflect.Descriptor instead.
 func (*SendMessageResponse) Descriptor() ([]byte, []int) {
-	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{21}
+	return file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP(), []int{22}
 }
 
 var File_audit_emitter_v1alpha1_emitter_proto protoreflect.FileDescriptor
@@ -1526,7 +1620,12 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"request_id\x18\x04 \x01(\tR\trequestId\x12\x10\n" +
 	"\x03key\x18\x05 \x01(\tR\x03key\x12/\n" +
 	"\x04uses\x18\x06 \x03(\v2\x1b.audit.emitter.v1alpha1.UseR\x04usesB\x12\n" +
-	"\x10_organization_id\"\xda\x05\n" +
+	"\x10_organization_id\"R\n" +
+	"\n" +
+	"CallerLost\x12\x18\n" +
+	"\aprocess\x18\x01 \x01(\tR\aprocess\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x14\n" +
+	"\x05since\x18\x03 \x01(\x03R\x05since\"\xb9\x06\n" +
 	"\x05Event\x126\n" +
 	"\x06action\x18\x01 \x01(\v2\x1e.audit.emitter.v1alpha1.ActionR\x06action\x126\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1e.audit.emitter.v1alpha1.StatusR\x06status\x12\x1f\n" +
@@ -1548,7 +1647,10 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"\voccurred_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"occurredAt\x12\x1f\n" +
 	"\voriginal_id\x18\x10 \x01(\tR\n" +
-	"originalId\"B\n" +
+	"originalId\x12\x18\n" +
+	"\arelease\x18\x11 \x01(\tR\arelease\x12C\n" +
+	"\vcaller_lost\x18\x12 \x01(\v2\".audit.emitter.v1alpha1.CallerLostR\n" +
+	"callerLost\"B\n" +
 	"\vEmitRequest\x123\n" +
 	"\x05event\x18\x01 \x01(\v2\x1d.audit.emitter.v1alpha1.EventR\x05event\"\x0e\n" +
 	"\fEmitResponse\"J\n" +
@@ -1601,7 +1703,7 @@ func file_audit_emitter_v1alpha1_emitter_proto_rawDescGZIP() []byte {
 }
 
 var file_audit_emitter_v1alpha1_emitter_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_audit_emitter_v1alpha1_emitter_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_audit_emitter_v1alpha1_emitter_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_audit_emitter_v1alpha1_emitter_proto_goTypes = []any{
 	(Status)(0),                            // 0: audit.emitter.v1alpha1.Status
 	(Decision)(0),                          // 1: audit.emitter.v1alpha1.Decision
@@ -1614,27 +1716,28 @@ var file_audit_emitter_v1alpha1_emitter_proto_goTypes = []any{
 	(*ProductObject)(nil),                  // 8: audit.emitter.v1alpha1.ProductObject
 	(*Use)(nil),                            // 9: audit.emitter.v1alpha1.Use
 	(*Usage)(nil),                          // 10: audit.emitter.v1alpha1.Usage
-	(*Event)(nil),                          // 11: audit.emitter.v1alpha1.Event
-	(*EmitRequest)(nil),                    // 12: audit.emitter.v1alpha1.EmitRequest
-	(*EmitResponse)(nil),                   // 13: audit.emitter.v1alpha1.EmitResponse
-	(*EmitRequiredRequest)(nil),            // 14: audit.emitter.v1alpha1.EmitRequiredRequest
-	(*EmitRequiredResponse)(nil),           // 15: audit.emitter.v1alpha1.EmitRequiredResponse
-	(*EmitBlockingRequest)(nil),            // 16: audit.emitter.v1alpha1.EmitBlockingRequest
-	(*EmitBlockingResponse)(nil),           // 17: audit.emitter.v1alpha1.EmitBlockingResponse
-	(*EmitBlockingBestEffortRequest)(nil),  // 18: audit.emitter.v1alpha1.EmitBlockingBestEffortRequest
-	(*EmitBlockingBestEffortResponse)(nil), // 19: audit.emitter.v1alpha1.EmitBlockingBestEffortResponse
-	(*BuildMessageRequest)(nil),            // 20: audit.emitter.v1alpha1.BuildMessageRequest
-	(*BuildMessageResponse)(nil),           // 21: audit.emitter.v1alpha1.BuildMessageResponse
-	(*SendMessageRequest)(nil),             // 22: audit.emitter.v1alpha1.SendMessageRequest
-	(*SendMessageResponse)(nil),            // 23: audit.emitter.v1alpha1.SendMessageResponse
-	nil,                                    // 24: audit.emitter.v1alpha1.ProductObject.MembersEntry
-	(*timestamppb.Timestamp)(nil),          // 25: google.protobuf.Timestamp
+	(*CallerLost)(nil),                     // 11: audit.emitter.v1alpha1.CallerLost
+	(*Event)(nil),                          // 12: audit.emitter.v1alpha1.Event
+	(*EmitRequest)(nil),                    // 13: audit.emitter.v1alpha1.EmitRequest
+	(*EmitResponse)(nil),                   // 14: audit.emitter.v1alpha1.EmitResponse
+	(*EmitRequiredRequest)(nil),            // 15: audit.emitter.v1alpha1.EmitRequiredRequest
+	(*EmitRequiredResponse)(nil),           // 16: audit.emitter.v1alpha1.EmitRequiredResponse
+	(*EmitBlockingRequest)(nil),            // 17: audit.emitter.v1alpha1.EmitBlockingRequest
+	(*EmitBlockingResponse)(nil),           // 18: audit.emitter.v1alpha1.EmitBlockingResponse
+	(*EmitBlockingBestEffortRequest)(nil),  // 19: audit.emitter.v1alpha1.EmitBlockingBestEffortRequest
+	(*EmitBlockingBestEffortResponse)(nil), // 20: audit.emitter.v1alpha1.EmitBlockingBestEffortResponse
+	(*BuildMessageRequest)(nil),            // 21: audit.emitter.v1alpha1.BuildMessageRequest
+	(*BuildMessageResponse)(nil),           // 22: audit.emitter.v1alpha1.BuildMessageResponse
+	(*SendMessageRequest)(nil),             // 23: audit.emitter.v1alpha1.SendMessageRequest
+	(*SendMessageResponse)(nil),            // 24: audit.emitter.v1alpha1.SendMessageResponse
+	nil,                                    // 25: audit.emitter.v1alpha1.ProductObject.MembersEntry
+	(*timestamppb.Timestamp)(nil),          // 26: google.protobuf.Timestamp
 }
 var file_audit_emitter_v1alpha1_emitter_proto_depIdxs = []int32{
 	1,  // 0: audit.emitter.v1alpha1.PolicyRef.decision:type_name -> audit.emitter.v1alpha1.Decision
 	6,  // 1: audit.emitter.v1alpha1.ProductValue.string_list:type_name -> audit.emitter.v1alpha1.StringList
 	8,  // 2: audit.emitter.v1alpha1.ProductValue.object:type_name -> audit.emitter.v1alpha1.ProductObject
-	24, // 3: audit.emitter.v1alpha1.ProductObject.members:type_name -> audit.emitter.v1alpha1.ProductObject.MembersEntry
+	25, // 3: audit.emitter.v1alpha1.ProductObject.members:type_name -> audit.emitter.v1alpha1.ProductObject.MembersEntry
 	9,  // 4: audit.emitter.v1alpha1.Usage.uses:type_name -> audit.emitter.v1alpha1.Use
 	2,  // 5: audit.emitter.v1alpha1.Event.action:type_name -> audit.emitter.v1alpha1.Action
 	0,  // 6: audit.emitter.v1alpha1.Event.status:type_name -> audit.emitter.v1alpha1.Status
@@ -1643,30 +1746,31 @@ var file_audit_emitter_v1alpha1_emitter_proto_depIdxs = []int32{
 	8,  // 9: audit.emitter.v1alpha1.Event.product_object:type_name -> audit.emitter.v1alpha1.ProductObject
 	5,  // 10: audit.emitter.v1alpha1.Event.entity:type_name -> audit.emitter.v1alpha1.Entity
 	10, // 11: audit.emitter.v1alpha1.Event.usage:type_name -> audit.emitter.v1alpha1.Usage
-	25, // 12: audit.emitter.v1alpha1.Event.occurred_at:type_name -> google.protobuf.Timestamp
-	11, // 13: audit.emitter.v1alpha1.EmitRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 14: audit.emitter.v1alpha1.EmitRequiredRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 15: audit.emitter.v1alpha1.EmitBlockingRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 16: audit.emitter.v1alpha1.EmitBlockingBestEffortRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	11, // 17: audit.emitter.v1alpha1.BuildMessageRequest.event:type_name -> audit.emitter.v1alpha1.Event
-	7,  // 18: audit.emitter.v1alpha1.ProductObject.MembersEntry.value:type_name -> audit.emitter.v1alpha1.ProductValue
-	12, // 19: audit.emitter.v1alpha1.EmitterService.Emit:input_type -> audit.emitter.v1alpha1.EmitRequest
-	14, // 20: audit.emitter.v1alpha1.EmitterService.EmitRequired:input_type -> audit.emitter.v1alpha1.EmitRequiredRequest
-	16, // 21: audit.emitter.v1alpha1.EmitterService.EmitBlocking:input_type -> audit.emitter.v1alpha1.EmitBlockingRequest
-	18, // 22: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:input_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortRequest
-	20, // 23: audit.emitter.v1alpha1.EmitterService.BuildMessage:input_type -> audit.emitter.v1alpha1.BuildMessageRequest
-	22, // 24: audit.emitter.v1alpha1.EmitterService.SendMessage:input_type -> audit.emitter.v1alpha1.SendMessageRequest
-	13, // 25: audit.emitter.v1alpha1.EmitterService.Emit:output_type -> audit.emitter.v1alpha1.EmitResponse
-	15, // 26: audit.emitter.v1alpha1.EmitterService.EmitRequired:output_type -> audit.emitter.v1alpha1.EmitRequiredResponse
-	17, // 27: audit.emitter.v1alpha1.EmitterService.EmitBlocking:output_type -> audit.emitter.v1alpha1.EmitBlockingResponse
-	19, // 28: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:output_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortResponse
-	21, // 29: audit.emitter.v1alpha1.EmitterService.BuildMessage:output_type -> audit.emitter.v1alpha1.BuildMessageResponse
-	23, // 30: audit.emitter.v1alpha1.EmitterService.SendMessage:output_type -> audit.emitter.v1alpha1.SendMessageResponse
-	25, // [25:31] is the sub-list for method output_type
-	19, // [19:25] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	26, // 12: audit.emitter.v1alpha1.Event.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 13: audit.emitter.v1alpha1.Event.caller_lost:type_name -> audit.emitter.v1alpha1.CallerLost
+	12, // 14: audit.emitter.v1alpha1.EmitRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	12, // 15: audit.emitter.v1alpha1.EmitRequiredRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	12, // 16: audit.emitter.v1alpha1.EmitBlockingRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	12, // 17: audit.emitter.v1alpha1.EmitBlockingBestEffortRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	12, // 18: audit.emitter.v1alpha1.BuildMessageRequest.event:type_name -> audit.emitter.v1alpha1.Event
+	7,  // 19: audit.emitter.v1alpha1.ProductObject.MembersEntry.value:type_name -> audit.emitter.v1alpha1.ProductValue
+	13, // 20: audit.emitter.v1alpha1.EmitterService.Emit:input_type -> audit.emitter.v1alpha1.EmitRequest
+	15, // 21: audit.emitter.v1alpha1.EmitterService.EmitRequired:input_type -> audit.emitter.v1alpha1.EmitRequiredRequest
+	17, // 22: audit.emitter.v1alpha1.EmitterService.EmitBlocking:input_type -> audit.emitter.v1alpha1.EmitBlockingRequest
+	19, // 23: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:input_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortRequest
+	21, // 24: audit.emitter.v1alpha1.EmitterService.BuildMessage:input_type -> audit.emitter.v1alpha1.BuildMessageRequest
+	23, // 25: audit.emitter.v1alpha1.EmitterService.SendMessage:input_type -> audit.emitter.v1alpha1.SendMessageRequest
+	14, // 26: audit.emitter.v1alpha1.EmitterService.Emit:output_type -> audit.emitter.v1alpha1.EmitResponse
+	16, // 27: audit.emitter.v1alpha1.EmitterService.EmitRequired:output_type -> audit.emitter.v1alpha1.EmitRequiredResponse
+	18, // 28: audit.emitter.v1alpha1.EmitterService.EmitBlocking:output_type -> audit.emitter.v1alpha1.EmitBlockingResponse
+	20, // 29: audit.emitter.v1alpha1.EmitterService.EmitBlockingBestEffort:output_type -> audit.emitter.v1alpha1.EmitBlockingBestEffortResponse
+	22, // 30: audit.emitter.v1alpha1.EmitterService.BuildMessage:output_type -> audit.emitter.v1alpha1.BuildMessageResponse
+	24, // 31: audit.emitter.v1alpha1.EmitterService.SendMessage:output_type -> audit.emitter.v1alpha1.SendMessageResponse
+	26, // [26:32] is the sub-list for method output_type
+	20, // [20:26] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_audit_emitter_v1alpha1_emitter_proto_init() }
@@ -1688,7 +1792,7 @@ func file_audit_emitter_v1alpha1_emitter_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_audit_emitter_v1alpha1_emitter_proto_rawDesc), len(file_audit_emitter_v1alpha1_emitter_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

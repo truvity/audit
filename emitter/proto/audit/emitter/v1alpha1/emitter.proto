@@ -4,15 +4,17 @@
 // same transport behind it. The messages mirror the Go values field for field and add no meaning.
 //
 // Who is calling. The caller is the one the socket's guard admitted (atoom's socket guard, by the peer's uid). No request carries an
-// identity, a token or the name of a product: the product, the release, the scope and the component of every record are the
-// configuration of the process that serves the contract, and the action table is the one that process loaded.
+// identity, a token or the name of a product: the product, the scope and the component of every record are the configuration of the
+// process that serves the contract, and the action table is the one that process loaded. The release is that configuration's too,
+// unless an event names its own (Event.release) or the process is configured to have none.
 //
 // How a call refuses. A refusal is a Connect error that carries the atoom.common.v1alpha1.Refusal detail: a reason from the closed list
 // below and the path of the request field at fault, never a value. The codes and reasons are the emitter's own and are not changed on
 // the way out.
 //
 //   invalid_argument      schema       a field of the event is missing, malformed or not allowed for the action, or the record does not validate
-//                                       against the schema of its action; the path names the member
+//                                       against the schema of its action; the path names the member. A release that is not a semantic version,
+//                                       or none where the serving process has none of its own, is refused so (path release)
 //   invalid_argument      bound        a string, an object, a list or a number is longer, deeper or larger than the bound
 //   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
 //   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
@@ -26,14 +28,20 @@
 //                                       message_id.time)
 //   failed_precondition   original_id  original_id is not a UUIDv7 in the canonical form (path original_id), or is not older than the
 //                                       message id (path original_id.time)
-//   failed_precondition   call         a best-effort call carries a usage part
+//   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
+//                                       caller_lost)
 //   failed_precondition   keys         the event names a subject, and the process serving the contract has no pseudonym key host
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call
+//   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
+//   permission_denied     caller       audit-receiver only (record 0052; planned): the caller is not listed
 //   canceled              canceled     the caller went away
 //   deadline_exceeded     deadline     the caller's deadline passed
 //   (the code of the cause) upstream     the transport or the pseudonym key host failed with a Connect error that gave no reason
 //   internal              internal     a fault of the emitter's host that is not a Connect error; the message holds nothing else
+//
+// What a product with stored rows does after a refusal (the row is wrong, this row waits, all rows wait, there was no answer) is
+// one line for each reason in emitter/vectors/refusal-kind-vectors.json (record 0052). A new reason is not added without its line.
 //
 // A failure of the transport behind the emitter (the port the emitter hands the message to), or of the host of the pseudonym key, keeps
 // the code that it gave, unavailable among them, and keeps its detail when it has one; when it has none the reason is upstream, and
@@ -129,8 +137,8 @@ message ProductValue {
   }
 }
 
-// ProductObject is the product object, unmapped.<product>, or an object nested in it. The members "lost" and "original_id" at the top
-// are the emitter's own and are refused when a caller sends them.
+// ProductObject is the product object, unmapped.<product>, or an object nested in it. The members "lost", "caller_lost" and
+// "original_id" at the top are the emitter's own and are refused when a caller sends them.
 message ProductObject {
   map<string, ProductValue> members = 1;
 }
@@ -149,6 +157,16 @@ message Usage {
   string request_id = 4;                // data.request_id; empty for none
   string key = 5;                       // the aggregation key; empty is the event's tenant
   repeated Use uses = 6;                // one usage event each; at least one and at most 64
+}
+
+// CallerLost is a caller's own count of the best-effort facts of the record's tenant that it lost: before a call (for example one that it
+// could not build, such as without a pseudonym of its own) or without an answer. A call that the serving process answered is that
+// process's to count, in "lost". The record holds this one in unmapped.<product>.caller_lost, beside "lost" (record 0052). It is
+// emitter.CallerLost.
+message CallerLost {
+  string process = 1; // 16 lower-case hex digits, random for the life of one process of the caller; required
+  int64 total = 2;    // the running total of the process, from 1 to 2^53-1
+  int64 since = 3;    // the time of the first loss not yet reported, in Unix milliseconds, from 0 to 2^53-1
 }
 
 // Event is one audit event. It is emitter.Event, field for field.
@@ -171,10 +189,20 @@ message Event {
   // Unset, the emitter takes its clock. It is valid only with message_id, whose time is then held to it; it may be 13 days behind the
   // emitter's clock and 2 minutes ahead of it.
   google.protobuf.Timestamp occurred_at = 15;
-  // Set on a repair only: the id of the message whose row was too old to be sent. The emitter writes it as original_id of the product
-  // object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
+  // Set on a repair only: the id of the message whose row was too old to be sent, or whose content a person had to correct. The
+  // emitter writes it as original_id of the product object and as data.original_id of each usage event. A UUIDv7 in the canonical lower-case form whose time is earlier than the
   // message id's; empty, the event is not a repair. A serving process older than this field refuses the request as unknown_field.
   string original_id = 16;
+  // The release of the product that did the action: metadata.product.version, a semantic version without a "v". Empty, the release of
+  // the serving process's configuration is used; a serving process that has none refuses the event (reason schema, path release).
+  // SendMessage needs none: a stored message holds its release. A serving process older than this field refuses the request as
+  // unknown_field.
+  string release = 17;
+  // The caller's count of lost facts (record 0052). Accepted by the four emit calls and refused by BuildMessage, whose message is
+  // stored and sent later (reason call, path caller_lost). A serving process older than this field refuses the request as
+  // unknown_field, and a writer older than it refuses the record: update the writer first, then the serving process, then the
+  // product.
+  CallerLost caller_lost = 18;
 }
 
 message EmitRequest {

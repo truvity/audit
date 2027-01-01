@@ -2976,6 +2976,76 @@ requirements:
   verification:
   - kind: integration-test
     ref: refused tenants add to one total that the operator's next record carries (TestALossOfATenantThatIsNotATenantIDIsTheOperators, a_loss_of_a_tenant_that_is_not_a_tenant_id_is_the_operators)
+- id: REQ-AUDIT-310
+  area: AUDIT
+  statement: audit-writer try MUST judge each delivery by the same checks of the envelope, the record, the usage part and the time rules as the running writer.
+  rationale: A product tests in its own CI that its messages would pass, and a second copy of the rules would drift from the writer's.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the trial and a running writer are given the same messages and agree on each reason and path (writerd TestATrialJudgesAsTheRunningWriterDoes); messages of the Go emitter, bare and with usage, would be accepted and each fault is refused (audit-writer TestTryJudgesTheMessagesOfTheGoEmitter)
+- id: REQ-AUDIT-311
+  area: AUDIT
+  statement: audit-writer try MUST NOT take a setting that names a bucket, a key service, a lease store or a queue.
+  rationale: A test in CI must not be able to write to, or ask anything of, a real installation.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the flags of try are a closed list, and every other flag of serve is a usage error (audit-writer TestTryTakesNoSettingOfABucketAKeyServiceALeaseOrAQueue)
+- id: REQ-AUDIT-312
+  area: AUDIT
+  statement: audit-writer try MUST say in every answer and in the summary that nothing was stored.
+  rationale: An answer read alone in a log must not be taken for a record that was audited.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: both forms carry the words, and the JSON form the member stored with the value false (audit-writer TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue)
+- id: REQ-AUDIT-313
+  area: AUDIT
+  statement: audit-writer try MUST NOT print a value of a record or of a delivery.
+  rationale: The output goes to the logs of a CI system, and a message may hold what record 0004 keeps out of a log.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: values of the record, the sender name and the content of an unreadable line are in no output of either form (audit-writer TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue)
+- id: REQ-AUDIT-314
+  area: AUDIT
+  statement: audit-writer try MUST exit with status 0 only when at least one delivery was read and every line would pass.
+  rationale: A test that reads nothing, or skips what it cannot read, would pass while the product is broken.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an empty input, an unreadable line, a refusal and documents that do not load each fail and are named (audit-writer TestTryFailsUnlessEveryDeliveryWouldPass); the built program exits 0 and 1 (TestTheBuiltProgramTries)
+- id: REQ-AUDIT-315
+  area: AUDIT
+  statement: audit-writer try MUST bound the length of an input line and the time of a validation.
+  rationale: An input or a schema must not make a CI job grow or hang without end.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: a line over the bound fails and the next one is judged (audit-writer TestTryFailsUnlessEveryDeliveryWouldPass); a validation that does not finish is refused as the writer refuses it, and none is started while earlier ones are stuck (writerd TestATrialBoundsTheTimeOfAValidation)
+- id: REQ-AUDIT-316
+  area: AUDIT
+  statement: The summary of audit-writer try MUST name the repeats, the sealing, the queue and the settings of the deployed driver as not checked.
+  rationale: A passing run must not be read as a proof of the deployment.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: both forms name each of them (audit-writer TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue)
 - id: REQ-AUDIT-340
   area: AUDIT
   statement: The path of a writer's refusal for a schema MUST hold only member names that the schema declares under `properties`, positions in lists and `*` for the first name it does not declare, where the path ends.

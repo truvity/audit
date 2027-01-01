@@ -1,6 +1,6 @@
 # 0021. The identifiers of a usage event are `customer_id`, `product_id` and `organization_id`
 
-Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly supersedes [0006](0006-the-usage-class.md) and [0017](0017-the-organisation-of-a-usage-record-is-optional.md).
+Status: accepted, 2026-11-30 (the maintainer's decision, 2026-11-30). Partly supersedes [0006](0006-the-usage-class.md) and [0017](0017-the-organisation-of-a-usage-record-is-optional.md). Partly superseded by [0049](0049-the-names-in-a-usage-event-have-one-form.md): the forms of `customer_id`, `product_id` and `organization_id` are narrower.
 
 ## Context
 

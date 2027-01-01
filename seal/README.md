@@ -83,7 +83,10 @@ audit-seal serve --socket PATH [--socket-gid GID] [--socket-mode MODE] --caller 
                | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
                  --store-driver dynamodb --dynamodb-table NAME
                | --store-driver socket --store-socket PATH
+                 [--recovery-key FILE]... [--require-recovery-key]
 audit-seal key-purposes
+audit-seal wrapping-key --key-driver software --key-dir DIR
+                      | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
 audit-seal version
 ```
 
@@ -104,6 +107,25 @@ audit-seal version
 audit-seal's own socket and the store driver's socket (`--store-socket`) must sit in directories that the writer's container, and every other caller, can reach but cannot write to: owned by audit-seal's uid (or the store driver's), with the callers' group given read and search only. A caller that can write the directory can replace a socket. In the store's directory it would plant a fake store and see every wrap audit-seal writes; in audit-seal's it would serve the seal port itself, and an emitter would take its pseudonyms from it. In a pod, give audit-seal and the store driver a volume of their own for their sockets, and mount it read-only in the writer's container.
 
 The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#c5-keys-and-wraps-of-the-first-deployment)).
+
+## Recovery keys
+
+Every entry is sealed under a data key, and the store holds that key only wrapped. Without a recovery key it is wrapped for the host's wrapping key alone: if that key is lost, no entry opens again ([0045](../docs/decisions/0045-every-data-key-has-a-recovery-key.md)).
+
+- **`--recovery-key FILE`**, repeatable, is the public half of a P-384 key as SPKI PEM: one `PUBLIC KEY` block and nothing else. Every data key that the host makes is wrapped for its own wrapping key and for each of these, and the private half of any one of them opens those wraps alone. Give at most 99: a data key's wraps are written in one transaction of the store. Each one costs one more key agreement when a data key is made; sealing and opening cost the same.
+- **A person makes the recovery key, outside audit.** audit never makes it and never holds its private half. It is given in the reviewed configuration of the host, never from the store of wraps, and it is guarded as strictly as the wrapping key: each listed key is also trusted to make data keys.
+- **Refused at the start**, with a message that names the file and no more of a key than its fingerprint: a file that cannot be read; a file that holds a private key; anything but one SPKI PEM block; a key that is not an EC key on P-384; the same key twice; the host's own wrapping key; more than 99.
+- **`--require-recovery-key`** refuses to start without a `--recovery-key`. A production host has at least one before its first record, so give it this flag.
+- **The log.** A host without a recovery key warns at every start. A host with some names each one by its fingerprint, the block's recipient label ([log lines](../docs/reference/telemetry-and-alerts.md#log-lines-of-audit-seal)). Planned: a metric.
+- **A data key made before the setting does not get it**, and neither does what is sealed under it later: an `evidence` key lives until it is rotated, a `pseudonym` key for its month. Give the recovery key before the first record. Planned: a way to wrap older data keys again. A recovery key that is taken off the list stays in the wraps that were made for it.
+- **Every replica of an installation names the same recovery keys**, or a data key has the recovery keys of the replica that made it.
+- **The backup** is the wraps and the public half of the wrapping key that made them, outside the account or the machine of the seal host. `audit-seal wrapping-key` prints that public half as SPKI PEM to stdout, and its recipient label to stderr. It takes the key driver's flags of `serve` and makes no key:
+
+  ```text
+  audit-seal wrapping-key --key-driver awskms --kms-alias-prefix example/audit > wrapping-key.pem
+  ```
+
+  Planned: the way to take the wraps out and bring them back, the test of a restore of an installation, and its runbook.
 
 ## On the network
 
@@ -163,6 +185,7 @@ With `--issuer`, in place of `--token-issuer`, the seal host accepts workload to
 - The limits: a caller that makes too many calls or keys is refused, and another caller goes on.
 - A tenant on the list of the erased, with its wraps still in the store: no seal and no pseudonym, and no new key. A longer list is taken while the host serves, a shorter one is not, and a host with no list, or the list of another scope, does not start.
 - A store that declares lossy durability, or none, refused at the start.
+- Recovery keys: with one recovery key alone and the host's public wrapping key, a second block opens from a copy of the store what was sealed since the key was given, with the same pseudonym, and nothing older; each refusal at the start; the log with and without one; `wrapping-key` makes no key.
 - A host whose memory cannot be protected, refused before a key is made; and swap that appears later ends the serving.
 - End to end over real UNIX sockets, with `key/software` and a strict in-memory store served beside it: the writer signs, seals in a tenant's scope and its own, and is refused `Open`; an emitter hashes and is refused the rest; a uid with no role is refused at the socket; and what the writer sealed opens under the same keys and wraps.
 - End to end on the network listener, with atoom's `sockettest`: a TEST ONLY CA and a fake issuer of projected tokens. The writer signs and seals over TLS with its token and is refused `Open`; an emitter of another namespace hashes; a ServiceAccount with no role, a `default` one and the seal host's own are refused with the reason `caller`; a token of another installation's audience, of a cloud audience, of another issuer, expired, signed by an unknown key, or none, is refused with the reason `token`; a client that expects another server name refuses the certificate. Without a key set, `/readyz` answers 503 and a call `unavailable`. One seal host serves the writers and the emitters of two projects: each seals, signs and hashes for its own, and is refused for the other's.

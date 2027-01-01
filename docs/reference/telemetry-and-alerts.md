@@ -25,6 +25,7 @@ What the pieces publish, and what to alert on. **This page is a proposal**, but 
 | `audit.writer.fence.conflicts` | counter | | Create-if-absent refusals that mean another writer exists |
 | `audit.writer.seal.duration` | histogram | `kind` | The time to seal a batch, the signature included |
 | `audit.witness.cosignature.age` | gauge | `log` | Seconds since the latest cosignature |
+| `audit.seal.recovery.keys` | gauge | | Planned with the seal host's metrics: the recovery keys of the host. 0 means that a lost wrapping key loses every record ([0045](../decisions/0045-every-data-key-has-a-recovery-key.md)) |
 | `audit.index.lag` | histogram | `partition` | Seconds from a checkpoint to its rows being in the index. The seal interval is its floor. |
 | `audit.index.deferred` | counter | `reason` | Entries the indexer could not index: `retry` is tried again, `unreadable` was skipped |
 | `audit.reader.requests` | counter | `call`, `outcome` | Calls and their outcomes, including `denied` |
@@ -82,6 +83,17 @@ Two more are **proposed** and have no file:
 One hour is a starting value. What matters is that a person has days, and not hours, before the 14 days of [the queue](../runbooks/writer-or-witness-outage.md#how-long-a-message-may-wait) end.
 
 A scheduled verification is the check that the log is intact. It is a job of the installation, and it records what it checked as a security record.
+
+## Log lines of audit-seal
+
+Built: what `audit-seal` says of its recovery keys at every start ([recovery keys](../../seal/README.md#recovery-keys)). The words of `msg` are fixed, so that a rule can match them.
+
+| Level | `msg` | Other members | When |
+|---|---|---|---|
+| `WARN` | `audit-seal has no recovery key: if the wrapping key is lost, no record can be opened` | | Once at a start without `--recovery-key`. An installation in production alarms on it |
+| `INFO` | `a recovery key is given: new data keys are wrapped for it; data keys made before do not get it` | `recipient`: the key's fingerprint, the block's recipient label. `file`: the file it came from | Once for each recovery key at a start |
+
+A start that is refused for its recovery keys says why on standard error and exits with a failure. Planned: the metric `audit.seal.recovery.keys`.
 
 ## Built and planned
 

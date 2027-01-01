@@ -95,12 +95,12 @@ The other usage rows belong to later steps: the witness's cosignature of the usa
 
 ## Planned by records 0051 to 0054
 
-Nothing of these is built.
+Built so far: the new fields of an event, the refusal kinds (0052, step 1 of its build order) and the ready pseudonym (0054). Nothing else of these is released.
 
 - **`audit-receiver`,** the service that every product reports to, and its thin client ([0052](decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), in the record's build order: the formats with the writer and the library; the contract and block; the program; pseudonyms through the seal host; the thin client; the image, the reference page, the runbook, the tests and a measurement in a cluster. REQ-AUDIT-355 to 376 and 398. With it: a tool of this repository that writes the table file from a Go table.
 - **`audit-seal open` and `audit-seal rewrap`** ([0051](decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)). REQ-AUDIT-377 to 388 and 390 to 397.
 - **A signature that leaves a product waits for its record** ([0053](decisions/0053-a-signature-that-leaves-the-product-waits-for-its-record.md)), a rule for products. REQ-AUDIT-389.
-- **A caller may replace a person's identifier itself** ([0054](decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): the field `pseudonym` of `Subject` in the contract, the library in two languages and the conformance kit, the public function and its test values, and the scope on the receiver's health port. REQ-AUDIT-400 to 407.
+- **A caller may replace a person's identifier itself** ([0054](decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): the field `pseudonym` of `Subject` in the contract, the library in two languages and the conformance kit, the public function and its test values, and the scope on the receiver's health port. REQ-AUDIT-400 to 407. Built: the field, the function and the test values. Planned with the receiver: its health port, and the same function in the thin client.
 
 ## Next: configuration without signatures
 

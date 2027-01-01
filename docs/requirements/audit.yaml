@@ -3949,51 +3949,51 @@ requirements:
   statement: A server of the emitter contract MUST refuse a subject that carries both `value` and `pseudonym`, or neither, with `invalid_argument`, reason `schema`, path `subject`.
   rationale: A subject names a person one way, and never not at all (record 0054).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the field, both and neither are refused
+    ref: 'both, and neither, are refused with the path `subject` in Go, in Rust and through the service (TestASubjectHasAValueOrAPseudonym, a_subject_has_a_value_or_a_pseudonym, the kit''s case of a ready pseudonym)'
 - id: REQ-AUDIT-401
   area: AUDIT
   statement: A server of the emitter contract MUST refuse a `pseudonym` that is not of the form `p1.<YYYYMM>.<22 characters>`.
   rationale: Anything else could be the plain identifier (record 0054).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned with the field, other forms are refused
+    ref: 'the forms of emitter/vectors/pseudonym-vectors.json are taken or refused in Go and in Rust (TestTheFormOfAReadyPseudonym, the_form_and_the_month_agree_with_the_vectors)'
 - id: REQ-AUDIT-402
   area: AUDIT
   statement: A server of the emitter contract MUST refuse a `pseudonym` whose month is not that of the record's time in UTC, with two minutes of tolerance at its edge, unless REQ-AUDIT-403 allows it.
   rationale: The month is that of the key, and a stored row sent later keeps the time of its action, so a row made on the last day of a month is good in the next one (record 0054).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned with the field, at both edges of a month and with a row sent later
+    ref: 'the months of emitter/vectors/pseudonym-vectors.json, at both edges, in Go and in Rust (TestTheMonthOfAReadyPseudonym, the_form_and_the_month_agree_with_the_vectors), and a row sent later (TestTheMonthFollowsTheRecordsTime, the_month_follows_the_records_time)'
 - id: REQ-AUDIT-403
   area: AUDIT
   statement: With `original_id` set, a server of the emitter contract MUST also take a `pseudonym` whose month is that of the old id's time.
   rationale: A repair has today's time, while its row may hold only the old pseudonym and not the identifier (record 0054).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned with the field, a repair in a later month with the old pseudonym is taken
+    ref: 'the months of a repair in emitter/vectors/pseudonym-vectors.json in Go and in Rust (TestTheMonthOfAReadyPseudonym, the_form_and_the_month_agree_with_the_vectors)'
 - id: REQ-AUDIT-404
   area: AUDIT
   statement: A server of the emitter contract MUST write a caller's `pseudonym` into the record as it is and ask no pseudonym key host for it.
   rationale: The key is the product's, so a receiver without a pseudonym key host serves such a caller (record 0054).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with the field, a server without a key host takes the call and the record holds the same pseudonym
+    ref: 'an emitter and a service without a key host write the same pseudonym (TestAReadyPseudonymIsWrittenAsItIs, a_ready_pseudonym_is_written_as_it_is, TestABlockWithoutAKeyHostTakesAReadyPseudonym)'
 - id: REQ-AUDIT-405
   area: AUDIT
   statement: The thin client MUST have a public function that makes from a scope, tenant, kind and identifier the same pseudonym as audit's library under the same key.
@@ -4009,11 +4009,11 @@ requirements:
   statement: audit MUST publish a file of test values, from identifier to pseudonym, that holds the pseudonyms its library makes.
   rationale: The way to make a pseudonym is public, so that a product can prove its own (record 0054).
   level: MUST
-  status: planned
+  status: done
   owner: audit
   verification:
   - kind: test-vectors
-    ref: planned with the file, which the library's tests read
+    ref: 'the cases of emitter/vectors/pseudonym-vectors.json, made by a program that shares no code with the library, give the same input and pseudonym in Go and in Rust (TestPseudonymInputAndFormMakeTheSharedPseudonyms, the_public_input_and_form_make_the_shared_pseudonyms)'
 - id: REQ-AUDIT-407
   area: AUDIT
   statement: '`audit-receiver` MUST show its scope on its health port.'

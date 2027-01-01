@@ -46,7 +46,7 @@ fn without_keys(sent: &Arc<Sent>, keys: &Arc<Keys>) -> Emitter {
     e
 }
 
-/// verifies: REQ-AUDIT-405
+/// verifies: REQ-AUDIT-406
 #[test]
 fn the_public_input_and_form_make_the_shared_pseudonyms() {
     let f = parse(VECTORS);

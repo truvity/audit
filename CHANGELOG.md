@@ -4,6 +4,37 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## v0.34.0 - 2027-01-01
+
+One version for the whole repository: every library is tagged 0.34.0, changed or not.
+
+Libraries that changed since v0.33.0:
+- `config`
+- `emitter`
+- `seal`
+- `writer`
+
+**On atoom v0.45.0. Breaking for a product that sends stored messages (an outbox), and in Rust for code that builds an `Event` field by field.** Everybody else takes this release with no change of code.
+
+### Upgrade (breaking)
+
+- **Move atoom to v0.45.0 in the same step** if your program uses it too.
+- **Update in this order: the writer, then the process that serves the emitter service, then the product.** An older writer refuses a repair, and an older helper answers `unknown_field` to `original_id`.
+- **A product with an outbox: handle the new refusal.** `SendMessage` (Go) and `send_message` (Rust) refuse a message whose id is more than 13 days old: `failed_precondition`, reason `too_old`, path `message_id.time`. Before, the transport took it and the writer put it into quarantine after 14 days. Keep the row, mark it and raise an alert, until a person repairs it or writes it off. Rows that were sent can be sent again for 13 days.
+- **The member `original_id` of a product object is reserved.** An event that sets it is refused.
+- **Rust:** `Event` and `UsageInput` have the new field `original_id`. A struct literal of `Event` needs `..Event::default()`.
+- **An installation: check the files that hold a token or a password.** One line end is cut and nothing else. A file with a blank line is refused, and a space at an end is now a part of the secret.
+
+### Added
+
+- **A repair names the message that it stands for** ([record 0050](docs/decisions/0050-when-a-product-may-use-an-outbox.md)): `Event.OriginalID` in Go, `Event::original_id` in Rust, `original_id` in the emitter service. It is the id of the row that was too old to send. It is written into the record and into each usage event, so that a reader does not count a use twice. A catalogue needs no change.
+- **A product can check the names of its usage before it sends them:** `ValidCustomerID` (for `organization_id` too), `ValidProductID`, `ValidMeter` and `ValidUnit` in Go; `valid_customer_id`, `valid_product_id`, `valid_meter` and `valid_unit` in Rust. They are the emitter's own checks.
+- **Two cases in the conformance kit:** a message that is too old, and a repair.
+
+### Changed
+
+- **`audit-seal serve --token-max-lifetime 0`** means the default. It was refused before.
+
 ## v0.33.0 - 2027-01-01
 
 One version for the whole repository: every library is tagged 0.33.0, changed or not.

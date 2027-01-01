@@ -46,6 +46,7 @@ Not built yet either: telemetry of the writer, and a chart. [The plan](docs/plan
 
 ## Read next
 
+- [How audit works, case by case](docs/how-it-works.md): one picture for each use case.
 - [The plan](docs/plan.md): what is built and the steps that come next, with what each needs from atoom and sluis.
 - [Decision records](docs/decisions/README.md): the design, one subject per record.
 - [Reference](docs/reference/README.md): record fields, the log layout, the reader API, the usage event, `audit verify`, configuration kinds, compliance profiles, threats and the glossary.

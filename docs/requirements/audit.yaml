@@ -2861,7 +2861,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: the shared vectors through the contract, and the kit's case of a late event (TestOccurredAtVectorsThroughTheBlock, a_late_event_is_built_at_the_time_of_its_action)
+    ref: the shared vectors through the contract, and the kit's case of a late event (TestOccurredAtVectorsThroughTheBlock, a_late_event_is_built_at_the_time_of_its_action), and a time that is given and is no time is refused (TestAGivenTimeThatIsNoTimeIsRefused)
 - id: REQ-AUDIT-338
   area: AUDIT
   statement: The writer MUST accept a record and its usage events that a relay built 12 days after the time of their action.

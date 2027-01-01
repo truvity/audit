@@ -18,6 +18,10 @@ import (
 // and a product's schema vectors keep the two in step for its table (REQ-AUDIT-101).
 
 // SchemaError says where a record failed its schema: the keyword and the path of the member. It never holds a value.
+//
+// Path is dotted ("unmapped.example.approver"), not a JSON pointer. It holds only member names that the schema declares under
+// `properties`, positions in lists and "*" for the first name it does not declare, where it ends: a name that a schema leaves
+// free is data of the record. It is "record" when the path cannot be told, as for a document that is not in the set.
 type SchemaError struct{ Keyword, Path string }
 
 // Error names the keyword and the path, never a value.
@@ -42,6 +46,8 @@ func (denyLoader) Load(url string) (any, error) {
 // A Schemas is a set of compiled schema documents by file name; "defs.schema.json" holds the shared definitions.
 type Schemas struct {
 	compiled map[string]*jsonschema.Schema
+	// declared is the same documents, for the path of a refusal.
+	declared declared
 }
 
 // DefsName is the name of the document of shared definitions.
@@ -71,7 +77,7 @@ func ParseSchemas(files map[string]string) (*Schemas, error) {
 			return nil, fmt.Errorf("schema %s: %w", name, err)
 		}
 	}
-	s := &Schemas{compiled: map[string]*jsonschema.Schema{}}
+	s := &Schemas{compiled: map[string]*jsonschema.Schema{}, declared: declaredOf(files)}
 	for name := range files {
 		sch, err := c.Compile(schemaBase + name)
 		if err != nil {
@@ -86,11 +92,11 @@ func ParseSchemas(files map[string]string) (*Schemas, error) {
 func (s *Schemas) Validate(name string, record []byte) error {
 	sch, ok := s.compiled[name]
 	if !ok {
-		return &SchemaError{"unknown-schema", name}
+		return &SchemaError{"unknown-schema", recordPath}
 	}
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(record))
 	if err != nil {
-		return &SchemaError{"json", ""}
+		return &SchemaError{"json", recordPath}
 	}
 	if err := sch.Validate(inst); err != nil {
 		var ve *jsonschema.ValidationError
@@ -102,14 +108,9 @@ func (s *Schemas) Validate(name string, record []byte) error {
 			if ve.ErrorKind != nil {
 				kw = strings.Join(ve.ErrorKind.KeywordPath(), "/")
 			}
-			// A JSON pointer: a "~" and a "/" inside a member name are escaped.
-			segments := make([]string, len(ve.InstanceLocation))
-			for i, s := range ve.InstanceLocation {
-				segments[i] = strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
-			}
-			return &SchemaError{kw, "/" + strings.Join(segments, "/")}
+			return &SchemaError{kw, s.declared.path(name, inst, ve.InstanceLocation)}
 		}
-		return &SchemaError{"schema", ""}
+		return &SchemaError{"schema", recordPath}
 	}
 	return nil
 }

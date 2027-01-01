@@ -15,8 +15,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -487,6 +489,60 @@ func TestTheMostRecoveryKeys(t *testing.T) {
 	}
 	if n := store.count(atoomseal.DefaultKeyPrefix + "wrap2/"); n != seal.MaxRecoveryKeys+1 {
 		t.Fatalf("%d wraps, want %s", n, strconv.Itoa(seal.MaxRecoveryKeys+1))
+	}
+}
+
+// TestAnUntrustedWrapIsRefused: a wrap for this host whose maker it does not trust is refused, and the store stays as it is. The wrap is
+// made by another seal host that was given this host's public wrapping key as its recovery key.
+func TestAnUntrustedWrapIsRefused(t *testing.T) {
+	skipForbiddenUID(t)
+	dir := shortDir(t)
+	hostDir, host := softwareKey(t)
+	otherDir, _ := softwareKey(t)
+	_, recovery := softwareKey(t)
+	store := newTestStore(storev1alpha1.Durability_DURABILITY_STRICT)
+	storeSock := filepath.Join(dir, "store.sock")
+	serveStore(t, store, storeSock)
+	sock := filepath.Join(dir, "seal.sock")
+	start := func(keyDir string, recoveryKey *ecdh.PublicKey) *server {
+		return startSeal(t, sock, "--installation", "example-a", "--scope", testScope, "--key-driver", "software", "--key-dir", keyDir,
+			"--store-driver", "socket", "--store-socket", storeSock, "--config-dir", erasedDir(t, 1),
+			"--caller", ownUID()+"=emitter:project-a", "--pseudonym-label", "project-a=example-pseudonym-v1",
+			"--recovery-key", writeFile(t, publicPEM(t, recoveryKey)))
+	}
+	snapshot := func() map[string]string {
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		out := map[string]string{}
+		for k, v := range store.items {
+			out[k] = fmt.Sprintf("%d %x", v.GetVersion(), v.GetValue())
+		}
+		return out
+	}
+	c := sealClient(sock)
+
+	other := start(otherDir, host)
+	if _, err := pseudonym(c, "example-a"); err != nil {
+		t.Fatal(err)
+	}
+	other.stop()
+	before := snapshot()
+	mine := atoomseal.DefaultKeyPrefix + "wrap2/example-a/" + seal.PurposePseudonym + "/202611/" + seal.Fingerprint(host)
+	if _, ok := before[mine]; !ok {
+		t.Fatalf("no wrap for the host in the store: %s", mine)
+	}
+
+	start(hostDir, recovery)
+	got, err := pseudonym(c, "example-a")
+	if r := refusedFor(err); r != "unavailable/wrap" {
+		t.Fatalf("a pseudonym over an untrusted wrap: %s (%x), want unavailable/wrap", r, got)
+	}
+	if after := snapshot(); !maps.Equal(before, after) {
+		t.Fatalf("the refused call changed the store: %d items, %d before", len(after), len(before))
+	}
+	// The host does serve: the refusal is of that wrap.
+	if _, err := pseudonym(c, "example-b"); err != nil {
+		t.Fatalf("a pseudonym under a key of the host's own: %v", err)
 	}
 }
 

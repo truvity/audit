@@ -18,6 +18,9 @@
 //	b, err := emitterblock.New(emitterblock.Options{Emitter: e, Rules: emitterblock.AllowAll()})
 //	path, h := b.Handler()
 //
-// The caller's identity is the socket guard's: the request carries none. A host that serves several callers tells them apart in its
-// rules, which see the context of the call (socket.PeerFromContext).
+// A host that serves many callers gives Options.EmitterFor instead of Emitter, and Options.RequireMessageID where a use must
+// carry the caller's message id (record 0052).
+//
+// The caller's identity is the socket guard's: the request carries none. A host that serves several callers with one emitter tells them
+// apart in its rules, which see the context of the call (socket.PeerFromContext).
 package emitterblock

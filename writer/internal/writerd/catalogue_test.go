@@ -73,7 +73,7 @@ func exampleCatalogue(t *testing.T, release string) *AuditCatalogue {
 	return c
 }
 
-// exampleChecker is a checker whose AuditCatalogue is the example one, at a release that covers every vector.
+// exampleChecker is a checker whose AuditCatalogue is the example one.
 func exampleChecker(t *testing.T) checker {
 	t.Helper()
 	files, actions := exampleFiles(t), catalogue{}
@@ -88,7 +88,7 @@ func exampleChecker(t *testing.T) checker {
 		t.Fatal(err)
 	}
 	// gate@dev is the one emitter allowed to write a verified workload caller (record 0039): the gate project of the scope.
-	return checker{scope: "dev", project: testProject, release: "v9.0.0", actions: actions, schemas: s,
+	return checker{scope: "dev", project: testProject, actions: actions, schemas: s,
 		workloadEmitters: map[string]struct{}{exampleGate: {}}}
 }
 
@@ -451,13 +451,12 @@ func TestTheWriterTakesTheGateRefusalTheEmittersBuild(t *testing.T) {
 	}
 }
 
-// verifies: REQ-AUDIT-146
+// verifies: REQ-AUDIT-298
 //
-// A record of a release newer than the catalogue's is kept aside, and one that is not a version too; the same release
-// and older ones, prereleases included, are taken: the catalogue only grows within a major version (REQ-AUDIT-119).
-func TestTheWriterRefusesARecordOfAReleaseNewerThanTheCatalogue(t *testing.T) {
+// A record of any release that is a semantic version is taken, whatever the release of the catalogue is; one whose
+// release is not a version is refused with `release`, and one with no release with `schema`.
+func TestTheWriterRefusesARecordForItsReleaseOnlyWhenItIsNoVersion(t *testing.T) {
 	c := exampleChecker(t)
-	c.release = "v2.3.0"
 	base := exampleOf(t, exampleMinimal)
 	at := func(version string) *rejection {
 		v, err := parseStrict([]byte(base.Expected))
@@ -468,15 +467,18 @@ func TestTheWriterRefusesARecordOfAReleaseNewerThanTheCatalogue(t *testing.T) {
 		_, rej := c.check(base.UID, "key@dev", canonical(t, v))
 		return rej
 	}
-	for _, v := range []string{"2.3.0", "2.2.9", "2.3.0-rc.1", "1.9.0", "2.3.0+build.5", "0.0.0-dev"} {
+	for _, v := range []string{"0.0.0-dev", "1.9.0", "2.3.0-rc.1", "2.3.0+build.5", "2.10.0", "9999.0.0"} {
 		if rej := at(v); rej != nil {
 			t.Errorf("release %s: refused: %v", v, rej)
 		}
 	}
-	for _, v := range []string{"2.3.1", "2.4.0", "3.0.0", "2.10.0", "not-a-version", "2.3", "v2.3.0"} {
+	for _, v := range []string{"not-a-version", "2.3", "v2.3.0"} {
 		if rej := at(v); rej == nil || rej.Reason != reasonRelease || rej.Path != "metadata.product.version" {
 			t.Errorf("release %s: rejection = %v, want release", v, rej)
 		}
+	}
+	if rej := at(""); rej == nil || rej.Reason != reasonSchema || rej.Path != "metadata.product.version" {
+		t.Errorf("no release: rejection = %v, want schema", rej)
 	}
 }
 
@@ -510,10 +512,10 @@ func TestStartRefusesACatalogueItCannotUse(t *testing.T) {
 	}
 }
 
-// verifies: REQ-AUDIT-146, REQ-AUDIT-149
+// verifies: REQ-AUDIT-298, REQ-AUDIT-149
 //
-// The releases the writer takes and refuses are the shared corpus of the emitters (emitter/vectors/semver-vectors.json): the
-// release of a catalogue is read the same way everywhere, and x/mod orders only what semver.org writes.
+// The releases the writer takes and refuses, of a record and of a catalogue, are the shared corpus of the emitters
+// (emitter/vectors/semver-vectors.json): a release is read the same way everywhere.
 func TestTheWriterReadsReleasesAsTheSharedCorpusDoes(t *testing.T) {
 	var f struct {
 		Accept []string `json:"accept"`
@@ -526,14 +528,31 @@ func TestTheWriterReadsReleasesAsTheSharedCorpusDoes(t *testing.T) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatal(err)
 	}
+	c := exampleChecker(t)
+	base := exampleOf(t, exampleMinimal)
+	at := func(version string) *rejection {
+		v, err := parseStrict([]byte(base.Expected))
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.(map[string]any)["metadata"].(map[string]any)["product"].(map[string]any)["version"] = version
+		_, rej := c.check(base.UID, "key@dev", canonical(t, v))
+		return rej
+	}
 	for _, s := range f.Accept {
-		if !releaseCovered("v999.0.0", s) {
-			t.Errorf("record release %q refused by a catalogue of 999.0.0", s)
+		if rej := at(s); rej != nil {
+			t.Errorf("record release %q refused: %v", s, rej)
+		}
+		if err := CheckCatalogue(*openCatalogue(s, "key.sign")); err != nil {
+			t.Errorf("catalogue release %q refused: %v", s, err)
 		}
 	}
 	for _, s := range f.Reject {
-		if releaseCovered("v999.0.0", s) {
+		if rej := at(s); rej == nil {
 			t.Errorf("record release %q taken", s)
+		}
+		if err := CheckCatalogue(*openCatalogue(s, "key.sign")); err == nil {
+			t.Errorf("catalogue release %q taken", s)
 		}
 	}
 }

@@ -18,7 +18,7 @@ What the pieces publish, and what to alert on. **This page is a proposal.** The 
 | `audit.transport.spool.depth` | gauge | | Messages waiting. The total is the sum over spools. An alert on one spool reads the maximum. |
 | `audit.writer.checkpoint.age` | gauge | `kind` | Seconds since the latest checkpoint. An idle log signs nothing, so this alone is not a fault. Read it with the spool depth. |
 | `audit.writer.sealed` | counter | `kind` | Batches sealed |
-| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined: `stale`, `future`, `schema`, `catalogue` |
+| `audit.writer.refused` | counter | `reason` | Messages refused and quarantined: `stale`, `future`, `schema`, `action`, `release` |
 | `audit.writer.duplicates` | counter | | Messages dropped as repeats |
 | `audit.writer.state.bytes` | gauge | | The size of the state object. The writer warns from 1.5 MiB. |
 | `audit.writer.clock.trusted` | gauge | | 1 while the clock is trusted, 0 when it is not |

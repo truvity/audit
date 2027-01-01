@@ -25,7 +25,8 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 | `stale` | The message's time, or its id's time, is more than 14 days behind the writer's clock. A spool that was down longer than the window delivers such messages. | Re-emit is the operator's work, and no tool does it. Keep the message. Decide whether the event matters, and if so record it again by the product's own means. |
 | `future` | More than an hour ahead of the clock. An emitter's clock is wrong, or the writer's is. | Fix the clock. See [Writer or witness outage](writer-or-witness-outage.md#the-clock-is-not-trusted). |
 | `schema` | The record does not validate against its catalogue, or its id's time is more than two minutes from its record's, or its bytes are not canonical, or it times out of validation three times | Find the emitter and its release. A bug is the product's. |
-| `catalogue` | The record names a release that has no catalogue, or a newer release than the catalogue's, or an action the catalogue lacks | Publish the catalogue of that release before its emitters run ([0004](../decisions/0004-the-record-format.md)). |
+| `action` | The catalogue lacks the record's action | Publish the catalogue with the action before its emitters run ([0004](../decisions/0004-the-record-format.md)). A field the catalogue does not know yet is refused as `schema`, with the same fix. |
+| `release` | The record's `metadata.product.version` is not a semantic version. A release newer than the catalogue's is not refused ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)). | Find the emitter. A bug is the product's. |
 
 ## Steps
 
@@ -41,7 +42,7 @@ Find out why the writer refused messages, keep them safe, and fix the cause so t
 
 3. **Open a message** through the reader's `Get` with a grant that covers the tenant. For a report with `parts`, open each part object at its own address, join them in order, and check that the SHA-384 of the result is the report's `sha384`. Read its product, release and action, and the reason. Verify: you can name the emitter and the release.
 
-4. **Fix the cause** in the table above. For a `catalogue` refusal, publish the catalogue and confirm that new messages of that release are accepted.
+4. **Fix the cause** in the table above. For an `action` refusal, or a `schema` refusal of a new field, publish the catalogue and confirm that new messages of that release are accepted.
 
 5. **Keep the evidence.** The quarantined objects stay. They are locked and expire with the project's lifecycle. If a matter needs them longer, place a hold ([Place and release a legal hold](legal-hold.md)).
 

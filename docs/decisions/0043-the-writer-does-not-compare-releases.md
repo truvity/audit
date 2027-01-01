@@ -1,6 +1,6 @@
 # 0043. The writer does not compare a record's release with the catalogue's
 
-Status: accepted, 2026-12-31 (the owner's decision, 2026-12-31). Partly supersedes [0004](0004-the-record-format.md): the writer's refusal of a record whose release is newer than the catalogue's. Not built yet.
+Status: accepted, 2026-12-31 (the owner's decision, 2026-12-31). Partly supersedes [0004](0004-the-record-format.md): the writer's refusal of a record whose release is newer than the catalogue's. Built.
 
 ## Context
 
@@ -19,7 +19,7 @@ What this does to the words of 0004: "refuses a record whose `metadata.product.v
 
 ### Built and planned
 
-Planned: the change in the writer, its tests, and the pages that name the comparison. In the same change REQ-AUDIT-146 is withdrawn and a new row takes its place. Until then the writer compares.
+Built: the change in the writer, its tests, and the pages that named the comparison. REQ-AUDIT-146 is withdrawn and REQ-AUDIT-298 takes its place. The writer no longer compares.
 
 ## Consequences
 

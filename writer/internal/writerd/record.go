@@ -10,8 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/mod/semver"
-
 	audit "github.com/truvity/audit/emitter"
 )
 
@@ -27,7 +25,7 @@ const (
 	reasonSchema    = "schema"    // a required field is missing or has another type
 	reasonBound     = "bound"     // larger than the writer takes
 	reasonAction    = "action"    // metadata.event_code is not in the catalogue
-	reasonRelease   = "release"   // metadata.product.version is newer than the catalogue's release, or not a version
+	reasonRelease   = "release"   // metadata.product.version is not a semantic version
 	reasonBoundary  = "boundary"  // metadata.log_name is another scope (the word of sluis's boundary is kept)
 	reasonProduct   = "product"   // metadata.product.name is not the project's
 	reasonEmitter   = "emitter"   // actor.user.uid is not the emitter the transport saw
@@ -56,11 +54,10 @@ type recordInfo struct {
 // catalogue is the set of action names of the AuditCatalogue.
 type catalogue map[string]struct{}
 
-// checker validates the messages of one project's log against its AuditCatalogue: the action table of the newest
-// release, with the JSON Schema of each action's records (0030, "The catalogue is the table with its schemas").
+// checker validates the messages of one project's log against its AuditCatalogue: the action table, with the JSON
+// Schema of each action's records (0030, "The catalogue is the table with its schemas").
 type checker struct {
 	scope, project string
-	release        string // the release of the catalogue, a semantic version with a "v"
 	actions        catalogue
 	schemas        *audit.Schemas
 	// workloadEmitters are the emitters allowed to write a type 4 actor, a verified workload caller (record 0038), and the
@@ -131,7 +128,7 @@ var (
 
 // check validates one message and returns the projection of its record. The rules are those of 0030 "The record
 // format": the bytes are canonical (parse, canonicalise again, compare), the envelope fields have their types, the
-// boundary and the product are the log's, the action is in the catalogue and the release is not newer than it, the
+// boundary and the product are the log's, the action is in the catalogue and the release is a semantic version, the
 // actor is the emitter the transport saw, and the record validates against the schema of its action (REQ-AUDIT-113).
 // The usage events of the message are checked after it, against what it returns (checkUsage).
 func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection) {
@@ -182,9 +179,9 @@ func (c checker) check(uid, emitter string, rec []byte) (recordInfo, *rejection)
 	if !ok || version == "" {
 		return zero, &rejection{reasonSchema, "metadata.product.version"}
 	}
-	// REQ-AUDIT-146: the catalogue is the newest release's table, and within a major version it only grows, so it holds
-	// for every older release; a record of a newer one has no catalogue yet and is kept aside.
-	if !releaseCovered(c.release, version) {
+	// REQ-AUDIT-298: the release is not compared with the catalogue's (record 0043). The action and the schema judge
+	// the record; its release only has to be a version.
+	if !audit.ValidRelease(version) {
 		return zero, &rejection{reasonRelease, "metadata.product.version"}
 	}
 	if t, present := md["tenant_uid"]; present {
@@ -291,14 +288,6 @@ func workloadEmitters(list []string, scope string) (map[string]struct{}, error) 
 		set[e] = struct{}{}
 	}
 	return set, nil
-}
-
-// releaseCovered reports whether a record of release version is covered by the catalogue of release newest: it is not
-// newer. Both are releases as semver.org writes them (audit.ValidRelease), the catalogue's with a "v" as x/mod orders them.
-// An older release of any major version is covered if its record validates: the table only grows within a major version
-// (REQ-AUDIT-119), and across one the schema itself is the guard, so the check here is only for the newer.
-func releaseCovered(newest, version string) bool {
-	return audit.ValidRelease(version) && semver.Compare("v"+version, newest) <= 0
 }
 
 // schemaPath is the path of the member that failed its schema, as a dotted path, or "record" when it is not a plain one.

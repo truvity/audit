@@ -33,6 +33,7 @@ func Cases() []Case {
 		{Name: "a_repair_carries_the_original_id", Run: originalCase},
 		{Name: "an_event_may_name_its_release", Run: releaseCase},
 		{Name: "a_callers_count_of_lost_facts_is_in_the_record_and_not_stored", Run: callerLostCase},
+		{Name: "an_event_may_name_its_correlation_id", Run: correlationCase},
 	}
 }
 

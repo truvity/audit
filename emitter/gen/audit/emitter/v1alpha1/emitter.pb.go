@@ -802,8 +802,10 @@ func (x *Usage) GetUses() []*Use {
 	return nil
 }
 
-// CallerLost is a caller's own count of the best-effort facts of the record's tenant that got no answer, as the record holds it in
-// unmapped.<product>.caller_lost, beside the emitter's own "lost" (record 0052). It is emitter.CallerLost.
+// CallerLost is a caller's own count of the best-effort facts of the record's tenant that it lost: before a call (for example one that it
+// could not build, such as without a pseudonym of its own) or without an answer. A call that the serving process answered is that
+// process's to count, in "lost". The record holds this one in unmapped.<product>.caller_lost, beside "lost" (record 0052). It is
+// emitter.CallerLost.
 type CallerLost struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Process       string                 `protobuf:"bytes,1,opt,name=process,proto3" json:"process,omitempty"` // 16 lower-case hex digits, random for the life of one process of the caller; required
@@ -898,7 +900,13 @@ type Event struct {
 	// stored and sent later (reason call, path caller_lost). A serving process older than this field refuses the request as
 	// unknown_field, and a writer older than it refuses the record: update the writer first, then the serving process, then the
 	// product.
-	CallerLost    *CallerLost `protobuf:"bytes,18,opt,name=caller_lost,json=callerLost,proto3" json:"caller_lost,omitempty"`
+	CallerLost *CallerLost `protobuf:"bytes,18,opt,name=caller_lost,json=callerLost,proto3" json:"caller_lost,omitempty"`
+	// metadata.correlation_uid: 1 to 64 of A-Z, a-z, 0-9, '_' and '-'. Set, it wins over the id of the call that is being served (the
+	// context or the header), and one that is not of that form is refused (reason schema, path correlation_id). Empty, that id is
+	// taken, and dropped when it is not of the form. The records of one action, such as the request and its later result, carry the same
+	// id, so that a reader finds a request without a result. A serving process older than this field refuses the request as
+	// unknown_field.
+	CorrelationId string `protobuf:"bytes,19,opt,name=correlation_id,json=correlationId,proto3" json:"correlation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1057,6 +1065,13 @@ func (x *Event) GetCallerLost() *CallerLost {
 		return x.CallerLost
 	}
 	return nil
+}
+
+func (x *Event) GetCorrelationId() string {
+	if x != nil {
+		return x.CorrelationId
+	}
+	return ""
 }
 
 type EmitRequest struct {
@@ -1625,7 +1640,7 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"CallerLost\x12\x18\n" +
 	"\aprocess\x18\x01 \x01(\tR\aprocess\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x14\n" +
-	"\x05since\x18\x03 \x01(\x03R\x05since\"\xb9\x06\n" +
+	"\x05since\x18\x03 \x01(\x03R\x05since\"\xe0\x06\n" +
 	"\x05Event\x126\n" +
 	"\x06action\x18\x01 \x01(\v2\x1e.audit.emitter.v1alpha1.ActionR\x06action\x126\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1e.audit.emitter.v1alpha1.StatusR\x06status\x12\x1f\n" +
@@ -1650,7 +1665,8 @@ const file_audit_emitter_v1alpha1_emitter_proto_rawDesc = "" +
 	"originalId\x12\x18\n" +
 	"\arelease\x18\x11 \x01(\tR\arelease\x12C\n" +
 	"\vcaller_lost\x18\x12 \x01(\v2\".audit.emitter.v1alpha1.CallerLostR\n" +
-	"callerLost\"B\n" +
+	"callerLost\x12%\n" +
+	"\x0ecorrelation_id\x18\x13 \x01(\tR\rcorrelationId\"B\n" +
 	"\vEmitRequest\x123\n" +
 	"\x05event\x18\x01 \x01(\v2\x1d.audit.emitter.v1alpha1.EventR\x05event\"\x0e\n" +
 	"\fEmitResponse\"J\n" +

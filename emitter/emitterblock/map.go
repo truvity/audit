@@ -25,6 +25,7 @@ func eventOf(m *pb.Event) emitter.Event {
 		MessageID:         m.GetMessageId(),
 		OriginalID:        m.GetOriginalId(),
 		Release:           m.GetRelease(),
+		CorrelationID:     m.GetCorrelationId(),
 	}
 	if c := m.GetCallerLost(); c != nil {
 		ev.CallerLost = &emitter.CallerLost{Process: c.GetProcess(), Total: c.GetTotal(), Since: c.GetSince()}

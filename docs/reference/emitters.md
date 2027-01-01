@@ -85,7 +85,7 @@ What the product keeps to:
 - **An action or a meter is not removed while rows that name it may wait.** The emitter would refuse them.
 - **A row that is refused is an alert of the product.** It stays in the table until a person repairs it or writes it off. A relay never drops one in silence.
 
-A mistake in an event shows at the relay and not in the transaction. `metadata.product.version` names the release that sent the record (planned with the receiver, [0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md): the release that did the action, which the row stores), and the correlation id is that of the relay's call unless the row keeps the first one (`Event.correlation_id` in Rust; in Go, the context of the call). A use that arrives more than 72 hours late counts at the time it was recorded, marked `time_adjusted` ([0007](../decisions/0007-meters.md)). An effect that can be undone or repeated still uses the required call at the time of the action, and `Message` with `SendMessage` stays for a product that wants the message checked inside its transaction.
+A mistake in an event shows at the relay and not in the transaction. `metadata.product.version` names the release that sent the record, unless the event names the release that did the action, which the row stores ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)). The correlation id is that of the relay's call unless the row keeps the first one and the event names it ([the correlation id](#the-correlation-id)). A use that arrives more than 72 hours late counts at the time it was recorded, marked `time_adjusted` ([0007](../decisions/0007-meters.md)). An effect that can be undone or repeated still uses the required call at the time of the action, and `Message` with `SendMessage` stays for a product that wants the message checked inside its transaction.
 
 ### When a product may use an outbox
 
@@ -118,6 +118,15 @@ Record 0052. Both are fields of the event, for a process that reports for a prod
 - **The release.** `Event.Release` (Go), `Event::release` (Rust), `release` of the contract: the release that did the action, written as `metadata.product.version`. It has the form of the configured release and is refused as it is (`invalid_argument`, path `release`, reason `schema`, or `bound` above 1,024 bytes). Empty, the configured release is used. A host may configure none on purpose (`Config.NoRelease`; `Emitter::new_without_release`), and then every event must carry one. A stored message holds its release, so `SendMessage` needs none.
 - **The caller's count.** `Event.CallerLost`, `Event::caller_lost`, `caller_lost`: every best-effort fact of the tenant that the caller lost, before a call (for example one without a pseudonym that it had to make) or without an answer. A call that the serving process answered is counted by that process, in `lost`. It holds `process` (16 lower-case hex digits), `total` (1 to 2^53 - 1) and `since` (Unix milliseconds, 0 to 2^53 - 1), the bounds of `lost`, and is written as `unmapped.<product>.caller_lost`. A table need not declare it. The four emit calls and `Record` take it; `Message` refuses it (`failed_precondition`, reason `call`, path `caller_lost`), because a stored message is sent later.
 - **The order of an upgrade:** the writer first, then the process that serves the emitter, then the product. A serving process older than a field refuses it as `unknown_field`, and a writer older than `caller_lost` refuses the record that holds it.
+
+### The correlation id
+
+`metadata.correlation_uid` is the id of the call being served, read from the context or the header, unless the event names one: `Event.CorrelationID` (Go), `Event::correlation_id` (Rust), `correlation_id` of the contract. It is 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `_` and `-`. An id that the event names wins over the call's, and one that is not of that form is refused (`invalid_argument`, reason `schema`, path `correlation_id`). An id of the call that is not of the form is dropped, and the record has none.
+
+- **Two records of one action carry the same id:** "asked for" and the later result. A reader then finds a request without a result.
+- **Where one request causes several such actions,** the product uses an id of its own for each.
+- **A stored row keeps it,** and the relay names it in the event.
+- **`request_id` of a usage part is another thing:** quota's operation or reservation id.
 
 ### A plain row in the product's transaction
 
@@ -174,6 +183,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | The `lost` field in an event from a caller | Only the emitter writes it |
 | A member `original_id` or `caller_lost` in the product object of an event from a caller (reason `schema`) | Only the emitter writes it |
 | A release of an event that is not a semantic version (reason `schema`, or `bound`, path `release`), or none where the emitter has none of its own | The release of a record must be one |
+| A correlation id that the event names and that is not 1 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-` (reason `schema`, path `correlation_id`) | [above](#the-correlation-id) |
 | A caller's count outside its bounds (reason `schema` or `bound`, path `caller_lost.process`, `.total` or `.since`), or in `Message` (`failed_precondition`, reason `call`, path `caller_lost`) | [above](#the-release-of-an-event-and-a-callers-count-of-lost-facts) |
 | At start, a release that is not a semantic version (`MAJOR.MINOR.PATCH` with an optional prerelease and build, no `v`; `0.0.0-dev` is one) (reason `schema`, path `release`) | The writer quarantines a record whose release is not one |
 | At start, a product that no project can be named: not 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter or digit (reason `schema`, path `product`) | `metadata.product.name` must be the writer's project |

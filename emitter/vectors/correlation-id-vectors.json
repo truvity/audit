@@ -1,0 +1,17 @@
+{
+ "comment": "Vectors for the correlation id that an event names, read by the Rust crate and the Go package. The record is that of the row: the id of the event, with another id in the context of the call.",
+ "message_id": "01a1a3da-fc00-7000-8011-223344556677",
+ "row": {"context": "req-of-the-call", "correlation_id": "req-of-the-event", "record": "{\"activity_id\":99,\"activity_name\":\"Sign\",\"actor\":{\"user\":{\"type_id\":3,\"uid\":\"key@dev\"}},\"api\":{\"operation\":\"Sign\"},\"category_uid\":6,\"class_uid\":6003,\"metadata\":{\"correlation_uid\":\"req-of-the-event\",\"event_code\":\"key.sign\",\"log_name\":\"dev\",\"product\":{\"name\":\"example\",\"version\":\"0.0.0-test\"},\"uid\":\"01a1a3da-fc00-7000-8011-223344556677\",\"version\":\"1.9.0\"},\"severity_id\":1,\"src_endpoint\":{\"name\":\"signer\"},\"status_id\":1,\"time\":1793750400000,\"type_uid\":600399}"},
+ "cases": [
+  {"name": "one character", "correlation_id": "a", "ok": true},
+  {"name": "every kind of character", "correlation_id": "Az09_-", "ok": true},
+  {"name": "64 characters", "correlation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "ok": true},
+  {"name": "65 characters", "correlation_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "ok": false},
+  {"name": "a space", "correlation_id": "req 1", "ok": false},
+  {"name": "a dot", "correlation_id": "req.1", "ok": false},
+  {"name": "a slash", "correlation_id": "a/b", "ok": false},
+  {"name": "an e-mail address", "correlation_id": "a@example.com", "ok": false},
+  {"name": "a letter of another alphabet", "correlation_id": "r\u00e9q", "ok": false},
+  {"name": "a line end", "correlation_id": "req\n", "ok": false}
+ ]
+}

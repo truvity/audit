@@ -205,6 +205,12 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
             return Err(refuse_form("schema", "release", RELEASE_FORM));
         }
     }
+    if let Some(c) = ev.correlation_id.as_deref()
+        && !c.is_empty()
+        && !crate::valid_correlation(c)
+    {
+        return Err(invalid("schema", "correlation_id"));
+    }
     if let Some(c) = &ev.caller_lost {
         crate::caller_lost::check_caller_lost(&c.process, c.total, c.since)?;
     }
@@ -400,7 +406,9 @@ pub(crate) fn build_record(inp: &RecordInput<'_>) -> Result<Vec<u8>> {
     if !profiles.is_empty() {
         md["profiles"] = json!(profiles);
     }
-    if let Some(c) = inp.correlation.filter(|c| !c.is_empty()) {
+    // The product's own id wins over the call's.
+    let own = ev.correlation_id.as_deref().filter(|c| !c.is_empty());
+    if let Some(c) = own.or(inp.correlation).filter(|c| !c.is_empty()) {
         md["correlation_uid"] = json!(c);
     }
     if !ev.tenant.is_empty() {

@@ -11,13 +11,15 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - **Update in this order: the writer, then the process that serves the emitter service, then the product.** A serving process older than the fields `release` and `caller_lost` refuses them as `unknown_field`, and an older writer refuses a record with `caller_lost`. A product that uses neither needs no change.
 - **The member `caller_lost` of a product object is reserved.** An event that sets it is refused.
 - **Rust:** `Event` has the new fields `release` and `caller_lost`. A struct literal of `Event` needs `..Event::default()`.
+- **Rust: a `correlation_id` of an event that is not 1 to 64 of `A-Z`, `a-z`, `0-9`, `_`, `-` is now refused** (`invalid_argument`, path `correlation_id`). It was dropped without a word. An empty one now means none, so the id of the call is taken; it used to leave the record without one. The id of the call is dropped as before.
 
 ### Added
 
 - **An event may name the release that did its action** (record 0052): `Event.Release` in Go, `Event::release` in Rust, `release` in the emitter service. Empty, the configured release is used. A host may configure an emitter with none on purpose (`Config.NoRelease`, `Emitter::new_without_release`).
 - **A caller's own count of lost facts** (record 0052): `Event.CallerLost`, `Event::caller_lost`, `caller_lost`, written into the record as `caller_lost` beside `lost`. No catalogue changes. `Message` refuses it.
 - **The kind of a refusal, for a product with stored rows:** [`refusal-kind-vectors.json`](emitter/vectors/refusal-kind-vectors.json), with `RefusalKindOf` in Go and `refusal_kind` in Rust.
-- **Two cases in the conformance kit:** the release of an event, and a caller's count.
+- **An event may name its correlation id** in Go (`Event.CorrelationID`) and in the emitter service (`correlation_id`), as it could in Rust. It wins over the id of the call.
+- **Three cases in the conformance kit:** the release of an event, a caller's count, and a correlation id.
 
 ### Changed
 

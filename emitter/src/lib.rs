@@ -283,9 +283,12 @@ pub struct Event {
     /// of strings and nested objects. A float, a null or a list of anything else is refused, and so
     /// are the members `lost`, `caller_lost` and `original_id`, which only the emitter writes.
     pub product_object: Map<String, Value>,
-    /// The correlation id for `metadata.correlation_uid`. When `None`, the emitter asks
-    /// [`Config::correlation`] for the id of the call being served, so a handler need not pass it.
-    /// An id that is not 1 to 64 characters of `[A-Za-z0-9_-]` is dropped.
+    /// The correlation id for `metadata.correlation_uid`: 1 to 64 characters of `[A-Za-z0-9_-]`. Set, it wins over the id
+    /// of the call being served, and one that is not of that form is refused (`invalid_argument`, reason `schema`, path
+    /// `correlation_id`). `None` or empty, the emitter asks [`Config::correlation`] for the id of the call, so a handler need
+    /// not pass it; that id is dropped when it is not of the form. The records of one action, such as "asked for" and its
+    /// later result, carry the same id, so that a reader finds a request without a result; where one request causes several
+    /// such actions, the product uses an id of its own for each.
     pub correlation_id: Option<String>,
     /// The thing an Entity Management action (class 3004) changed; required there and refused elsewhere.
     pub entity: Option<Entity>,
@@ -676,7 +679,7 @@ impl Drop for Attempt<'_> {
     }
 }
 
-fn valid_correlation(id: &str) -> bool {
+pub(crate) fn valid_correlation(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
@@ -1060,12 +1063,9 @@ impl Emitter {
             .message_id
             .clone()
             .unwrap_or_else(|| new_uuid_v7(time_ms));
+        // The event's own id is taken by `build_record`; this is the call's.
         let ambient = (self.correlation)();
-        let correlation = ev
-            .correlation_id
-            .as_deref()
-            .or(ambient.as_deref())
-            .filter(|c| valid_correlation(c));
+        let correlation = ambient.as_deref().filter(|c| valid_correlation(c));
         let input = |lost: LostNote| record::RecordInput {
             product: &self.product,
             component: &self.component,
@@ -1154,6 +1154,8 @@ fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
     )
 }
 
+#[cfg(test)]
+mod correlation_tests;
 #[cfg(test)]
 mod name_tests;
 #[cfg(test)]

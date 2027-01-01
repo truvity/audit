@@ -28,7 +28,7 @@ type usageEvent struct {
 // usage event (personal data, free text).
 var (
 	usageMembers = []string{"data", "datacontenttype", "id", "source", "specversion", "subject", "time", "type"}
-	dataMembers  = []string{"amount", "customer_id", "organization_id", "product_id", "request_id", "unit"}
+	dataMembers  = []string{"amount", "customer_id", "organization_id", "original_id", "product_id", "request_id", "unit"}
 )
 
 // The forms of the values of a usage event, those the emitters build (the emitter module's usage.go): an identifier is never
@@ -178,6 +178,12 @@ func (c checker) checkUsage(info recordInfo, events [][]byte) ([]usageEvent, *re
 			}
 			if s, ok := x.(string); !ok || !usageIdent(f.form, s) {
 				return nil, bad("data." + f.name)
+			}
+		}
+		// Record 0050: the original_id of a repair is absent, or a UUIDv7 older than the message id, as the emitters write it.
+		if x, present := data["original_id"]; present {
+			if s, ok := x.(string); !ok || audit.CheckOriginalID(s, info.uid) != nil {
+				return nil, bad("data.original_id")
 			}
 		}
 		out = append(out, usageEvent{id: id, meter: meter, raw: raw})

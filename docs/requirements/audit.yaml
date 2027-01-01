@@ -2872,6 +2872,16 @@ requirements:
   verification:
   - kind: integration-test
     ref: a message built at a clock 12 days after its action is sealed with its usage and nothing is refused (TestARecordBuiltTwelveDaysAfterItsActionIsAccepted)
+- id: REQ-AUDIT-339
+  area: AUDIT
+  statement: The configuration loader MUST refuse an AuditLog whose products are anything but exactly the project's own name.
+  rationale: The writer reads no list and accepts only a product equal to its project, so another list says that a name is accepted which is refused (records 0002 and 0047).
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: an empty list, another name, a second name and the name twice are refused at products (TestAuditLogPayloads)
 - id: REQ-AUDIT-273
   area: AUDIT
   statement: A writer that is given a consumption stream MUST publish each usage event of a message it stored, in clear and unchanged, to that stream, with the event's id as the message id.

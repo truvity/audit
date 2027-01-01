@@ -39,7 +39,8 @@ type AuditLog struct {
 	Bucket *Bucket `protobuf:"bytes,3,opt,name=bucket,proto3" json:"bucket,omitempty"`
 	// The logs of the project: at least one, each kind and id once.
 	Logs []*Log `protobuf:"bytes,4,rep,name=logs,proto3" json:"logs,omitempty"`
-	// The product names that the project's writer accepts in `metadata.product.name`: at least one, each once.
+	// The product names that the project's writer accepts in `metadata.product.name`: exactly one, equal to `project`, which is the only
+	// name the writer accepts (records 0002 and 0047).
 	Products      []string `protobuf:"bytes,5,rep,name=products,proto3" json:"products,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

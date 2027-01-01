@@ -26,7 +26,7 @@ Both go into logs of the same shape: a [C2SP `tlog-tiles`](https://c2sp.org/tlog
 | Witness | Go | Cosigns the writer's checkpoints. Optional. Planned. |
 | Indexer and reader | Rust | The indexer builds the search index from the log. The reader serves the audit API. Planned here; the first ones are inside sluis. |
 
-audit is built on [atoom](https://github.com/truvity/atoom) ports (blob, transport, key, source and store; index with the indexer) and its `seal` block. [Record 0002](docs/decisions/0002-pieces-and-holders.md) says who holds what.
+audit is built on [atoom](https://atoom.id) ports (blob, transport, key, source and store; index with the indexer) and its `seal` block. [Record 0002](docs/decisions/0002-pieces-and-holders.md) says who holds what.
 
 ## Status
 
@@ -58,7 +58,7 @@ Not built yet either: telemetry of the writer, and a chart. [The plan](docs/plan
 
 | Repository | Relation |
 |---|---|
-| [atoom](https://github.com/truvity/atoom) | Ports, drivers, blocks and conformance kits that audit is built on. |
+| [atoom](https://atoom.id) | Ports, drivers, blocks and conformance kits that audit is built on. |
 | [sluis](https://github.com/truvity/sluis) | The identity product. It emits records, maps its boundary to an audit scope, and embeds the audit console page. It runs no limit check. sluis has no quota limits: its operations are held back by rate limits (Cloudflare's WAF at the edge, then entry's token buckets) and policy caps on mints, never by a count of use per customer or product ([sluis 0067](https://github.com/truvity/sluis/blob/main/docs/decisions/0067-sluis-has-no-quota-limits-its-operations-are-held-back-by-rate-limits-and-policy-caps-only-and-a-product-checks-its-own-quota.md)). |
 | [quota](https://github.com/truvity/quota) | Admission against per-customer limits. A library over atoom's store port that a product runs. It never reads usage. |
 | [session](https://github.com/truvity/session) | Browser sessions. It emits security records and never usage records. |

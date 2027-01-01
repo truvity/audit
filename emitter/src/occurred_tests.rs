@@ -212,3 +212,75 @@ async fn a_row_built_late_is_the_same_each_time() {
     assert_eq!(events, want);
     assert_eq!(keys.epochs()[0], "202610", "the month of the action");
 }
+
+fn at_ms(ms: i64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_millis(u64::try_from(ms).unwrap())
+}
+
+fn thirteen_days_later() -> SystemTime {
+    at_ms(1_793_750_400_000 + OCCURRED_AT_MAX_AGE_MS)
+}
+
+fn thirteen_days_and_1ms_later() -> SystemTime {
+    at_ms(1_793_750_400_000 + OCCURRED_AT_MAX_AGE_MS + 1)
+}
+
+fn thirty_days_later() -> SystemTime {
+    at_ms(1_793_750_400_000 + 30 * 24 * 60 * 60 * 1000)
+}
+
+fn a_day_before() -> SystemTime {
+    at_ms(1_793_750_400_000 - 24 * 60 * 60 * 1000)
+}
+
+/// verifies: REQ-AUDIT-346
+///
+/// `send_message` takes a message whose id is 13 days behind the emitter's clock and refuses one that is a millisecond
+/// older, with the reason `too_old`. An id ahead of the clock is taken, as before.
+#[tokio::test]
+async fn send_message_refuses_a_message_more_than_thirteen_days_old() {
+    // The message as a product stores it in its outbox row: built at the clock, with an id of that millisecond.
+    let id = "01a1a3da-fc00-7000-8000-000000000000";
+    let mut ev = event(id, None);
+    ev.usage = Some(Usage {
+        customer_id: "cust-42".into(),
+        product_id: "example".into(),
+        uses: vec![Use {
+            meter: "example.requests".into(),
+            amount: 1,
+        }],
+        ..Usage::default()
+    });
+    let (payload, _) = emitter(&Arc::default(), &Arc::default())
+        .message(ev)
+        .await
+        .unwrap();
+    type Clock = fn() -> SystemTime;
+    let cases: [(&str, Clock, bool); 5] = [
+        ("at once", fixed_now, false),
+        ("13 days later", thirteen_days_later, false),
+        ("13 days and 1 ms later", thirteen_days_and_1ms_later, true),
+        ("30 days later", thirty_days_later, true),
+        ("a clock behind the id", a_day_before, false),
+    ];
+    for (name, clock, old) in cases {
+        let sent = Arc::<Sent>::default();
+        let mut relay = emitter(&sent, &Arc::default());
+        relay.now = clock;
+        let res = relay.send_message(id, &payload).await;
+        if !old {
+            res.expect(name);
+            assert_eq!(sent.reqs().len(), 1, "{name}");
+            continue;
+        }
+        let err = res.expect_err(name);
+        assert_eq!(err.code, ErrorCode::FailedPrecondition, "{name}");
+        assert_eq!(
+            refusal_of(&err),
+            ("too_old".into(), "message_id.time".into()),
+            "{name}"
+        );
+        assert!(!err.to_string().contains(id), "{name}");
+        assert!(sent.reqs().is_empty() && relay.lost() == 0, "{name}");
+    }
+}

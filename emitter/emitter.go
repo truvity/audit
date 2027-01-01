@@ -388,12 +388,14 @@ func (e *Emitter) EmitBlockingBestEffort(ctx context.Context, ev Event) error {
 // it counts nothing as lost, because the product's row is the copy; and it sends the bytes unchanged, so that a repeat under
 // the same id is the same message and the writer stores it once.
 //
-// The check is of the frame and not of the clock: the id is a UUIDv7 in the canonical form, the payload is a record or the
-// envelope of a record and its usage events, the record's metadata.uid is the id, the record validates against the schema of
-// its action, and the time of the id is within MessageIDSkew of the record's time (the writer's own rule). The record's time
-// is not compared with now. A message sent hours after it was built is late and not wrong: the writer takes it up to its stale
-// window (14 days, record 0008) and quarantines it as stale past it. A refusal is failed_precondition with reason
-// message_id, or the refusal of the envelope or the schema; it never holds the id or a value.
+// The check is of the frame and of the age: the id is a UUIDv7 in the canonical form, its time is at most OccurredAtMaxAge
+// (13 days) behind the emitter's clock, the payload is a record or the envelope of a record and its usage events, the record's
+// metadata.uid is the id, the record validates against the schema of its action, and the time of the id is within
+// MessageIDSkew of the record's time (the writer's own rule). A message sent days after it was built is late and not wrong:
+// the writer takes it up to its stale window (14 days, record 0008). Past 13 days the call refuses it with the reason too_old
+// (path message_id.time), so that the row stays where a person sees it instead of looking sent and being quarantined as stale
+// (record 0050). An id ahead of the clock is not refused for it. A refusal is failed_precondition with reason message_id or
+// too_old, or the refusal of the envelope or the schema; it never holds the id or a value.
 func (e *Emitter) SendMessage(ctx context.Context, id string, payload []byte) error {
 	if err := e.checkMessage(id, payload); err != nil {
 		return err
@@ -408,11 +410,15 @@ func (e *Emitter) SendMessage(ctx context.Context, id string, payload []byte) er
 	return nil
 }
 
-// checkMessage is the check of SendMessage: the frame of a prebuilt message, without the clock.
+// checkMessage is the check of SendMessage: the age of the id and the frame of a prebuilt message.
 func (e *Emitter) checkMessage(id string, payload []byte) error {
 	idMS, ok := ParseUUIDv7(id)
 	if !ok {
 		return refusal.New(connect.CodeFailedPrecondition, "message_id", "message_id")
+	}
+	// Record 0050: the age is in the id, so the payload need not be opened for it.
+	if idMS < e.now().UnixMilli()-OccurredAtMaxAge.Milliseconds() {
+		return refusal.New(connect.CodeFailedPrecondition, "too_old", "message_id.time")
 	}
 	rec, _, err := SplitPayload(payload)
 	if err != nil {

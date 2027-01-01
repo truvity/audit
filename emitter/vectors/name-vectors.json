@@ -1,0 +1,32 @@
+{
+ "comment": "The forms of the names the emitter holds a configuration, an action table and a call to, and the sender name. Read by the Go package and the Rust crate of emitter/, by config/ for the forms of its documents and by writer/ for the forms of its own checks. {\"$repeat\": \"a\", \"times\": n} is a string of n copies. A product is the writer's project: accept is taken by the documents and by the writer, reject_by_documents is refused by the documents, reject_by_writer is taken by the documents and refused by the writer. A tenant is the metadata.tenant_uid of a record; empty is the operator's own tenant.",
+ "product": {
+  "accept": ["example", "a", "url-shortener", "a.b_c-d", "1product", "a..b", {"$repeat": "a", "times": 64}],
+  "reject_by_documents": ["", ".", "..", "-a", ".a", "_a", "a b", "a/b", "a@b", "é", "example\n", {"$repeat": "a", "times": 65}],
+  "reject_by_writer": ["Example", "EXAMPLE", "aB"]
+ },
+ "scope": {
+  "accept": ["dev", "prod", "Prod", "A1.b_c-d", "9", {"$repeat": "a", "times": 64}],
+  "reject": ["", ".", "..", "-a", ".a", "_a", "a b", "a/b", "a@b", "é", "dev\n", {"$repeat": "a", "times": 65}]
+ },
+ "action": {
+  "accept": ["a.b", "key.sign", "session.signin", "url-shortener.link.create", "a1_.b_2", "a.b-c-1"],
+  "reject": ["", "a", "key", "Key.sign", "key.Sign", "key..sign", ".key.sign", "key.sign.", "key sign.a", "1key.sign", "key.1sign", "-key.sign", "_key.sign", "key-.sign", "key.-sign", "key--x.sign", "key/sign", "key.sign\n"]
+ },
+ "tenant": {
+  "accept": ["", "acme", "a.b_c-d", "0", "-a", "--", "...", {"$repeat": "a", "times": 128}],
+  "reject": ["-", ".", "..", "Acme", "ACME", "a b", "a/b", "a@b", "é", "acme\n", {"$repeat": "a", "times": 129}]
+ },
+ "sender": {
+  "max_bytes": 255,
+  "cases": [
+   {"component": "billing", "scope": "prod", "ok": true},
+   {"component": "key", "scope": "dev", "ok": true},
+   {"component": {"$repeat": "a", "times": 190}, "scope": {"$repeat": "s", "times": 64}, "ok": true},
+   {"component": {"$repeat": "a", "times": 191}, "scope": {"$repeat": "s", "times": 64}, "ok": false},
+   {"component": {"$repeat": "a", "times": 251}, "scope": "dev", "ok": true},
+   {"component": {"$repeat": "a", "times": 252}, "scope": "dev", "ok": false},
+   {"component": {"$repeat": "é", "times": 126}, "scope": "dev", "ok": false}
+  ]
+ }
+}

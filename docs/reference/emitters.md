@@ -84,6 +84,17 @@ An emit is answered only when the message is durable, whichever call is used.
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
 | A verified caller (`VerifiedCaller`, `verified_caller`) that is not a canonical workload name; an unverified caller (`UnverifiedCaller`, `unverified_caller`) beside a verified caller, on a class other than 6003 API Activity, or with the status Success (reason `schema`, path `actor.user.uid`) | [Record format](record-format.md#a-verified-workload-caller), [0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md), [0039](../decisions/0039-the-receiving-gate-records-the-verified-caller.md) |
 | The `lost` field in an event from a caller | Only the emitter writes it |
+| At start, a release that is not a semantic version (`MAJOR.MINOR.PATCH` with an optional prerelease and build, no `v`; `0.0.0-dev` is one) (reason `schema`, path `release`) | The writer quarantines a record whose release is not one |
+| At start, a product that no project can be named: not 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`, starting with a letter or digit (reason `schema`, path `product`) | `metadata.product.name` must be the writer's project |
+| At start, a scope that no log can have: not 1 to 64 letters, digits, `.`, `_`, `-`, starting with a letter or digit (reason `schema`, path `scope`) | `metadata.log_name` must be the writer's scope |
+| At start, a [sender name](#the-sender-name) above 255 bytes (reason `bound`, path `component`) | No transport driver takes a longer one, and the actor must be the sender name |
+| When the table is made (`NewTable`, `Table::new`, and so the table file loader), an action name that is not two or more lower-case words joined by dots, with a hyphen only inside a word | No catalogue can hold it, and the writer quarantines a record whose action its catalogue does not name |
+| At the call, a tenant that is not a tenant id: not 1 to 128 of `a-z`, `0-9`, `.`, `_`, `-`, or one of `.`, `..`, `-`; empty is the operator's own tenant (reason `schema`, path `tenant`) | The writer quarantines a record whose `metadata.tenant_uid` is not a tenant id |
+
+The refusals of the last six rows are `invalid_argument` (the table's is an error of `NewTable` or `Table::new`, with the number of the row). The message says the right form, and no refusal holds the value.
+
+- **A best-effort fact that is refused for its tenant is lost** like any other, and is counted in the operator's own total, since no record can name that word.
+- **`SendMessage` (`send_message`) does not check the tenant** of a stored message, so that an outbox that holds older rows can be emptied. The writer still decides what it takes.
 
 ## Bounds
 
@@ -93,6 +104,7 @@ An emit is answered only when the message is durable, whichever call is used.
 | Usage event | 16 KiB |
 | Usage events in one message | 64 |
 | Free text | 1,024 characters |
+| Sender name | 255 bytes |
 | Pseudonym | `p1.<YYYYMM>.<22 characters of base64url>` |
 | Tenants with a note of lost facts | 256 per emitter |
 | Id time | The id's time is the later of the clock and the last id's time, so ids made by one process increase. After a clock spike the kit follows the clock again when the last id is more than a minute ahead of it. |
@@ -106,6 +118,10 @@ An emit is answered only when the message is durable, whichever call is used.
 ## The transport it uses
 
 The emitter talks to atoom's [transport port](https://github.com/truvity/atoom/blob/master/transport/docs/transport-port.md) as the emitter side: it sends `Emit`, and the driver names the emitter from the platform identity and never from a field of the message.
+
+## The sender name
+
+The name a transport driver gives an emitter is `<component>@<scope>`, from the same two values as the emitter's configuration. It is also the actor of the emitter's records (`actor.user.uid`), and the writer refuses a record whose actor is another name than the sender's (but for a [verified caller](record-format.md#a-verified-workload-caller)). A host passes the function's result to its driver and never writes the name by hand: `SenderName(component, scope)` or `Emitter.SenderName()` in Go, `sender_name(component, scope)` or `Emitter::sender_name` in Rust. The emitter does not compare the name with the transport.
 
 ## Built and planned
 

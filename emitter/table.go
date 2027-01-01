@@ -42,8 +42,15 @@ type Table struct {
 func schemaFile(action string) string { return action + ".schema.json" }
 
 // NewTable returns a table from rows and the schema documents (file name to JSON text), which must hold DefsName and
-// the schema of every row.
+// the schema of every row. The name of every row must be one a catalogue can hold: two or more lower-case words joined
+// by dots, with a hyphen only inside a word. The error of another name gives the number of the row, from 0, not the name.
 func NewTable(rows []Row, schemas map[string]string) (*Table, error) {
+	for i, r := range rows {
+		if !actionNameRE.MatchString(r.Name) {
+			return nil, fmt.Errorf("audit table: the action name of row %d must be two or more lower-case words joined by dots, "+
+				"with a hyphen only inside a word", i)
+		}
+	}
 	s, err := ParseSchemas(schemas)
 	if err != nil {
 		return nil, err

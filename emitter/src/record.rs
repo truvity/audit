@@ -3,6 +3,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::canonical::{MAX_DEPTH, MAX_SAFE_INT, canonical, invalid};
+use crate::names::{refuse_form, sender_name, valid_tenant};
 use crate::{Decision, Event, LostNote, OCSF_VERSION, RECORD_MAX, Result, STRING_MAX};
 
 /// The member of the product object, `unmapped.<product>`, that carries the loss note:
@@ -86,7 +87,7 @@ fn actor_user(inp: &RecordInput<'_>) -> Value {
     if inp.ev.unverified_caller {
         json!({"type_id": USER_TYPE_UNKNOWN, "uid": USER_UNKNOWN})
     } else if inp.ev.verified_caller.is_empty() {
-        json!({"type_id": USER_TYPE_SYSTEM, "uid": format!("{}@{}", inp.component, inp.scope)})
+        json!({"type_id": USER_TYPE_SYSTEM, "uid": sender_name(inp.component, inp.scope)})
     } else {
         json!({"type_id": USER_TYPE_WORKLOAD, "uid": inp.ev.verified_caller})
     }
@@ -194,6 +195,14 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
         (ev.tenant.as_str(), "tenant"),
     ] {
         check_text(v, path)?;
+    }
+    if !valid_tenant(&ev.tenant) {
+        // The writer quarantines a record whose tenant_uid is not a tenant id.
+        return Err(refuse_form(
+            "schema",
+            "tenant",
+            "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'",
+        ));
     }
     if let Some(s) = &ev.subject {
         if s.value.is_empty() {

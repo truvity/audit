@@ -2886,3 +2886,93 @@ requirements:
   verification:
   - kind: integration-test
     ref: a record of a release newer than the catalogue's that fits its schema is accepted and sealed, and one with an unknown action, an unknown member or a release that is missing or no version is refused (TestABatchOfRecordsTheCatalogueRefusesIsQuarantinedAndSealed)
+- id: REQ-AUDIT-299
+  area: AUDIT
+  statement: The emitter MUST offer the sender name `<component>@<scope>` of its configuration, the actor of its records, as a function and as a method of the emitter.
+  rationale: The writer refuses a record whose actor is not the name the transport gives its sender, so a host needs one spelling to pass to its driver.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the function and the method give the actor of a record (TestTheSenderNameIsTheActorOfTheRecord, the_sender_name_is_the_actor_of_the_record)
+- id: REQ-AUDIT-300
+  area: AUDIT
+  statement: The emitter MUST refuse at its start a release that is not a semantic version without a leading v.
+  rationale: The writer quarantines a record of such a release.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: every release of vectors/semver-vectors.json is taken or refused by New in Go and Rust (TestNewRefusesAReleaseThatIsNotASemanticVersion, new_refuses_a_release_that_is_not_a_semantic_version); config takes the same ones (TestTheEmitterHoldsNamesToTheFormsOfTheDocuments)
+- id: REQ-AUDIT-301
+  area: AUDIT
+  statement: The emitter MUST refuse at its start a product that no writer's project can be named.
+  rationale: The writer quarantines a record whose product is not its project, and a project is a segment of the documents in lower case.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the products of vectors/name-vectors.json are taken or refused by New in Go and Rust (TestNewRefusesAProductThatNoProjectCanBeNamed, new_refuses_a_product_that_no_project_can_be_named); they are the forms of config and of the writer (TestTheEmitterHoldsNamesToTheFormsOfTheDocuments, TestTheEmitterHoldsNamesToTheFormsOfTheWriter)
+- id: REQ-AUDIT-302
+  area: AUDIT
+  statement: The emitter MUST refuse at its start a scope that no log can have.
+  rationale: The writer quarantines a record whose log_name is not its scope, and the AuditLog document holds the scope to a form.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the scopes of vectors/name-vectors.json are taken or refused by New in Go and Rust (TestNewRefusesAScopeThatNoLogCanHave, new_refuses_a_scope_that_no_log_can_have); they are the form of config (TestTheEmitterHoldsNamesToTheFormsOfTheDocuments)
+- id: REQ-AUDIT-303
+  area: AUDIT
+  statement: The emitter MUST refuse at its start a component and a scope whose sender name is above 255 bytes.
+  rationale: No transport driver takes a longer name, and the writer refuses a record whose actor is not the sender's name.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: sender names of 255 bytes are taken and of 256 refused, in Go and Rust (TestNewRefusesASenderNameAboveItsBound, new_refuses_a_sender_name_above_its_bound)
+- id: REQ-AUDIT-304
+  area: AUDIT
+  statement: An action table MUST refuse an action name that no catalogue can hold.
+  rationale: The writer quarantines a record whose action its catalogue does not name.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the action names of vectors/name-vectors.json are taken or refused by NewTable and Table::new (TestATableRefusesAnActionNameNoCatalogueCanHold, a_table_refuses_an_action_name_no_catalogue_can_hold); they are the form of config (TestTheEmitterHoldsNamesToTheFormsOfTheDocuments)
+- id: REQ-AUDIT-305
+  area: AUDIT
+  statement: A call that builds a record MUST refuse a tenant that is neither empty nor a tenant id of the writer.
+  rationale: The writer quarantines such a record. A message stored earlier is not held to it when it is sent, so that an outbox can be emptied.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: the tenants of vectors/name-vectors.json are taken or refused by every call that builds, in Go and Rust, and a stored message is sent as it is (TestACallRefusesATenantThatIsNotATenantID, TestSendMessageDoesNotCheckTheTenantOfAStoredMessage, a_call_refuses_a_tenant_that_is_not_a_tenant_id, send_message_does_not_check_the_tenant_of_a_stored_message); they are the writer's form (TestTheEmitterHoldsNamesToTheFormsOfTheWriter)
+- id: REQ-AUDIT-306
+  area: AUDIT
+  statement: A refusal of a form by the emitter MUST name the field and the right form and hold no value.
+  rationale: The person who configures a product needs to know what to change, and a value may be personal or secret.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: the reason, the path and the message of each refusal of a configuration, a table and a call, in Go and Rust (TestNewRefusesAReleaseThatIsNotASemanticVersion, TestATableRefusesAnActionNameNoCatalogueCanHold, TestACallRefusesATenantThatIsNotATenantID, new_refuses_a_release_that_is_not_a_semantic_version, a_table_refuses_an_action_name_no_catalogue_can_hold, a_call_refuses_a_tenant_that_is_not_a_tenant_id)
+- id: REQ-AUDIT-307
+  area: AUDIT
+  statement: The emitter MUST count a lost fact whose tenant is not a tenant id in the operator's own total.
+  rationale: No record may name that word, so a total of its own could never be reported.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: refused tenants add to one total that the operator's next record carries (TestALossOfATenantThatIsNotATenantIDIsTheOperators, a_loss_of_a_tenant_that_is_not_a_tenant_id_is_the_operators)

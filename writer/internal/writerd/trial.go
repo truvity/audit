@@ -16,6 +16,9 @@ type TrialConfig struct {
 	WorkloadEmitters []string
 	// Documents are the host's documents (ports.go).
 	Documents Documents
+	// ErasedTenants are the tenants whose evidence keys are erased, from the installation's AuditErasure document (record 0048); nil
+	// when the host has no such document. The running writer learns them from the seal host, which reads that document.
+	ErasedTenants map[string]bool
 	// Now is the clock of the time rules; nil means time.Now. The clock is believed: a trial does not ask whether it is
 	// synchronised, so that a message too old is refused on every machine.
 	Now func() time.Time
@@ -46,7 +49,7 @@ func NewTrial(ctx context.Context, cfg TrialConfig) (*Trial, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: Config{Scope: cfg.Scope, Project: cfg.Project, Documents: cfg.Documents}, docs: cfg.Documents, workloadEmitters: workload}
+	s := &Server{cfg: Config{Scope: cfg.Scope, Project: cfg.Project, Documents: cfg.Documents}, docs: cfg.Documents, workloadEmitters: workload, erased: cfg.ErasedTenants}
 	if err := s.readDocuments(ctx); err != nil {
 		return nil, err
 	}

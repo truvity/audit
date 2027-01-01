@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/truvity/audit/config"
@@ -77,6 +80,32 @@ func (h *host) openDocuments(ctx context.Context, f flags) (writerd.Documents, e
 		return nil, err
 	}
 	return loaded{l}, nil
+}
+
+// openErased reads the installation's AuditErasure document from the directory of the flags, when it holds one, and returns the
+// tenants whose evidence keys are erased: those whose records the writer refuses (record 0048). given is false when the
+// directory holds no such document. Only try reads it: the running writer learns it from the seal host.
+func (h *host) openErased(ctx context.Context, f flags) (erased map[string]bool, given bool, err error) {
+	// The loader has no set of nothing, so a directory without the document is not given to it.
+	if _, err := os.Stat(filepath.Join(f.configDir, config.KindAuditErasure.Name()+".json")); errors.Is(err, fs.ErrNotExist) {
+		return nil, false, nil
+	}
+	src, stop, err := config.OpenSource(config.SourceOptions{ConfigDir: f.configDir})
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", errUsage, err)
+	}
+	h.closers = append(h.closers, stop)
+	l, err := config.New(ctx, config.Options{Source: src, Scope: f.scope, Kinds: []config.Kind{config.KindAuditErasure}})
+	if err != nil {
+		return nil, false, err
+	}
+	erased = map[string]bool{}
+	for _, t := range l.Current().AuditErasure().GetTenants() {
+		if t.GetEvidence() != "" {
+			erased[t.GetTenant()] = true
+		}
+	}
+	return erased, true, nil
 }
 
 // loaded is the writer's Documents over the set in force of a loader.

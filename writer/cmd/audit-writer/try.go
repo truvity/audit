@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -45,6 +46,9 @@ const (
 
 // notChecked is what a trial cannot know.
 var notChecked = []string{"repeats", "the sealing", "the queue", "the settings of the deployed driver"}
+
+// erasedNotChecked is not checked either when the directory holds no AuditErasure document.
+const erasedNotChecked = "erased tenants"
 
 type tryFlags struct {
 	project, scope, configDir string
@@ -112,6 +116,8 @@ type report struct {
 	out                         io.Writer
 	json                        bool
 	passed, refused, unreadable int
+	// erasedChecked says that the run has the AuditErasure document.
+	erasedChecked bool
 }
 
 func (r *report) object(v any) {
@@ -147,6 +153,10 @@ func (r *report) answer(a tryAnswer) {
 
 // summary writes the end of a run; failures is empty when the run passed.
 func (r *report) summary(failures []string) {
+	notChecked := slices.Clone(notChecked)
+	if !r.erasedChecked {
+		notChecked = append(notChecked, erasedNotChecked)
+	}
 	s := trySummary{Summary: true, Result: "passed", Failures: failures, Passed: r.passed, Refused: r.refused,
 		Unreadable: r.unreadable, NotChecked: notChecked, Note: nothingStored}
 	if len(failures) > 0 {
@@ -185,7 +195,14 @@ func runTry(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		r.summary([]string{"the configuration documents did not load: " + err.Error()})
 		return exitUnloaded
 	}
-	trial, err = writerd.NewTrial(ctx, writerd.TrialConfig{Project: f.project, Scope: f.scope, WorkloadEmitters: f.workloadEmitters, Documents: docs})
+	erased, given, err := h.openErased(ctx, flags{scope: f.scope, configDir: f.configDir})
+	if err != nil {
+		r.summary([]string{"the configuration documents did not load: " + err.Error()})
+		return exitUnloaded
+	}
+	r.erasedChecked = given
+	trial, err = writerd.NewTrial(ctx, writerd.TrialConfig{Project: f.project, Scope: f.scope, WorkloadEmitters: f.workloadEmitters,
+		Documents: docs, ErasedTenants: erased})
 	if err != nil {
 		// A document that the loader takes and the writer does not, or a workload emitter of another form or scope.
 		r.summary([]string{"a writer would not start on these settings: " + err.Error()})

@@ -121,7 +121,7 @@ func TestPseudonymComesFromTheTenantsPseudonymKey(t *testing.T) {
 		t.Fatalf("Mac calls = %d", len(keys.reqs))
 	}
 	m := keys.reqs[0]
-	wantInput := pseudonymInput("dev", Subject{Tenant: "acme", Kind: "person", Value: "person-123"})
+	wantInput := PseudonymInput("dev", "acme", "person", "person-123")
 	if m.Purpose != "pseudonym" || m.Tenant != "acme" || m.Label != testLabel || !bytes.Equal(m.Input, wantInput) || m.Epoch != "202611" {
 		t.Errorf("Mac request = %v", m)
 	}
@@ -208,7 +208,7 @@ func TestAnExternalActorIsRecordedUnderAKeyedPseudonym(t *testing.T) {
 			}
 			// Computed here from the key and the input of record 0011: p1.<epoch>.<first 128 bits of HMAC-SHA384>.
 			h := hmac.New(sha512.New384, keyA)
-			h.Write(pseudonymInput("dev", s))
+			h.Write(PseudonymInput("dev", s.Tenant, s.Kind, s.Value))
 			if want := "p1.202611." + base64.RawURLEncoding.EncodeToString(h.Sum(nil)[:16]); got != want {
 				t.Errorf("user.uid = %q, want %q", got, want)
 			}

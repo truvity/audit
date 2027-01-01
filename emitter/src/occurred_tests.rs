@@ -127,6 +127,7 @@ pub(crate) fn event(message_id: &str, occurred_at_ms: Option<i64>) -> Event {
             tenant: "acme".into(),
             kind: "person".into(),
             value: "person-1".into(),
+            pseudonym: String::new(),
         }),
         message_id: (!message_id.is_empty()).then(|| message_id.into()),
         occurred_at: occurred_at_ms

@@ -3,8 +3,6 @@ package emitter
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -57,8 +55,6 @@ const (
 	// PseudonymPurpose is the purpose of the key a pseudonym is made under (record 0011, "The purposes audit declares"):
 	// MacRequest.Purpose of every request.
 	PseudonymPurpose = "pseudonym"
-	// pseudonymBytes is how much of the MAC a pseudonym keeps: the first 128 bits (record 0011, "Pseudonyms").
-	pseudonymBytes = 16
 )
 
 // Status is OCSF's status_id.
@@ -80,7 +76,8 @@ type Action struct {
 	ActivityName string
 }
 
-// Subject is the person or external actor an event concerns.
+// Subject is the person or external actor an event concerns. It carries either Value or Pseudonym, never both and never
+// none (refused with invalid_argument, reason `schema`, path `subject`).
 type Subject struct {
 	Tenant string // the tenant whose pseudonym key is used
 	// Kind is the kind of identity (record 0011, "Pseudonyms"), e.g. "person", "workload" or "client". It is part of the
@@ -90,6 +87,13 @@ type Subject struct {
 	// identity with no assigned subject; the workload id or client id of a workload or client; a product's
 	// own subject id for a person of a product. The emitter turns it into a pseudonym and never sends it.
 	Value string
+	// Pseudonym is a ready pseudonym in place of Value, for a product that holds a pseudonym key of its own (record 0054):
+	// p1.<YYYYMM>.<22 characters>, as PseudonymInput and FormatPseudonym make it. It is written into the record as it is, the
+	// Mac is not asked and no Pseudonyms need be configured. Its month, in UTC, is that of the record's time, with two minutes
+	// of tolerance at the edge of a month; with Event.OriginalID it may also be that of the old id's time. Anything else is
+	// refused (invalid_argument, reason `schema`, path `subject.pseudonym`). Tenant and Kind are held to their rules as with
+	// Value. The emitter checks the form and the month, not that the key is the right one.
+	Pseudonym string
 }
 
 // Decision is the outcome of a policy decision: OCSF's security_control action_id.
@@ -184,7 +188,8 @@ type Event struct {
 	// SubjectBestEffort says the record is worth more than the name of its subject: when the Mac cannot make the pseudonym,
 	// the record is written as if it had no subject (user.uid `unknown` in an Authentication), and one warning says so. It is
 	// for a refusal, which is audited whatever else fails (record 0005); a fact that must name its subject leaves it false and fails
-	// when the pseudonym cannot be made.
+	// when the pseudonym cannot be made. It changes nothing for a ready Subject.Pseudonym: no Mac is asked, and one of the
+	// wrong form or month is refused like any other wrong member.
 	SubjectBestEffort bool
 	// Usage is the usage part (records 0006 and 0007): the measurements of the action, built into usage events under the
 	// record's message id, for the outcomes their meters record. nil for an action that used nothing. Only EmitRequired and
@@ -282,8 +287,8 @@ type Config struct {
 	// Transport is the client of atoom's transport port, for example
 	// transportv1alpha1connect.NewTransportServiceClient(hc, url, call.ClientOptions()...) over the emit socket. Required.
 	Transport transportv1alpha1connect.TransportServiceClient
-	// Pseudonyms says how pseudonyms are made; nil for a component that never names a subject, which then cannot send a
-	// Subject.
+	// Pseudonyms says how pseudonyms are made; nil for a component that never names a subject by its identifier, which then
+	// cannot send a Subject with a Value (a ready Subject.Pseudonym needs none).
 	Pseudonyms *Pseudonyms
 	// Correlation reads the correlation id of the call being served from the context, for metadata.correlation_uid; nil is
 	// atoom's call.CorrelationID. A product whose server keeps the call elsewhere gives its own. An id that is not 1 to 64
@@ -623,7 +628,7 @@ type RecordInput struct {
 	UID                                string // metadata.uid, a UUIDv7
 	TimeMS                             int64  // time, in Unix milliseconds; Event.OccurredAt is not read here
 	Correlation                        string // metadata.correlation_uid; "" for none. Event.CorrelationID, when set, is it instead
-	Pseudonym                          string // the pseudonym of the event's subject; "" for none
+	Pseudonym                          string // the pseudonym of the event's subject; "" for none. Event.Subject.Pseudonym, when set, is it instead
 	Event                              Event
 }
 
@@ -636,6 +641,11 @@ func BuildRecord(in RecordInput) ([]byte, error) {
 	}
 	if in.Event.OriginalID != "" {
 		if err := CheckOriginalID(in.Event.OriginalID, in.UID); err != nil {
+			return nil, err
+		}
+	}
+	if s := in.Event.Subject; s != nil && s.Pseudonym != "" {
+		if err := checkPseudonymMonth(s.Pseudonym, in.TimeMS, in.Event.OriginalID); err != nil {
 			return nil, err
 		}
 	}
@@ -711,7 +721,14 @@ func (e *Emitter) build(ctx context.Context, ev Event, note lostNote) ([]byte, s
 		}
 	}
 	var pseudonym string
-	if ev.Subject != nil {
+	switch {
+	case ev.Subject == nil:
+	case ev.Subject.Pseudonym != "":
+		// Record 0054: a ready pseudonym is written as it is (buildRecord), and the Mac is not asked.
+		if err := checkPseudonymMonth(ev.Subject.Pseudonym, t.UnixMilli(), ev.OriginalID); err != nil {
+			return nil, "", lostNote{}, nil, err
+		}
+	default:
 		p, err := e.pseudonym(ctx, *ev.Subject, t)
 		switch {
 		case err == nil:
@@ -788,37 +805,22 @@ func validCorrelation(id string) bool {
 }
 
 // pseudonym asks the Mac for the keyed hash of the subject under the tenant's pseudonym key, with the epoch of the
-// record's month, and formats it by record 0011, "Pseudonyms": p1.<YYYYMM>.<first 128 bits, base64url, no padding>.
+// record's month, and formats it (PseudonymInput, FormatPseudonym).
 func (e *Emitter) pseudonym(ctx context.Context, s Subject, t time.Time) (string, error) {
 	p := e.cfg.Pseudonyms
 	if p == nil {
 		// Never fall back to the raw subject.
 		return "", refusal.New(connect.CodeFailedPrecondition, "keys", "subject")
 	}
-	epoch := t.UTC().Format("200601")
+	epoch := epochOf(t.UnixMilli())
 	mac, err := p.Mac.Mac(ctx, MacRequest{
 		Purpose: PseudonymPurpose, Tenant: s.Tenant, Label: p.Label,
-		Input: pseudonymInput(e.cfg.Scope, s), Epoch: epoch,
+		Input: PseudonymInput(e.cfg.Scope, s.Tenant, s.Kind, s.Value), Epoch: epoch,
 	})
 	if err != nil {
 		return "", fmt.Errorf("audit: pseudonym: %w", err)
 	}
-	if len(mac) < pseudonymBytes {
-		return "", refusal.New(connect.CodeInternal, "schema", "subject")
-	}
-	return "p1." + epoch + "." + base64.RawURLEncoding.EncodeToString(mac[:pseudonymBytes]), nil
-}
-
-// pseudonymInput is the Mac input of a pseudonym (record 0011, "Pseudonyms"): the scope, the tenant, the kind of identity
-// and its identifier, each with a 4-byte big-endian length in front. The label is the request's own, which the host binds
-// in. The length prefixes make the parts unambiguous: ("ab","c") and ("a","bc") differ.
-func pseudonymInput(scope string, s Subject) []byte {
-	var b []byte
-	for _, part := range []string{scope, s.Tenant, s.Kind, s.Value} {
-		b = binary.BigEndian.AppendUint32(b, uint32(len(part))) //nolint:gosec // every part is at most StringMax bytes
-		b = append(b, part...)
-	}
-	return b
+	return FormatPseudonym(epoch, mac)
 }
 
 func bound(s, path string) error {
@@ -882,15 +884,16 @@ func validateEvent(ev Event, product string) error {
 		return refuseForm("schema", "tenant", "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'")
 	}
 	if s := ev.Subject; s != nil {
-		if s.Value == "" {
-			return refusal.New(connect.CodeInvalidArgument, "schema", "subject.value")
+		// Record 0054: the identifier or a ready pseudonym, never both and never none.
+		if (s.Value == "") == (s.Pseudonym == "") {
+			return refusal.New(connect.CodeInvalidArgument, "schema", "subject")
 		}
 		if s.Kind == "" {
 			return refusal.New(connect.CodeInvalidArgument, "schema", "subject.kind")
 		}
 		// The subject is hashed and never sent, so an e-mail address is a fine subject; its size is still bounded.
 		for _, f := range []struct{ v, path string }{
-			{s.Value, "subject.value"}, {s.Tenant, "subject.tenant"}, {s.Kind, "subject.kind"},
+			{s.Value, "subject.value"}, {s.Tenant, "subject.tenant"}, {s.Kind, "subject.kind"}, {s.Pseudonym, "subject.pseudonym"},
 		} {
 			if err := bound(f.v, f.path); err != nil {
 				return err
@@ -899,6 +902,9 @@ func validateEvent(ev Event, product string) error {
 		if !validTenant(s.Tenant) {
 			// The Mac makes a key for the tenant at its first use.
 			return refuseForm("schema", "subject.tenant", "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'")
+		}
+		if s.Pseudonym != "" && !validPseudonym(s.Pseudonym) {
+			return refusePseudonym()
 		}
 	}
 	if p := ev.Policy; p != nil {
@@ -1164,6 +1170,9 @@ func buildRecord(in recordInput) ([]byte, error) {
 	}
 	if in.ev.StatusCode != "" {
 		rec["status_code"] = in.ev.StatusCode
+	}
+	if s := in.ev.Subject; s != nil && s.Pseudonym != "" {
+		in.pseudonym = s.Pseudonym // the caller's own, checked already (record 0054)
 	}
 	switch {
 	case in.pseudonym != "" && a.ClassUID == classAPIActivity:

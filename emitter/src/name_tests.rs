@@ -267,6 +267,7 @@ async fn a_call_refuses_a_tenant_that_is_not_a_tenant_id() {
             tenant: tenant.clone(),
             kind: "user".into(),
             value: "someone".into(),
+            pseudonym: String::new(),
         });
         let err = validate_event(&ev, "example").unwrap_err();
         refused(&err, "schema", "subject.tenant", form, &tenant);
@@ -277,6 +278,7 @@ async fn a_call_refuses_a_tenant_that_is_not_a_tenant_id() {
             tenant,
             kind: "user".into(),
             value: "someone".into(),
+            pseudonym: String::new(),
         });
         validate_event(&ev, "example").unwrap();
     }

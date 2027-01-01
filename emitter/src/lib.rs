@@ -10,7 +10,8 @@
 //!
 //! A person is never named in a record. The emitter asks the [`Mac`] under the tenant's
 //! `pseudonym` key before the record leaves the process (record 0011, "Pseudonyms"), so a
-//! [`Subject`] becomes `p1.<YYYYMM>.<first 128 bits of the MAC>`.
+//! [`Subject`] becomes `p1.<YYYYMM>.<first 128 bits of the MAC>`. A caller that holds a pseudonym key of its own gives the
+//! pseudonym itself instead ([`Subject::pseudonym`], record 0054).
 //!
 //! [`Emitter::emit`] hands the message over and returns; [`Emitter::emit_blocking`] returns only
 //! when the transport says the message is durable (record 0002, "The transport"). Delivery is at
@@ -48,6 +49,7 @@ mod lost;
 mod names;
 mod original;
 mod policy;
+mod pseudonym;
 mod record;
 mod refusal_kind;
 mod table;
@@ -64,8 +66,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use atoom_common::refusal::new as refusal;
 use atoom_transport::atoom::transport::v1alpha1::{EmitRequest, Message, TransportServiceClient};
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use connectrpc::ConnectError;
 use connectrpc::client::{ClientConfig, ClientTransport};
 use connectrpc::error::ErrorCode;
@@ -74,6 +74,7 @@ use serde_json::{Map, Value};
 pub use canonical::canonical;
 pub use names::sender_name;
 pub use policy::{POLICY_VERSION, check_policy, max_cost, valid_release};
+pub use pseudonym::{format_pseudonym, pseudonym_input};
 pub use record::{USER_TYPE_WORKLOAD, WORKLOAD_NAME_MAX, is_canonical_workload_name};
 pub use refusal_kind::{RefusalKind, refusal_kind};
 pub use table::{Activity, DEFS_NAME, Row, Table, check_documents};
@@ -154,7 +155,6 @@ pub const RECORD_MAX: usize = 16 << 10;
 
 /// The purpose of the key a pseudonym is made under (record 0011, "The purposes audit declares").
 pub const PSEUDONYM_PURPOSE: &str = "pseudonym";
-const PSEUDONYM_BYTES: usize = 16;
 
 /// OCSF's `status_id`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -181,7 +181,8 @@ pub struct Action {
     pub activity_name: String,
 }
 
-/// The person or external actor an event concerns.
+/// The person or external actor an event concerns. It carries either `value` or `pseudonym`, never both and never none
+/// (`invalid_argument`, reason `schema`, path `subject`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Subject {
     /// The tenant whose pseudonym key is used.
@@ -195,6 +196,13 @@ pub struct Subject {
     /// or client; a product's own stable subject id for a person of a product. The emitter turns it
     /// into a pseudonym and never sends it.
     pub value: String,
+    /// A ready pseudonym in place of `value`, for a product that holds a pseudonym key of its own (record 0054):
+    /// `p1.<YYYYMM>.<22 characters>`, as [`pseudonym_input`] and [`format_pseudonym`] make it. It is written into the record as
+    /// it is, the [`Mac`] is not asked and no [`Pseudonyms`] need be configured. Its month, in UTC, is that of the record's time,
+    /// with two minutes of tolerance at the edge of a month; with [`Event::original_id`] it may also be that of the old id's
+    /// time. Anything else is refused (`invalid_argument`, reason `schema`, path `subject.pseudonym`). `tenant` and `kind` are
+    /// held to their rules as with `value`. The emitter checks the form and the month, not that the key is the right one.
+    pub pseudonym: String,
 }
 
 /// The outcome of a policy decision: OCSF's `security_control` `action_id`.
@@ -320,7 +328,8 @@ pub struct Event {
     /// Says the record is worth more than the name of its subject: when the [`Mac`] cannot make the pseudonym, the record
     /// is written as if it had no subject (`user.uid` `unknown` in an Authentication), and one warning says so. It is for a
     /// refusal, which is audited whatever else fails (record 0005); a fact that must name its subject leaves it `false` and
-    /// fails when the pseudonym cannot be made.
+    /// fails when the pseudonym cannot be made. It changes nothing for a ready [`Subject::pseudonym`]: no `Mac` is asked, and
+    /// one of the wrong form or month is refused like any other wrong member.
     pub subject_best_effort: bool,
     /// The usage part (records 0006 and 0007): the measurements of the action, built into usage events under the record's
     /// message id, for the outcomes their meters record. `None` for an action that used nothing. Only
@@ -445,8 +454,8 @@ pub struct Config {
     /// The emit socket of atoom's transport port. It is dialled at the first call, with
     /// `atoom_socket::dial`, unless [`Emitter::with_transport`] gives another client transport.
     pub transport_socket: PathBuf,
-    /// How pseudonyms are made; `None` for a component that never names a subject, which then
-    /// cannot send a [`Subject`].
+    /// How pseudonyms are made; `None` for a component that never names a subject by its identifier, which then cannot send a
+    /// [`Subject`] with a `value` (a ready [`Subject::pseudonym`] needs none).
     pub pseudonyms: Option<Pseudonyms>,
     /// The correlation id of the call being served, read when an event gives none; `None` is
     /// `atoom_socket::call::correlation`. A product whose server keeps the call elsewhere gives its
@@ -1050,6 +1059,11 @@ impl Emitter {
             original::check_original_id(original, message_ms.unwrap_or(time_ms))?;
         }
         let pseudonym = match &ev.subject {
+            // Record 0054: a ready pseudonym is written as it is (`build_record`), and the Mac is not asked.
+            Some(s) if !s.pseudonym.is_empty() => {
+                pseudonym::check_pseudonym_month(&s.pseudonym, time_ms, ev.original_id.as_deref())?;
+                None
+            }
             Some(s) => match self.pseudonym(s, time_ms).await {
                 Ok(p) => Some(p),
                 Err(_) if ev.subject_best_effort => {
@@ -1108,8 +1122,7 @@ impl Emitter {
     }
 
     /// Asks the [`Mac`] for the keyed hash of the subject under the tenant's `pseudonym` key, with
-    /// the epoch of the record's month, and formats it by record 0011, "Pseudonyms":
-    /// `p1.<YYYYMM>.<first 128 bits, base64url, no padding>`.
+    /// the epoch of the record's month, and formats it ([`pseudonym_input`], [`format_pseudonym`]).
     async fn pseudonym(&self, s: &Subject, time_ms: i64) -> Result<String> {
         let Some(p) = &self.pseudonyms else {
             // Never fall back to the raw subject.
@@ -1122,37 +1135,12 @@ impl Emitter {
                 purpose: PSEUDONYM_PURPOSE.into(),
                 tenant: s.tenant.clone(),
                 label: p.label.clone(),
-                input: pseudonym_input(&self.scope, s),
+                input: pseudonym_input(&self.scope, &s.tenant, &s.kind, &s.value),
                 epoch: epoch.clone(),
             })
             .await?;
-        if mac.len() < PSEUDONYM_BYTES {
-            return Err(refusal(ErrorCode::Internal, "schema", "subject"));
-        }
-        Ok(format_pseudonym(&epoch, &mac))
+        format_pseudonym(&epoch, &mac)
     }
-}
-
-/// The `Mac` input of a pseudonym (record 0011, "Pseudonyms"): the scope, the tenant, the kind of
-/// identity and its identifier, each with a 4-byte big-endian length in front. The label is the
-/// request's own, which the host binds in. The length prefixes make the parts unambiguous:
-/// ("ab","c") and ("a","bc") differ.
-pub(crate) fn pseudonym_input(scope: &str, s: &Subject) -> Vec<u8> {
-    let mut b = Vec::new();
-    for part in [scope, &s.tenant, &s.kind, &s.value] {
-        // Every part is at most STRING_MAX bytes (checked before this is called).
-        b.extend_from_slice(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_be_bytes());
-        b.extend_from_slice(part.as_bytes());
-    }
-    b
-}
-
-/// `p1.<epoch>.<first 128 bits of the MAC, base64url, no padding>`; `mac` holds at least 16 bytes.
-fn format_pseudonym(epoch: &str, mac: &[u8]) -> String {
-    format!(
-        "p1.{epoch}.{}",
-        URL_SAFE_NO_PAD.encode(&mac[..PSEUDONYM_BYTES])
-    )
 }
 
 #[cfg(test)]
@@ -1165,6 +1153,8 @@ mod name_tests;
 mod occurred_tests;
 #[cfg(test)]
 mod original_tests;
+#[cfg(test)]
+mod pseudonym_tests;
 #[cfg(test)]
 mod refusal_kind_tests;
 #[cfg(test)]

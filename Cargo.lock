@@ -120,6 +120,7 @@ dependencies = [
  "jsonschema",
  "proptest",
  "regex",
+ "ring",
  "rustix",
  "serde_json",
  "serde_json_canonicalizer",

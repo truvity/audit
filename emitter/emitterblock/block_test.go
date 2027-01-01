@@ -77,6 +77,43 @@ func TestKitInProcess(t *testing.T) {
 	}
 }
 
+// A block over an emitter with no pseudonym key host serves a caller that brings its own pseudonym (record 0054).
+//
+// verifies: REQ-AUDIT-404
+func TestABlockWithoutAKeyHostTakesAReadyPseudonym(t *testing.T) {
+	sink := &conformance.Sink{}
+	cfg, err := conformance.Config(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Pseudonyms = nil
+	e, err := emitter.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := emitterblock.New(emitterblock.Options{Emitter: e, Rules: emitterblock.AllowAll()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := inProcess(t, b, sink)
+	const ready = "p1.202612.AAECAwQFBgcICQoLDA0ODw"
+	ev := &pb.Event{
+		Action: &pb.Action{Name: conformance.ActionAuth, ClassUid: 3002, ActivityId: 1}, Status: pb.Status_STATUS_SUCCESS,
+		Subject: &pb.Subject{Kind: "person", Pseudonym: ready},
+	}
+	if _, err := target.Client.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: ev})); err != nil {
+		t.Fatal(err)
+	}
+	if sent := sink.Take(); len(sent) != 1 || !bytes.Contains(sent[0].Payload, []byte(ready)) {
+		t.Fatalf("sent %d messages", len(sent))
+	}
+	ev.Subject = &pb.Subject{Kind: "person", Value: "user-1"}
+	_, err = target.Client.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: ev}))
+	if r, _ := refusal.Reason(err); connect.CodeOf(err) != connect.CodeFailedPrecondition || r != "keys" {
+		t.Fatalf("a value without a key host: %v", err)
+	}
+}
+
 // A service that reads JSON with atoom's codec drops the names it does not know before any check of the message: the kit fails it in
 // JSON and passes nothing of it by, although the binary form is refused as it should be.
 //

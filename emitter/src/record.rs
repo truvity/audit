@@ -6,6 +6,7 @@ use crate::caller_lost::CALLER_LOST_KEY;
 use crate::canonical::{MAX_DEPTH, MAX_SAFE_INT, canonical, invalid};
 use crate::names::{RELEASE_FORM, refuse_form, sender_name, valid_tenant};
 use crate::original::ORIGINAL_ID_KEY;
+use crate::pseudonym::{refuse_pseudonym, valid_pseudonym};
 use crate::{Decision, Event, LostNote, OCSF_VERSION, RECORD_MAX, Result, STRING_MAX};
 
 /// The member of the product object, `unmapped.<product>`, that carries the loss note:
@@ -223,8 +224,9 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
         ));
     }
     if let Some(s) = &ev.subject {
-        if s.value.is_empty() {
-            return Err(invalid("schema", "subject.value"));
+        // Record 0054: the identifier or a ready pseudonym, never both and never none.
+        if s.value.is_empty() == s.pseudonym.is_empty() {
+            return Err(invalid("schema", "subject"));
         }
         // The subject is hashed and never sent, so an e-mail address is a fine subject.
         if s.kind.is_empty() {
@@ -233,6 +235,7 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
         bound(&s.value, "subject.value")?;
         bound(&s.tenant, "subject.tenant")?;
         bound(&s.kind, "subject.kind")?;
+        bound(&s.pseudonym, "subject.pseudonym")?;
         if !valid_tenant(&s.tenant) {
             // The Mac makes a key for the tenant at its first use.
             return Err(refuse_form(
@@ -240,6 +243,9 @@ pub(crate) fn validate_event(ev: &Event, product: &str) -> Result<()> {
                 "subject.tenant",
                 "tenant must be empty or a tenant id: 1 to 128 of a-z, 0-9, '.', '_' or '-', and not '.', '..' or '-'",
             ));
+        }
+        if !s.pseudonym.is_empty() && !valid_pseudonym(&s.pseudonym) {
+            return Err(refuse_pseudonym());
         }
     }
     if let Some(p) = &ev.policy {
@@ -431,7 +437,13 @@ pub(crate) fn build_record(inp: &RecordInput<'_>) -> Result<Vec<u8>> {
     if !ev.status_code.is_empty() {
         rec["status_code"] = json!(ev.status_code);
     }
-    if let Some(p) = inp.pseudonym.filter(|p| !p.is_empty()) {
+    // A ready pseudonym of the caller's own, checked already, is written as it is (record 0054).
+    let own = ev.subject.as_ref().map(|s| s.pseudonym.as_str());
+    if let Some(p) = own
+        .filter(|p| !p.is_empty())
+        .or(inp.pseudonym)
+        .filter(|p| !p.is_empty())
+    {
         if a.class_uid == CLASS_API_ACTIVITY {
             // OCSF gives API Activity no user: the person or client a call concerns is the resource of the call, with the kind
             // of identity as its type.

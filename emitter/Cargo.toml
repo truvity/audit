@@ -27,6 +27,8 @@ tracing = "0.1"
 [dev-dependencies]
 anyhow = "1"
 proptest = "1"
+# HMAC-SHA384 for the shared pseudonym vectors; already in the lock.
+ring = "0.17"
 rustix = { version = "1", features = ["rand", "process"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

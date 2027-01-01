@@ -29,6 +29,17 @@ groups:
           description: 'The writer refused {{ $value }} message(s) in the last 15 minutes and kept each whole in quarantine. They are not in the log, and the product was told that its call succeeded. One is enough: find the cause before more follow.'
           runbook: docs/runbooks/handle-quarantine.md
 
+      # The line is the NATS driver's, in the writer's process (atoom's transport/nats): the message has no sender header or bytes
+      # the driver cannot read. The driver ends it before the writer sees it, so this line is its only trace.
+      - alert: AuditStreamMessageDropped
+        expr: '_time:15m "NATS: a message the driver did not write is terminated" | stats count() as dropped | filter dropped:>0'
+        labels:
+          severity: critical
+        annotations:
+          summary: 'a message on the audit stream was not written by a transport driver and was dropped'
+          description: 'it is in neither the log nor the quarantine, find who may publish on the stream'
+          runbook: docs/runbooks/handle-quarantine.md
+
       - alert: AuditWriterLosesLease
         expr: '_time:1h "this replica lost the lease: it stops writing" | stats count() as lost | filter lost:>=3'
         labels:

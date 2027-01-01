@@ -32,7 +32,7 @@ A program holds a client of the contract: the generated one alone, or a thin wra
 | Server | For whom | State |
 |---|---|---|
 | **`audit-receiver`,** over the network | Every product. The normal way | Planned |
-| **The same server inside the program's own process,** over a connection in memory | A program that the receiver needs for its own work, such as the host of the keys, because the two would wait for each other. An installation with no place for a service that runs all the time, such as a function or a single host | Planned with the first program that needs it. In Go the handler exists ([0040](0040-the-emitter-is-a-block.md)). In Rust the emitter exists, and the handler over it is new work. This is a lasting, supported shape, and no step on the way to the receiver. The program may hand the server any transport of its own, for example one that writes to standard output during local development |
+| **The same server inside the program's own process,** over a connection in memory | A program that the receiver needs for its own work, such as the host of the keys, because the two would wait for each other. An installation with no place for a service that runs all the time, such as a function or a single host | Planned with the first program that needs it. In Go the handler exists ([0040](0040-the-emitter-is-a-block.md)). In Rust the emitter exists, and the handler over it is new work. This is a lasting, supported shape, and no step on the way to the receiver. The program may hand the server any transport of its own, for example one that writes to standard output during local development. Such a transport holds nothing durably, so it is for development only. |
 | **A server in memory that writes each event to the program's own log output** | A program that has no audit log at all and wants the same calls | Possible, not planned. Such a program may also log directly |
 
 - **With the server inside, a program is still rebuilt for our changes,** and it holds the login of the queue, or writes to a spool. It gains the one contract, and may move to the receiver later by a setting.
@@ -136,7 +136,7 @@ This is the hardest part. Today the release is fixed when the emitter starts (`C
 
 ### Facts lost while the receiver cannot be reached
 
-- **The product counts them,** for each tenant, as [0005](0005-the-security-class.md) says for an emitter. `caller_lost` counts every best-effort fact that the caller lost before a call (for example because it could not make the pseudonym) or without an answer. What the receiver answered is still the receiver's to count.
+- **The product counts them,** for each tenant, as [0005](0005-the-security-class.md) says for an emitter. `caller_lost` counts every best-effort fact that the caller lost before a call or without an answer. What the receiver answered is still the receiver's to count.
 - **The receiver counts its own losses for each component and tenant,** and each copy for itself. A product without tenants therefore sees one total for the whole component.
 - **It reports the total in a new field,** `caller_lost` of `Event`: process, total and since. The record holds it as a member of that name beside `lost`. The writer takes it before a receiver sends it. `BuildMessage` refuses it.
 - **A count in the log covers only what reached the receiver.** A product that restarts loses its total, and a product that never gets through reports nothing. A timeout may be counted on both sides.

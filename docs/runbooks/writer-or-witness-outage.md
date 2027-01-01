@@ -59,6 +59,8 @@ Verify: you know whether `audit.emit.lost` moved, and since when. Roll back: non
 
 **The transport is full or absent.** Restore the disk or the queue. Messages the emitters already took are kept. Messages that were refused are lost if best effort, and the counted note says how many.
 
+**The NATS stream is filling or full** (`AuditStreamFilling`, `AuditStreamNearlyFull`). Raise the stream's byte limit (`max_bytes`), in the configuration that made the stream. Do not wait: acknowledged messages stay in the stream until they age out, so a working writer makes no room, and a full stream that discards new messages refuses every one. Verify: the fill ratio falls below 0.7 and emits succeed. Roll back: none needed, a higher limit loses nothing.
+
 **The blob store is unreachable.** The writer cannot make anything durable, so it acknowledges nothing. Emits wait in the transport. Restore the store. Credentials that were refused with 401 or 403 are read again once without a cache, so a rotated credential recovers by itself.
 
 **The writer stopped on a damaged segment.** A segment of remembered ids that the state names is missing or differs. The error names the segment. Restore the object from the bucket's backup or version history. No tool rebuilds a segment from the log yet. The writer stays stopped until the object is back, and the batch it needed is delivered again.

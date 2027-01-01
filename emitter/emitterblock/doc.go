@@ -6,7 +6,8 @@
 // The package is a thin mapping. The emitter's checks, its action table, its counting of lost facts and its transport stay in package
 // emitter: this package turns a request message into the Go value of the same name, asks the host's rules first, calls the emitter's
 // method of the same name, and turns the answer or the error back into a message or a Connect error. It decides nothing, and it holds
-// no record, no key and no queue.
+// no record, no key and no queue. The one thing it refuses itself before the rules is a request that holds a field it does not know
+// (reason unknown_field), in the binary form and in JSON.
 //
 // The host builds the emitter (emitter.New, with its product, release, scope, component, action table and transport) and passes it in.
 // A host that is not in Go loads its action table from a file (LoadTable). The host mounts Handler on a socket behind atoom's socket

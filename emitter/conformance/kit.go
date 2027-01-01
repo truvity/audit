@@ -178,6 +178,11 @@ func (s *Sink) Take() []Sent {
 type Target struct {
 	Client Client
 	Sink   *Sink
+	// HTTP and URL reach the same block as Client does: the HTTP client, and the base URL that a procedure's path follows. With
+	// them the kit writes request bodies itself, for what a generated client cannot send (an unknown JSON name). They are given
+	// together or not at all; without them the kit writes a line "note" for what it did not check.
+	HTTP connect.HTTPClient
+	URL  string
 }
 
 // A Case is one case of the kit.
@@ -194,12 +199,21 @@ type Kit struct {
 	Client Client
 	Sink   *Sink
 	ref    *emitter.Emitter
+	http   connect.HTTPClient
+	url    string
+	notes  []string
 }
+
+// note records what a case did not check: Run writes it under the case's line.
+func (k *Kit) note(what string) { k.notes = append(k.notes, what) }
 
 // Run runs every case against the target and writes one line for each to out. It returns an error if a case failed.
 func Run(ctx context.Context, t Target, out io.Writer) (Result, error) {
 	if t.Client == nil || t.Sink == nil {
 		return Result{}, errors.New("conformance: the target needs a client and the sink of its emitter")
+	}
+	if (t.HTTP == nil) != (t.URL == "") {
+		return Result{}, errors.New("conformance: the target gives an HTTP client and a URL together, or neither")
 	}
 	refSink := &Sink{}
 	cfg, err := Config(refSink)
@@ -210,20 +224,24 @@ func Run(ctx context.Context, t Target, out io.Writer) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	k := &Kit{Client: t.Client, Sink: t.Sink, ref: ref}
+	k := &Kit{Client: t.Client, Sink: t.Sink, ref: ref, http: t.HTTP, url: t.URL}
 	var res Result
 	var failed []error
 	for _, c := range Cases() {
 		res.Cases++
 		t.Sink.Take()
+		k.notes = nil
 		if err := c.Run(ctx, k); err != nil {
 			res.Failed++
 			failed = append(failed, fmt.Errorf("%s: %w", c.Name, err))
 			_, _ = fmt.Fprintf(out, "FAIL %s: %v\n", c.Name, err)
-			continue
+		} else {
+			res.OK++
+			_, _ = fmt.Fprintf(out, "ok   %s\n", c.Name)
 		}
-		res.OK++
-		_, _ = fmt.Fprintf(out, "ok   %s\n", c.Name)
+		for _, n := range k.notes {
+			_, _ = fmt.Fprintf(out, "note %s: %s\n", c.Name, n)
+		}
 	}
 	return res, errors.Join(failed...)
 }

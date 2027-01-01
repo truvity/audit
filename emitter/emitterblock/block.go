@@ -57,11 +57,16 @@ func New(opts Options) (*Block, error) {
 // interceptors here (who is calling goes into the context that Rules sees). The options come after the block's own, which reads at most
 // MaxRequestBytes: connect.WithReadMaxBytes replaces it.
 //
-// The handler reads JSON with atoom's codec (codec.HandlerOptions), so that the refusal of a request it cannot read holds no value of
-// the request: an event can hold personal data, and callers log errors. The block applies codec.HandlerOptions itself: a host does not
-// pass it again in opts, or the reporting interceptor it holds runs twice.
+// A request that holds a field that the contract does not declare, at any depth, is refused (invalid_argument, reason unknown_field)
+// before the host's interceptors and rules, in the binary form and in JSON.
+//
+// The handler reads JSON with the block's own codec, which is atoom's (codec.HandlerOptions) but for that refusal: the error of a
+// request it cannot read holds no value of the request, for an event can hold personal data, and callers log errors. A JSON codec that
+// a host gives in opts does not replace it. The block applies codec.HandlerOptions itself: a host does not pass it again in opts, or
+// the reporting interceptor it holds runs twice.
 func (b *Block) Handler(opts ...connect.HandlerOption) (string, http.Handler) {
-	own := append([]connect.HandlerOption{connect.WithReadMaxBytes(MaxRequestBytes)}, opts...)
+	own := []connect.HandlerOption{connect.WithReadMaxBytes(MaxRequestBytes), connect.WithInterceptors(refuseUnknown())}
+	own = append(append(own, opts...), jsonCodecs()...)
 	return emitterv1alpha1connect.NewEmitterServiceHandler(b, codec.HandlerOptions(own...)...)
 }
 

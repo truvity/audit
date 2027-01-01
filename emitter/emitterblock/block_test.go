@@ -43,10 +43,11 @@ func kitBlock(t *testing.T, rules emitterblock.Rules) (*emitterblock.Block, *con
 	return b, sink
 }
 
-func runKit(t *testing.T, client conformance.Client, sink *conformance.Sink) {
+// runKit runs the kit against a target, which must pass every case, and returns what the kit wrote.
+func runKit(t *testing.T, target conformance.Target) string {
 	t.Helper()
 	var out bytes.Buffer
-	res, err := conformance.Run(context.Background(), conformance.Target{Client: client, Sink: sink}, &out)
+	res, err := conformance.Run(context.Background(), target, &out)
 	t.Log("\n" + out.String())
 	if err != nil {
 		t.Fatal(err)
@@ -54,24 +55,78 @@ func runKit(t *testing.T, client conformance.Client, sink *conformance.Sink) {
 	if res.Cases == 0 || res.OK != res.Cases {
 		t.Fatalf("the kit ran %d cases, %d ok", res.Cases, res.OK)
 	}
+	return out.String()
+}
+
+// inProcess is the kit's target over atoom's in-memory transport, with the HTTP client that reaches the block.
+func inProcess(t *testing.T, b *emitterblock.Block, sink *conformance.Sink, opts ...connect.ClientOption) conformance.Target {
+	t.Helper()
+	hc, stop := socket.InProcess(b.Handler())
+	t.Cleanup(stop)
+	client := emitterv1alpha1connect.NewEmitterServiceClient(hc, "http://audit-emitter", append(call.ClientOptions(), opts...)...)
+	return conformance.Target{Client: client, Sink: sink, HTTP: hc, URL: "http://audit-emitter"}
 }
 
 // TestKitInProcess runs the kit through the block's Connect handler over atoom's in-memory transport.
+//
+// verifies: REQ-AUDIT-354
 func TestKitInProcess(t *testing.T) {
 	b, sink := kitBlock(t, conformance.Rules())
-	client, stop := b.InProcess()
+	if out := runKit(t, inProcess(t, b, sink)); strings.Contains(out, "not checked") {
+		t.Fatalf("the kit left something unchecked:\n%s", out)
+	}
+}
+
+// A service that reads JSON with atoom's codec drops the names it does not know before any check of the message: the kit fails it in
+// JSON and passes nothing of it by, although the binary form is refused as it should be.
+//
+// verifies: REQ-AUDIT-354
+func TestKitFailsAServiceThatDropsJSONNames(t *testing.T) {
+	b, sink := kitBlock(t, conformance.Rules())
+	opts := codec.HandlerOptions(connect.WithInterceptors(emitterblock.RefuseUnknown()))
+	hc, stop := socket.InProcess(emitterv1alpha1connect.NewEmitterServiceHandler(b, opts...))
 	defer stop()
-	runKit(t, client, sink)
+	client := emitterv1alpha1connect.NewEmitterServiceClient(hc, "http://audit-emitter", call.ClientOptions()...)
+	var out bytes.Buffer
+	res, err := conformance.Run(context.Background(),
+		conformance.Target{Client: client, Sink: sink, HTTP: hc, URL: "http://audit-emitter"}, &out)
+	if err == nil || res.Failed != 1 {
+		t.Fatalf("the kit failed %d cases, want the one:\n%s", res.Failed, out.String())
+	}
+	for _, want := range []string{"SendMessage, the request, as json:", "BuildMessage, the event, as json; charset=utf-8:"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the kit does not name %q: %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "as proto") {
+		t.Errorf("the binary form failed too: %v", err)
+	}
+}
+
+// TestKitThroughAClientAlone runs the kit for a host that gives the client only: it passes, and says what it did not check.
+//
+// verifies: REQ-AUDIT-354
+func TestKitThroughAClientAlone(t *testing.T) {
+	for name, opts := range map[string][]connect.ClientOption{"binary": nil, "JSON": {connect.WithProtoJSON()}} {
+		t.Run(name, func(t *testing.T) {
+			b, sink := kitBlock(t, conformance.Rules())
+			client, stop := b.InProcess(opts...)
+			defer stop()
+			out := runKit(t, conformance.Target{Client: client, Sink: sink})
+			if !strings.Contains(out, "note a_field_the_block_does_not_know_is_refused: not checked") {
+				t.Fatalf("the kit does not say what it did not check:\n%s", out)
+			}
+		})
+	}
 }
 
 // TestKitRunsAgain: a second run against the same block passes: the cases hold no state between runs but the emitter's own total of lost
 // facts, which only grows.
 func TestKitRunsAgain(t *testing.T) {
 	b, sink := kitBlock(t, conformance.Rules())
-	client, stop := b.InProcess()
-	defer stop()
-	runKit(t, client, sink)
-	runKit(t, client, sink)
+	target := inProcess(t, b, sink)
+	runKit(t, target)
+	runKit(t, target)
 }
 
 // TestKitOverUnixSocket runs the kit through a UNIX socket, the way a process that is not in Go reaches the block: HTTP/2 without TLS
@@ -91,8 +146,9 @@ func TestKitOverUnixSocket(t *testing.T) {
 	srv := &http.Server{Handler: call.Inherit(mux), Protocols: &protocols, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(l) }()
 	defer func() { _ = srv.Close() }()
-	client := emitterv1alpha1connect.NewEmitterServiceClient(socket.Client(path), "http://audit-emitter", call.ClientOptions()...)
-	runKit(t, client, sink)
+	hc := socket.Client(path)
+	client := emitterv1alpha1connect.NewEmitterServiceClient(hc, "http://audit-emitter", call.ClientOptions()...)
+	runKit(t, conformance.Target{Client: client, Sink: sink, HTTP: hc, URL: "http://audit-emitter"})
 }
 
 func TestNewRefusesIncompleteOptions(t *testing.T) {

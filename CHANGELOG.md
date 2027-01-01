@@ -4,6 +4,10 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
+## Unreleased
+
+- **A new Go module, `receiver`,** which the release tags as `receiver/vX.Y.Z` (record 0052). It is an internal start of `audit-receiver`, its settings and the checks at a start: there is no program and nothing to install.
+
 ## v0.36.0 - 2027-01-02
 
 One version for the whole repository: every library is tagged 0.36.0, changed or not.

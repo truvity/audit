@@ -1,6 +1,6 @@
 # 0050. When a product may use an outbox
 
-Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0006](0006-the-usage-class.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) and [0046](0046-an-event-may-say-when-it-occurred.md) ([which words](#which-words-it-overtakes)). The library and writer part is built (see [Built and planned](#built-and-planned)).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Partly supersedes [0006](0006-the-usage-class.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md) and [0046](0046-an-event-may-say-when-it-occurred.md) ([which words](#which-words-it-overtakes)). The library and writer part is built (see [Built and planned](#built-and-planned)). Partly superseded by [0052](0052-audit-receiver-the-service-every-product-reports-to.md): only a row that is wrong is marked and not tried again, and `original_id` may also name a row whose content a person had to correct.
 
 ## Context
 

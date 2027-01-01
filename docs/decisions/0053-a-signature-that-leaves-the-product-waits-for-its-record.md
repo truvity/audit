@@ -1,0 +1,31 @@
+# 0053. A signature that leaves the product waits for its record
+
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). It makes one exception of [0050](0050-when-a-product-may-use-an-outbox.md) precise and overtakes none of its words.
+
+## Context
+
+- **[0050](0050-when-a-product-may-use-an-outbox.md) keeps "a token signature" out of an outbox,** as [0005](0005-the-security-class.md) does. Neither says which signatures that covers.
+- **Some products sign and store a row about it,** and that row is the only proof that they signed. 0050's rule on where the action lives would let that row wait in an outbox.
+- **A signature cannot be taken back.** Whoever holds it can use it, whether or not the row is ever sent. Somebody who controls the product's database could sign and then delete the row.
+
+## Decision
+
+- **Every signature that somebody outside the product will trust uses the required call,** also when the product stores a row with it. The record is held durably before the signature leaves the product.
+- **When the call fails, the product gives no signature out.**
+- **A signature that stays inside the product** may use the outbox, when 0050's rule allows it.
+
+## Consequences
+
+- Signing stops while the product cannot reach audit. This is the price.
+- A record of a signature that was then not given out is possible, after a lost answer or a crash. The other way round is not.
+
+## Roads not taken
+
+- **The record may follow later, from the row.** Signing goes on while audit is down. But a signature can then exist for a while with no record, and for ever if the row is deleted.
+- **Each product decides for itself.** The log would not say which signatures may be missing.
+
+## Requirement row
+
+| Id | Statement |
+|---|---|
+| REQ-AUDIT-389 | A product MUST hold back a signature that somebody outside it will trust until its audit record is stored durably. |

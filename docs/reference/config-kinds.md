@@ -26,7 +26,7 @@ One document for each project, with one item, `default`.
 | `scope` | The scope's name ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-configuration-before-b7)) | Must equal the writer's scope. The same form as `project`. |
 | `bucket` | The project's blob destination | Required. See below. |
 | `logs` | The logs of the project | At least one. Each `kind` and `id` once. See below. |
-| `products` | The product names the project's writer accepts in `metadata.product.name` | At least one, each once. The writer refuses another. |
+| `products` | Product names. The writer does not read them: it accepts only a `metadata.product.name` equal to `project`, and refuses any other. | At least one, each once. |
 
 `bucket`:
 

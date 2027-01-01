@@ -3944,3 +3944,83 @@ requirements:
   verification:
   - kind: test-vectors
     ref: each value of emitter/vectors/lost-vectors.json is taken or refused at its member against a schema that does not name lost, and the records that follow a lost fact are accepted (TestAClosedSchemaTakesTheLost, TestAValidatorHoldsTheLost, a_closed_schema_takes_the_lost, a_validator_holds_the_lost, TestTheWriterTakesTheLostThatNoSchemaNames)
+- id: REQ-AUDIT-400
+  area: AUDIT
+  statement: A server of the emitter contract MUST refuse a subject that carries both `value` and `pseudonym`, or neither, with `invalid_argument`, reason `schema`, path `subject`.
+  rationale: A subject names a person one way, and never not at all (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the field, both and neither are refused
+- id: REQ-AUDIT-401
+  area: AUDIT
+  statement: A server of the emitter contract MUST refuse a `pseudonym` that is not of the form `p1.<YYYYMM>.<22 characters>`.
+  rationale: Anything else could be the plain identifier (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the field, other forms are refused
+- id: REQ-AUDIT-402
+  area: AUDIT
+  statement: A server of the emitter contract MUST refuse a `pseudonym` whose month is not that of the record's time in UTC, with two minutes of tolerance at its edge, unless REQ-AUDIT-403 allows it.
+  rationale: The month is that of the key, and a stored row sent later keeps the time of its action, so a row made on the last day of a month is good in the next one (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the field, at both edges of a month and with a row sent later
+- id: REQ-AUDIT-403
+  area: AUDIT
+  statement: With `original_id` set, a server of the emitter contract MUST also take a `pseudonym` whose month is that of the old id's time.
+  rationale: A repair has today's time, while its row may hold only the old pseudonym and not the identifier (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the field, a repair in a later month with the old pseudonym is taken
+- id: REQ-AUDIT-404
+  area: AUDIT
+  statement: A server of the emitter contract MUST write a caller's `pseudonym` into the record as it is and ask no pseudonym key host for it.
+  rationale: The key is the product's, so a receiver without a pseudonym key host serves such a caller (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with the field, a server without a key host takes the call and the record holds the same pseudonym
+- id: REQ-AUDIT-405
+  area: AUDIT
+  statement: The thin client MUST have a public function that makes from a scope, tenant, kind and identifier the same pseudonym as audit's library under the same key.
+  rationale: A product that made its pseudonyms with audit's library then makes the same ones (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the thin client, the function and the library pass the same file of test values
+- id: REQ-AUDIT-406
+  area: AUDIT
+  statement: audit MUST publish a file of test values, from identifier to pseudonym, that holds the pseudonyms its library makes.
+  rationale: The way to make a pseudonym is public, so that a product can prove its own (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: test-vectors
+    ref: planned with the file, which the library's tests read
+- id: REQ-AUDIT-407
+  area: AUDIT
+  statement: '`audit-receiver` MUST show its scope on its health port.'
+  rationale: The scope is part of the input of the keyed hash, and the caller's scope must be the receiver's (record 0054).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: planned with audit-receiver, the health port names the scope

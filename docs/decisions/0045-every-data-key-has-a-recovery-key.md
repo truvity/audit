@@ -1,6 +1,6 @@
 # 0045. Every data key has a recovery key before the first production record
 
-Status: accepted, 2026-12-31 (the owner's decision, 2026-12-31). Partly supersedes [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the road not taken "Wraps for several recipients". Not built yet. Partly superseded by [0048](0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md): its open question about what a restore brings back is closed.
+Status: accepted, 2026-12-31 (the owner's decision, 2026-12-31). Partly supersedes [0032](0032-an-installation-pins-a-config-publisher-and-an-owner-co-signing-key-and-shares-one-wrapping-key.md): the road not taken "Wraps for several recipients". Partly built: the seal host's setting for recovery keys, what it says at its start, and the command that prints the wrapping public key; see [Built and planned](#built-and-planned). Partly superseded by [0048](0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md): its open question about what a restore brings back is closed.
 
 ## Context
 

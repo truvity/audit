@@ -1,6 +1,6 @@
 # seal
 
-`audit-seal`, audit's host of atoom's [`seal` block](https://atoom.id/blocks/seal) ([0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). It links the block with a key driver and a store driver in its process and serves the seal port. It holds keys and writes no log. One seal host serves one installation: the projects of one scope in one environment, each with its own writer ([0047](../docs/decisions/0047-the-products-of-one-scope-share-a-seal-host-and-a-reader.md)). The writer's process never holds a key that opens what it wrote ([0002](../docs/decisions/0002-pieces-and-holders.md), [0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md)).
+`audit-seal`, audit's host of atoom's [`seal` block](https://atoom.id/blocks/seal) ([0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). It links the block with a key driver and a store driver in its process and serves the seal port. The host holds keys and writes no log; the same binary has two [commands for an operator](#the-operators-commands), which are no service. One seal host serves one installation: the projects of one scope in one environment, each with its own writer ([0047](../docs/decisions/0047-the-products-of-one-scope-share-a-seal-host-and-a-reader.md)). The writer's process never holds a key that opens what it wrote ([0002](../docs/decisions/0002-pieces-and-holders.md), [0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md)).
 
 It serves the seal port in one of two ways, exactly one:
 
@@ -11,6 +11,7 @@ It serves the seal port in one of two ways, exactly one:
 |---|---|---|
 | The purposes, the roles and the rules | the Go module `github.com/truvity/audit/seal`, package `seal`, in this directory | Built |
 | The binary `audit-seal` | [cmd/audit-seal](cmd/audit-seal/main.go) | Built, on the socket and on the network listener (B16), with one issuer or a list of issuers (atoom `socket` 0.18.0, `socket/jwks`). Released as an image, tarballs and packages ([packages and images](../docs/release.md#packages-and-images)) |
+| The commands `audit-seal open` and `audit-seal rewrap` (record 0051) | [cmd/audit-seal](cmd/audit-seal/open.go) | Built, tested against local stand-ins and the software key driver; not yet run against a cloud key service |
 | The chart on Kubernetes: the Deployments, the Service, the certificate, the NetworkPolicy | the installation's deployment repository | Planned ([0031](../docs/decisions/0031-on-kubernetes-the-writer-reaches-audit-seal-over-tls-with-a-projected-token.md#what-the-installations-chart-holds-per-project)) |
 
 ## The purposes
@@ -46,7 +47,7 @@ Each `--caller` gives an identity a role and a project: `UID=ROLE:PROJECT` on th
 
 **The keys of a tenant that left stay erased** ([0048](../docs/decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)). The installation's `AuditErasure` document lists such tenants ([config kinds](../docs/reference/config-kinds.md#auditerasure)). A `Seal` or a `Mac` under a listed key is refused with `permission_denied`, reason `erased`. No key is opened or made for it, also when an old backup has put its wraps back into the store. A caller hears `erased` only for a call that its role and project allow.
 
-Every other call is refused (`permission_denied`, reason `rule`): the writer's `Open` above all, and `Rotate`, `Erase`, `Rewrap` and `MarkCompromised` for every role. `Capabilities` names the purposes only and answers every admitted caller.
+Every other call is refused (`permission_denied`, reason `rule`): the writer's `Open` above all, and `Rotate`, `Erase`, `Rewrap` and `MarkCompromised` for every role. An operator who needs one entry opened, or data keys wrapped again, uses [the operator's commands](#the-operators-commands), not the running host. `Capabilities` names the purposes only and answers every admitted caller.
 
 Some uids are refused at the start, for any role: `0` (root), `65534` (the overflow uid), and audit-seal's own uid, whose process could otherwise read the keys audit-seal holds or trace it ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md), [0020](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-seal-host)). The ServiceAccounts refused on the network are in [On the network](#on-the-network).
 
@@ -84,6 +85,9 @@ audit-seal serve --socket PATH [--socket-gid GID] [--socket-mode MODE] --caller 
                  --store-driver dynamodb --dynamodb-table NAME
                | --store-driver socket --store-socket PATH
                  --recovery-key FILE [--recovery-key FILE]... | --no-recovery-key
+audit-seal open --config FILE --log PROJECT/audit|usage/LOG --number N --reason REASON --ticket ID --out FILE | --terminal
+audit-seal rewrap --config FILE [--remove LABEL]... [--yes --reason REASON --ticket ID]
+audit-seal operator-catalogue [--release X.Y.Z]
 audit-seal key-purposes
 audit-seal wrapping-key --key-driver software --key-dir DIR
                       | --key-driver awskms [--kms-alias-prefix PREFIX] [--kms-key PURPOSE=KEY]...
@@ -108,6 +112,86 @@ audit-seal's own socket and the store driver's socket (`--store-socket`) must si
 
 The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#c5-keys-and-wraps-of-the-first-deployment)).
 
+## The operator's commands
+
+`audit-seal open` opens one entry of a log. `audit-seal rewrap` wraps the data keys again for the recipients of the reviewed settings (record 0051). A person starts each and it ends; neither serves anything, and the running seal host refuses `Open` and `Rewrap` to everybody, as before. Each links the seal block in its own process and runs under a role of its own. Steps: [open an entry](../docs/runbooks/open-an-entry.md), [wrap data keys again](../docs/runbooks/rewrap-data-keys.md).
+
+### Two roles
+
+| | `open` | `rewrap` |
+|---|---|---|
+| The wrapping key | use (`kms:DescribeKey`, `kms:GetPublicKey`, `kms:DeriveSharedSecret`) | the same |
+| The store of wraps | read | read and write |
+| The log's bucket | read | none |
+| The erasure list (AppConfig or a directory) | read | read |
+| The operator log's queue | send | send |
+| The seal host | an `emitter` of the operator project | the same |
+| Signing with the `log` key, writing the bucket | none | none |
+
+The installation makes the roles, gives them for an hour at most, and gives them to few people. **Whoever holds one of them can also use the key service without the command.** The command is the way that leaves a record; what catches the other way is the installation's work:
+
+- **An alert at once on every use** of either role, sent to people who do not hold it.
+- **A comparison every day** of the key service's log of `DeriveSharedSecret` with the records of the operator log: each use of the wrapping key by an operator's role has a record of the same person and time. A job under the role that watches the keys runs it. audit builds neither.
+
+A disaster in which the wrapping key or these roles cannot be used is the case of the [recovery key](#recovery-keys).
+
+### The records
+
+Before a key is opened, the command stores a record of who, what and why, with the emitter's required call; if the queue does not take it durably, nothing is opened. A second record says the outcome (`opened`, `rewrapped`, `refused`, `failed`). The records are class 6003, product `audit`, component `audit-seal`, actions `operator.open`, `operator.open.result`, `operator.rewrap`, `operator.rewrap.result`. They hold no content and no free text.
+
+- **Who** is not typed into the command: no flag, setting or environment variable of audit's names the person. It is the session name of the assumed role that STS names for the credentials in use, and the account of the process does not enter into it. A session's name is given when the role is taken, so **the role's trust policy must force it to be the person's sign-in name** (`sts:RoleSessionName`), or a holder can choose it. The record holds a pseudonym of the person, made by the seal host.
+- **Which entry.** The record of the outcome of `open` holds the id (`uid`) of the record that was at the number, beside the log and the number of the first record.
+- **What the outcome says.** `opened` means that the content was opened in the command's process. It carries the status code `output` if writing it out then failed. **A first record with no second one is read as `opened`**: the command may have been killed, or the queue may have stopped taking records, after the content was open. `rewrapped` is said only when every change was made and no wrap of a recipient named for removal is left; otherwise the outcome is `failed`, with a code, and the numbers of wraps written, removed and left.
+- **Why** is `--reason`, one of `fault`, `audit_question`, `data_subject_request`, `drill`, and `--ticket`, the id of a ticket (`1234` or `OPS-1234`).
+- **Where.** They go to a log of their own: an operator project of the installation, **named `audit`**, because a writer takes only the records of the product its project is named after. It has its own `AuditLog`, and its `AuditCatalogue` payload is what `audit-seal operator-catalogue` prints (`--release` must be the release of the command). Use a real queue, not a spool on the operator's machine.
+
+### What a command does not take
+
+- **`key_driver: software`** is refused by both commands, also by `rewrap` without `--yes`. Its keys are files of the seal host's own account, so a command that read them would run as that account, and could not name the person who runs it. What an installation without a key service lacks for these commands is a key driver on a socket.
+- **A service endpoint** from the environment (`AWS_ENDPOINT_URL` and its per-service forms) or from a profile: every call to STS, SQS, KMS, DynamoDB, S3 and AppConfig goes where the SDK sends it for the region.
+- **A custom CA bundle** (`AWS_CA_BUNDLE`, or `ca_bundle` in a profile) and **`SSL_CERT_FILE` or `SSL_CERT_DIR`**: the command refuses to start; unset them for it. `HTTPS_PROXY` is taken.
+- **A private endpoint** works where the normal host names of the service resolve to it; there is no setting for any other.
+
+### What `rewrap` counts
+
+It shows, for each recipient by label, the wraps to write and to remove, and apart from them:
+
+- **Wraps that stay** of a recipient named with `--remove`: of keys of erased tenants, which are left alone (a number alone, no tenant is named); of keys that the installation's wrapping key cannot open; and wraps of the first form of a key that has no wrap of that form for the installation's wrapping key. While any stays, the command ends non-zero and does not say that the recipient is gone.
+- **Bad wraps** of a listed recipient: an item that is not a wrap of its data key (it does not decode, or its purpose, generation, recipient, maker or ephemeral key is not what it must be). While there are any, `--remove` is refused and the command ends non-zero. **A well-formed false wrap is found only with the recipient's private key**, in a restore with that key that is tried.
+
+`--remove` is refused with `no_recovery_key`.
+
+### The settings file
+
+`--config FILE` is one JSON object that the installation delivers and reviews with the seal host's flags; a member that the command does not know is refused. No flag names a recipient key.
+
+**The machine's administrator installs the file.** The command reads the settings file, the recovery key files and the erasure list of `config_dir` only if each is a regular file (for `config_dir`, a directory) owned by root that neither its group nor others may write, in a directory of the same kind; a link in place of a file or of that directory is refused. 
+
+This check guards against a wrong or a foreign file, not against the person who runs the command, who could run a program of their own with the same role; the role and the key service's log are the limit ([record 0051](../docs/decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)). Neither command starts in a user namespace, where a person's own files can count as root's.
+
+Install the settings below directories that root alone may write, and leave no old copies there.
+
+```json
+{
+  "installation": "prod-example",
+  "scope": "example",
+  "key_driver": "awskms",
+  "kms_alias_prefix": "example/audit",
+  "store_driver": "dynamodb",
+  "dynamodb_table": "example-audit-wraps",
+  "recovery_keys": ["/etc/audit/recovery.pem"],
+  "source_appconfig": "audit/prod",
+  "seal_host": {"address": "audit-seal.example.internal:8443", "ca_file": "/etc/audit/ca.pem", "token_file": "/run/audit/token"},
+  "pseudonym_label": "example-operators",
+  "operator_log": {"sqs_queue_url": "https://sqs.eu-west-1.amazonaws.com/000000000000/example-audit-ops.fifo"},
+  "logs": {"billing": {"s3_bucket": "example-audit-billing"}}
+}
+```
+
+The other members: `key_dir` (software driver), `kms_wrapping_key`, `store_socket` with `store_driver: socket`, `no_recovery_key` in place of `recovery_keys`, `config_dir` in place of `source_appconfig`, `seal_host.socket` or `seal_host.server_name`, `operator_log.socket`, and for a log's place `s3_prefix`, `s3_path_style` or `blob_socket`.
+
+The seal host knows the operator command as a caller: `--caller ID=emitter:audit` and `--pseudonym-label audit=LABEL`, where `ID` is a uid on the socket, or the identity of the token in `token_file` on the network.
+
 ## Recovery keys
 
 Every entry is sealed under a data key, and the store holds that key only wrapped. Without a recovery key it is wrapped for the host's wrapping key alone: if that key is lost, no entry opens again ([0045](../docs/decisions/0045-every-data-key-has-a-recovery-key.md)).
@@ -117,7 +201,7 @@ Every entry is sealed under a data key, and the store holds that key only wrappe
 - **Refused at the start**, with a message that names the file and no more of a key than its fingerprint: a file that cannot be read; a file that holds a private key; anything but one SPKI PEM block; a key that is not an EC key on P-384; the same key twice; the host's own wrapping key; more than 8.
 - **`--recovery-key` or `--no-recovery-key`.** `serve` needs one or more `--recovery-key`, or an explicit `--no-recovery-key`, and refuses neither and both as wrong flags (exit status 2). `--no-recovery-key` is for a test installation whose records may be thrown away. A production host has at least one recovery key before its first record.
 - **The log.** A host started with `--no-recovery-key` warns at every start. A host with recovery keys names each one by its fingerprint, the block's recipient label ([log lines](../docs/reference/telemetry-and-alerts.md#log-lines-of-audit-seal)). Planned: a metric.
-- **A data key made before the setting does not get it**, and neither does what is sealed under it later: an `evidence` key lives until it is rotated, a `pseudonym` key for its month. Give the recovery key before the first record. Planned: a way to wrap older data keys again. A recovery key that is taken off the list stays in the wraps that were made for it.
+- **A data key made before the setting does not get it**, and neither does what is sealed under it later: an `evidence` key lives until it is rotated, a `pseudonym` key for its month. Give the recovery key before the first record, or wrap the older data keys again with [`audit-seal rewrap`](#the-operators-commands). A recovery key that is taken off the list stays in the wraps that were made for it, until `rewrap --remove` names it.
 - **Every replica of an installation names the same recovery keys**, or a data key has the recovery keys of the replica that made it.
 - **The backup** is the wraps and the public half of the wrapping key that made them, outside the account or the machine of the seal host. `audit-seal wrapping-key` prints that public half as SPKI PEM to stdout, and its recipient label to stderr. It takes the key driver's flags of `serve` and makes no key:
 

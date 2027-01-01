@@ -12,6 +12,7 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - **Cases of many callers in the conformance kit** (`Target.Callers`, `CallerConfig`); the kit's table has a second component's action, `kit.other`.
 - **The refusal reason `erased`** (record 0052): the pseudonym keys of the subject's tenant are erased, so `RefusalKindOf` (Go) and `refusal_kind` (Rust) give `row_wrong`. Only the planned `audit-receiver` refuses with it; a client without this version takes it as `row_waits`.
 - Runbook [verify a log](docs/runbooks/verify-a-log.md#keep-a-checkpoint-for-the-next-run): keep the checkpoint of a good run and put it into the next copy, so that `audit-writer verify` refuses a log that was rewritten or cut back.
+- **Two commands of an operator in `audit-seal`** ([record 0051](docs/decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)): `audit-seal open` opens one entry of a log, and `audit-seal rewrap` wraps the data keys again for the recipients of the reviewed settings. Each stores a record of who, what and why before it uses a key. `audit-seal operator-catalogue` prints the catalogue payload of the project that takes those records. The installation makes their two roles, the alert and the daily comparison ([the operator's commands](seal/README.md#the-operators-commands)).
 
 ## v0.36.0 - 2027-01-02
 

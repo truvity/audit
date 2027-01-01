@@ -77,6 +77,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0051](0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md) | An operator opens one entry, or wraps the keys again, with a command of its own | `audit-seal open` and `audit-seal rewrap`, each under a role of its own for at most one hour; the record is stored before anything is opened; one person is enough, and every use raises an alert. Nothing of it is built. |
 | [0052](0052-audit-receiver-the-service-every-product-reports-to.md) | `audit-receiver`: the service that every product reports to | One receiver for each product serves the emitter service over TLS with a workload token; the product holds a thin client, and the Go library becomes the inside of the server. Partly supersedes 0002, 0011, 0034, 0040, 0046 and 0050. Nothing of it is built. |
 | [0053](0053-a-signature-that-leaves-the-product-waits-for-its-record.md) | A signature that leaves the product waits for its record | Every signature that somebody outside the product will trust uses the required call. Makes one exception of 0050 precise. |
+| [0054](0054-a-caller-may-replace-a-persons-identifier-itself.md) | A caller may replace a person's identifier itself | A call carries a person's identifier or a ready pseudonym of it, which the server writes as it is, asking no key host. Adds a way to 0052. Nothing of it is built. |
 
 ## Records changed by a later record
 

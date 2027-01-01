@@ -92,7 +92,7 @@ A security record with a person in it. **State: Released.**
 
 This works in Go and Rust only. `quota-sidecar` cannot reach audit-seal, so it refuses a record that names a person.
 
-Planned: with [`audit-receiver`](#a-product-reports-a-use) it works in every language. The name then travels once, over TLS, from the product to the receiver, which replaces it. It still reaches no queue and no writer.
+Planned: with [`audit-receiver`](#a-product-reports-a-use) it works in every language. The name then travels once, over TLS, from the product to the receiver, which replaces it. It still reaches no queue and no writer. A product that holds a pseudonym key of its own may instead replace the name itself and send the pseudonym ([record 0054](decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)).
 
 ### The same message comes twice
 

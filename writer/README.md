@@ -44,7 +44,7 @@ audit-writer try --project NAME --scope NAME --config-dir DIR
 | Flag | What it is |
 |---|---|
 | `--project`, `--scope` | Those of the writer whose rules judge; the `AuditLog` must name them |
-| `--config-dir` | The directory of the plain documents: `audit-log.json`, `audit-catalogue.json` and, with a usage log, `meter.json` |
+| `--config-dir` | The directory of the plain documents: `audit-log.json`, `audit-catalogue.json` and, with a usage log, `meter.json`; optionally `audit-erasure.json`, the installation's [list of erased tenants](../docs/decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md) |
 | `--workload-emitters` | The writer's flag of that name; empty by default |
 | `--input` | The file of the deliveries; `-`, the default, is standard input |
 | `--output` | `text`, the default, or `json`, one object per line |
@@ -76,7 +76,7 @@ Each line gets one answer, and a summary ends the run. A refusal names the reaso
 line 1: would be accepted (checked, nothing was stored)
 line 2: would be refused: reason emitter, path actor.user.uid (checked, nothing was stored)
 summary: 1 would be accepted, 1 would be refused, 0 unreadable (checked, nothing was stored)
-not checked: repeats, the sealing, the queue, the settings of the deployed driver
+not checked: repeats, the sealing, the queue, the settings of the deployed driver, erased tenants
 result: failed: refusals: 1 (checked, nothing was stored)
 ```
 
@@ -85,7 +85,7 @@ The same in `--output json`:
 ```json
 {"line":1,"answer":"would be accepted","note":"checked, nothing was stored","stored":false}
 {"line":2,"answer":"would be refused","reason":"emitter","path":"actor.user.uid","note":"checked, nothing was stored","stored":false}
-{"summary":true,"result":"failed","failures":["refusals: 1"],"would_be_accepted":1,"would_be_refused":1,"unreadable":0,"not_checked":["repeats","the sealing","the queue","the settings of the deployed driver"],"note":"checked, nothing was stored","stored":false}
+{"summary":true,"result":"failed","failures":["refusals: 1"],"would_be_accepted":1,"would_be_refused":1,"unreadable":0,"not_checked":["repeats","the sealing","the queue","the settings of the deployed driver","erased tenants"],"note":"checked, nothing was stored","stored":false}
 ```
 
 | Exit status | Meaning |
@@ -97,6 +97,7 @@ The same in `--output json`:
 
 - **Bounds.** A line over 4 MiB is not judged and fails the run. The validation of a record is bounded as in the writer: 5 seconds an attempt, refused at the third.
 - **Time.** The time rules use the clock of the machine, and believe it: a record older than 14 days or more than an hour ahead is refused. So a recorded line stops passing; record it in the test run.
+- **Erased tenants.** With `audit-erasure.json` in the directory, a record of a tenant whose `evidence` keys it lists is refused with the reason `erased`, as the writer refuses it. Without the file, the summary names erased tenants as not checked, as in the output above.
 - **Not checked:** repeats, the sealing, the queue, and the settings of the deployed driver.
 
 ### An example

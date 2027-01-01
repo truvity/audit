@@ -71,7 +71,7 @@ func (d *docs) raw(t *testing.T, kind string, members map[string]any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := map[string]string{"AuditLog": "audit-log", "AuditCatalogue": "audit-catalogue", "Meter": "meter"}[kind]
+	name := map[string]string{"AuditLog": "audit-log", "AuditCatalogue": "audit-catalogue", "Meter": "meter", "AuditErasure": "audit-erasure"}[kind]
 	if err := os.WriteFile(filepath.Join(d.dir, "c", name+".json"), doc, 0o600); err != nil {
 		t.Fatal(err)
 	}

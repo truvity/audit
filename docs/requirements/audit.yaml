@@ -3168,14 +3168,14 @@ requirements:
     ref: refused tenants add to one total that the operator's next record carries (TestALossOfATenantThatIsNotATenantIDIsTheOperators, a_loss_of_a_tenant_that_is_not_a_tenant_id_is_the_operators)
 - id: REQ-AUDIT-310
   area: AUDIT
-  statement: audit-writer try MUST judge each delivery by the same checks of the envelope, the record, the usage part and the time rules as the running writer.
+  statement: audit-writer try MUST judge each delivery by the same checks of the envelope, the record, the usage part, the time rules and, when the configuration directory holds an AuditErasure document, the erased tenants as the running writer.
   rationale: A product tests in its own CI that its messages would pass, and a second copy of the rules would drift from the writer's.
   level: MUST
   status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: the trial and a running writer are given the same messages and agree on each reason and path (writerd TestATrialJudgesAsTheRunningWriterDoes); messages of the Go emitter, bare and with usage, would be accepted and each fault is refused (audit-writer TestTryJudgesTheMessagesOfTheGoEmitter)
+    ref: the trial and a running writer are given the same messages and agree on each reason and path (writerd TestATrialJudgesAsTheRunningWriterDoes); messages of the Go emitter, bare and with usage, would be accepted and each fault is refused (audit-writer TestTryJudgesTheMessagesOfTheGoEmitter); a tenant whose evidence keys the document lists is refused (audit-writer TestTryJudgesErasedTenantsWhenTheDocumentIsGiven)
 - id: REQ-AUDIT-311
   area: AUDIT
   statement: audit-writer try MUST NOT take a setting that names a bucket, a key service, a lease store or a queue.
@@ -3228,14 +3228,14 @@ requirements:
     ref: a line over the bound fails and the next one is judged (audit-writer TestTryFailsUnlessEveryDeliveryWouldPass); a validation that does not finish is refused as the writer refuses it, and none is started while earlier ones are stuck (writerd TestATrialBoundsTheTimeOfAValidation)
 - id: REQ-AUDIT-316
   area: AUDIT
-  statement: The summary of audit-writer try MUST name the repeats, the sealing, the queue and the settings of the deployed driver as not checked.
+  statement: The summary of audit-writer try MUST name the repeats, the sealing, the queue, the settings of the deployed driver and, without an AuditErasure document, the erased tenants as not checked.
   rationale: A passing run must not be read as a proof of the deployment.
   level: MUST
   status: done
   owner: audit
   verification:
   - kind: integration-test
-    ref: both forms name each of them (audit-writer TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue)
+    ref: both forms name each of them (audit-writer TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue), and the erased tenants only without the document (TestTryJudgesErasedTenantsWhenTheDocumentIsGiven)
 - id: REQ-AUDIT-320
   area: AUDIT
   statement: The `seal` host MUST wrap every data key that it makes for its own wrapping key and for each recovery key that it is given.

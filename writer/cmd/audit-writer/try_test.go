@@ -247,6 +247,34 @@ func TestTryAlwaysSaysNothingWasStoredAndPrintsNoValue(t *testing.T) {
 	}
 }
 
+// A tenant whose evidence keys the AuditErasure document lists is refused as the running writer refuses it; one with only its
+// pseudonym keys erased is not; and without the document the summary says that erased tenants are not checked.
+//
+// verifies: REQ-AUDIT-316
+func TestTryJudgesErasedTenantsWhenTheDocumentIsGiven(t *testing.T) {
+	d := tryDocuments(t)
+	input := delivery(t, product{}, "key@dev") + "\n"
+	code, out := try(t, input, tryArgs(d)...)
+	if code != exitOK || !strings.Contains(out, erasedNotChecked) {
+		t.Fatalf("no document: exit %d:\n%s", code, out)
+	}
+	erase := func(line map[string]any, seq uint64) (int, string) {
+		d.put(t, "AuditErasure", map[string]any{"scope": "dev", "tenants": []any{line}}, seq)
+		return try(t, input, tryArgs(d)...)
+	}
+	code, out = erase(map[string]any{"tenant": tryTenant, "pseudonym": "2027-01-01"}, 1)
+	if code != exitOK || strings.Contains(out, erasedNotChecked) {
+		t.Fatalf("pseudonym keys only: exit %d:\n%s", code, out)
+	}
+	code, out = erase(map[string]any{"tenant": tryTenant, "pseudonym": "2027-01-01", "evidence": "2027-01-01"}, 2)
+	if code != exitFailure || !strings.Contains(out, "reason erased, path metadata.tenant_uid") {
+		t.Fatalf("evidence keys: exit %d:\n%s", code, out)
+	}
+	if strings.Contains(out, tryTenant) {
+		t.Fatalf("the output holds the tenant:\n%s", out)
+	}
+}
+
 // A run passes only when a delivery was read and all would pass; each other end fails and says which it is.
 //
 // verifies: REQ-AUDIT-314, REQ-AUDIT-315

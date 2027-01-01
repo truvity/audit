@@ -9,9 +9,11 @@ default:
 # the release flow.
 check: docs lint test check-licenses check-advisories release-rehearsal release-check-table release-candidate-test
 
-# Every YAML file parses, every relative markdown link and its anchor resolves, and the requirement rows are well formed.
+# Every YAML file parses, every relative markdown link and its anchor resolves, the requirement rows are well formed and each
+# done row has a proof; the tests of that last rule run first.
 # It needs a Python 3 with PyYAML; the CI job installs PyYAML into a virtual environment of its own.
 docs:
+    python3 .github/scripts/test_proofs.py
     python3 .github/scripts/check.py
 
 # Format and lint: the proto files and their generated code, Go, Rust, the shell scripts and the workflows.

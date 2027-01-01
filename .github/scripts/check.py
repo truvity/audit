@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The check of this repository: every YAML file parses, every relative markdown link resolves,
-and the requirement rows are well formed.
+the requirement rows are well formed, and each row that is done has a proof (proofs.py).
 
 Run it from anywhere inside the repository:  python3 .github/scripts/check.py
 
@@ -14,6 +14,8 @@ import subprocess
 import sys
 
 import yaml
+
+import proofs
 
 ROOT = subprocess.run(
     ["git", "rev-parse", "--show-toplevel"], check=True, capture_output=True, text=True
@@ -132,8 +134,18 @@ for path, docs in yaml_docs.items():
         if r.get("owner") == "sluis" and not r.get("link"):
             fail(path, f"{rid}: a row that stays in sluis needs a link")
 
+    # 4. The proof of each row that is done.
+    listed = yaml_docs.get(os.path.join(ROOT, proofs.UNPROVEN))
+    unproven = (listed[0] or {}).get("rows") or [] if listed else []
+    sources = {}
+    for source in tracked(".go", ".rs"):
+        with open(source, encoding="utf-8") as f:
+            sources[os.path.relpath(source, ROOT)] = f.read()
+    for name, msg in proofs.check(rows, unproven, sources, lambda name: os.path.isfile(os.path.join(ROOT, name))):
+        fail(os.path.join(ROOT, name), msg)
+
 if errors:
     print("\n".join(errors))
     print(f"\n{len(errors)} problem(s).")
     sys.exit(1)
-print("ok: YAML parses, relative links and anchors resolve, requirement rows are well formed.")
+print("ok: YAML parses, relative links and anchors resolve, requirement rows are well formed, and each done row has a proof.")

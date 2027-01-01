@@ -17,7 +17,7 @@ The rows moved here from the area `AUDIT` of [sluis's requirements](https://gith
 | `status` | `done`, `partial` or `planned`, as the rule stood in sluis when it moved. The code is in sluis and atoom until it moves here. `withdrawn` is for a row that no longer applies. |
 | `owner` | `audit`, or `sluis` for a row that stays in sluis |
 | `runtimes` | Absent when the row applies in every shape of installation. Otherwise a list of `host`, `kubernetes` and `serverless`. |
-| `verification` | How the rule is proved: `test-vectors`, `integration-test` or `manual`, with a short description. A MUST has at least one. |
+| `verification` | How the rule is proved: `test-vectors`, `integration-test` or `manual`, with a short description in `ref`. A MUST has at least one. An entry proved by something other than a Go or Rust test (a script, a workflow, a schema) names that file in `file`, a path from the repository root. |
 | `stays_in_sluis`, `link` | For a row owned by sluis: why it stays, and the link to its row in sluis |
 
 A row that no longer applies gets `status: withdrawn` and `superseded_by`. It is never deleted. Ids are not renumbered.
@@ -88,5 +88,7 @@ REQ-AUDIT-278 is new in audit ([0041](../decisions/0041-configuration-is-trusted
 - **Open: a row for each decision's planned part.** The decisions name planned work for the Lambda shape ([0016](../decisions/0016-distribution-and-the-lambda-shape.md)), the neutral product object and the registry of tenants. Rows are written with the work.
 
 ## The check
+
+A row of audit with status `done` has a proof: a test names it in a `verifies:` comment, or a verification of the row names a `file`. The rows that still have none are in [`unproven.yaml`](unproven.yaml), which only shrinks; a row that stays in sluis is proven there, behind its `link`.
 
 CI parses the file. A fuller check of the schema, the one keyword in each statement, unique ids and the verification of each MUST moves with the check scripts from sluis. **Open:** until then, `.github/scripts/check.py` checks that the YAML parses, that ids are unique and that the keyword of each statement matches its level.

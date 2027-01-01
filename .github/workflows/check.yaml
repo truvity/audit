@@ -3,8 +3,8 @@
 # `check` is the one aggregate job: the organisation's ruleset requires a check of that name, and waives it for a repository until a
 # CI reports it. It fails when any other job fails, is cancelled or is skipped, so that adding a job here needs no change in the rules.
 #
-# - docs: every YAML file parses, every relative markdown link and its anchor resolves, and the requirement rows are well formed
-#   (.github/scripts/check.py).
+# - docs: every YAML file parses, every relative markdown link and its anchor resolves, the requirement rows are well formed
+#   and each done row has a proof (.github/scripts/check.py, and the tests of the proof rule, test_proofs.py).
 # - build and test: every Go module (go.work) and every Rust crate of the workspace, on a runner of each architecture;
 #   nothing is cross-compiled. A PostgreSQL service container serves the writer's lease tests over atoom's store/postgres.
 # - lint: golangci-lint, rustfmt and clippy, the shell scripts and the workflows.
@@ -48,6 +48,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.2
       - name: Check YAML, links and requirement rows
         run: |
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/test_proofs.py
           "$RUNNER_TEMP/venv/bin/python" .github/scripts/check.py
 
   build-test:

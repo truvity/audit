@@ -1,0 +1,31 @@
+# Rows with status done that nothing in this repository proves yet. .github/scripts/check.py reads this list.
+# It only shrinks: add no row. The check fails when a listed row has a proof or is no longer done; remove the entry then.
+rows:
+- id: REQ-AUDIT-015
+  reason: the blocked-write test is of a product's own operations; here only the emitter returning the transport's error is tested
+- id: REQ-AUDIT-016
+  reason: no indexer is in this repository, so there is no reindex test
+- id: REQ-AUDIT-042
+  reason: only the signing half is tested (the writer role alone signs with the log key); nothing refuses a separate notary program
+- id: REQ-AUDIT-073
+  reason: no reader is in this repository
+- id: REQ-AUDIT-077
+  reason: no audit front is in this repository, so there is no topology test
+- id: REQ-AUDIT-085
+  reason: no audit front and no host configuration are in this repository
+- id: REQ-AUDIT-098
+  reason: no indexer is in this repository
+- id: REQ-AUDIT-100
+  reason: no OCSF toolkit check (the ocsf-check recipe) is in the Justfile or the workflows
+- id: REQ-AUDIT-103
+  reason: no blob driver is in this repository; the writer's tests use a fake blob
+- id: REQ-AUDIT-114
+  reason: the schema generator is not in this repository, so nothing compares a generated schema with a committed one
+- id: REQ-AUDIT-127
+  reason: tests show the Mac call with its tenant and epoch and a 48 octet answer; none checks HMAC-SHA384 or a different key for each tenant
+- id: REQ-AUDIT-144
+  reason: no reader is in this repository
+- id: REQ-AUDIT-147
+  reason: no release job here publishes an AuditCatalogue before a release emits
+- id: REQ-AUDIT-153
+  reason: nothing that opens an entry (an indexer, a reader) is in this repository

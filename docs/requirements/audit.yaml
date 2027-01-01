@@ -2599,6 +2599,7 @@ requirements:
   verification:
   - kind: integration-test
     ref: the image smoke of the candidate builds every image from the tarballs, runs its --version and refuses an image whose user is not 65532:65532 or whose entrypoint is not the executable; the test of the candidate scripts refuses a Dockerfile whose base is not distroless static pinned by digest
+    file: tools/release/test-candidate.sh
 - id: REQ-AUDIT-239
   area: AUDIT
   statement: Every image that a release pushes MUST carry a build provenance attestation.

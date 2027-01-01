@@ -154,7 +154,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 | `component` | The emitting component | `actor.user.uid` as `<component>@<scope>`; `application.name` and `service.name` where the class requires them |
 | `table` | The product's action table and its generated schemas | Every record is held to the schema of its row |
 | `transport_socket` (Rust), `Transport` (Go) | The emit socket of the transport port (Rust), or the client of the port (Go) | In Rust, `Emitter::with_transport` gives another client transport, such as a product's own client that carries its call context |
-| `pseudonyms` | The `Mac` of the `pseudonym` purpose and the domain label | `user.uid` or `resources[].uid`, as `p1.<YYYYMM>.<value>` ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md)) |
+| `pseudonyms` | The `Mac` of the `pseudonym` purpose and the domain label | `user.uid` or `resources[].uid`, as `p1.<YYYYMM>.<value>` ([0011](../docs/decisions/0011-evidence-encryption-and-pseudonyms.md)). A subject with a [ready pseudonym](../docs/reference/emitters.md#a-ready-pseudonym) needs none |
 | `correlation` | Where the correlation id of the call being served is read; by default atoom's call context | `metadata.correlation_uid`, unless the event names its own (`CorrelationID`, `correlation_id`) |
 
 - **The sender name** that the transport driver must be told is `<component>@<scope>`: `SenderName(component, scope)` or `e.SenderName()` in Go, `sender_name(component, scope)` or `emitter.sender_name()` in Rust. A host passes it to its driver and never writes the name by hand: the writer refuses every other name.
@@ -178,6 +178,7 @@ The emitter speaks audit's neutral model ([0003](../docs/decisions/0003-the-neut
 
 | File | What it fixes |
 |---|---|
+| `pseudonym-vectors.json` | From a scope, tenant, kind, identifier and a test key to a [ready pseudonym](../docs/reference/emitters.md#a-ready-pseudonym), and which forms and months are taken. |
 | `record-vectors.json` | Records built from resolved inputs, with their SHA-384; pseudonyms, ids, the inputs of the `Mac`, refusals, the e-mail shape and the canonical workload names. The product of every case is `example`. |
 | `jcs-vectors.json`, `jcs-corpus/` | RFC 8785: the vectors of the record profile, and the corpus of the RFC's author with its licence |
 | `jcs-differential.tsv` | The canonical text, or `!refused`, that both languages produce for the corpus and the records. A changed byte is a changed record hash and needs a decision, not a regeneration. |

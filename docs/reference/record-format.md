@@ -133,7 +133,8 @@ The authenticated data is `atoom-seal-v1`, then the first 6 octets of the envelo
 
 - `<epoch>` is the UTC month as `YYYYMM`.
 - `<value>` is the first 128 bits, in base64url without padding, of `Mac` with HMAC-SHA384 under the tenant's `pseudonym` key of that epoch.
-- The input is the domain-separation label, the scope, the tenant, the kind of identity and its stable identifier, each part prefixed with its length as a 4-byte big-endian integer.
+- The input is the scope, the tenant, the kind of identity and its stable identifier, each part prefixed with its length as a 4-byte big-endian integer. The domain-separation label is bound in by the host of the key.
+- A caller may make the pseudonym itself, under a key of its own, and the emitter writes it as it is ([a ready pseudonym](emitters.md#a-ready-pseudonym), [0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)). The record does not say which way made it.
 - `unknown` is not a pseudonym. A record that established no person says `uid` `unknown` and `type_id` 0.
 
 ## Identifiers

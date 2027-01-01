@@ -10,7 +10,7 @@ A product describes an action once: the action, the outcome, the tenant, the fie
 
 1. checks that the action is a row of the table, and refuses it if not;
 2. fills the attributes that the class requires, from what it knows;
-3. replaces each subject with its pseudonym, asking the `seal` block, before the record leaves the process;
+3. replaces each subject with its pseudonym, asking the `seal` block, before the record leaves the process, or takes the [ready pseudonym](#a-ready-pseudonym) that the caller made;
 4. adds the note of lost facts, when one is owed ([0005](../decisions/0005-the-security-class.md));
 5. validates the record against the schema of its action, and refuses it if it does not validate;
 6. builds the canonical bytes (RFC 8785);
@@ -60,6 +60,19 @@ An example of a product that reserves, makes a long call to a provider, and then
 4. **The relay** reads the row later and sends the stored bytes, unchanged, with `SendMessage` (`send_message` in Rust).
 
 Had the product used the reservation's id as the message id, the id's time would be hours from the record's time, and the emitter would refuse it (reason `message_id`, path `message_id.time`). The two-minute rule is unchanged.
+
+## A ready pseudonym
+
+A subject carries either its identifier (`Value`, `value`) or a pseudonym that the caller made itself (`Subject.Pseudonym`, `Subject::pseudonym`, `pseudonym` in the [emitter block](emitter-block.md)), never both and never none ([0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)). It is for a product that holds a pseudonym key of its own. `kind` stays required, and `tenant` is held to the form of a tenant id as with a value.
+
+- **It is written into the record as it is.** No key host is asked, and an emitter without `Pseudonyms` serves the event. The emitter checks the form and the month, and cannot check that the key is the right one.
+- **The form** is `p1.<YYYYMM>.<22 characters of base64url>`, exactly: the 22 characters hold 16 bytes, so the last one is `A`, `Q`, `g` or `w`.
+- **The month** is, in UTC, that of the record's time ([`OccurredAt`](#an-event-that-says-when-it-occurred) when set). At the edge of a month there are two minutes of tolerance on both sides: the old month is taken until less than two minutes into the new one, and the new month from two minutes before it. With [`OriginalID`](#a-repair-names-the-message-it-stands-for) the month of the old id's time is taken too, with the same tolerance.
+- **`SubjectBestEffort` changes nothing for it.** No Mac can fail, and a pseudonym of the wrong form or month is refused, not left out.
+
+To make one, `PseudonymInput` (`pseudonym_input`) gives the input of the keyed hash: the scope, the tenant, the kind and the identifier, each with its length in bytes as 4 bytes big-endian in front. `FormatPseudonym` (`format_pseudonym`) turns the hash (HMAC-SHA384, or its first 16 bytes) and the month into the form. The scope must be the one of the process that takes the event. The domain label is not in the input: the host of a key binds it into the hash, so a product that hashes with a key of its own binds what its `Mac` bound. [`pseudonym-vectors.json`](../../emitter/vectors/pseudonym-vectors.json) holds examples with a test key, which both emitters pass.
+
+The key is the product's: it destroys it, and audit's list of erased tenants does not reach it. A product chooses one way for each kind of identity and keeps it, because a change breaks the link between a person's old and new records.
 
 ## An event that says when it occurred
 
@@ -181,6 +194,8 @@ An emit is answered only when the message is durable, whichever call is used.
 | A string with the shape of an e-mail address | [0004](../decisions/0004-the-record-format.md) |
 | A value of `src_endpoint.name` that is not a name the transport gave, a node, or a constant | An address must never reach a record |
 | A verified caller (`VerifiedCaller`, `verified_caller`) that is not a canonical workload name; an unverified caller (`UnverifiedCaller`, `unverified_caller`) beside a verified caller, on a class other than 6003 API Activity, or with the status Success (reason `schema`, path `actor.user.uid`) | [Record format](record-format.md#a-verified-workload-caller), [0038](../decisions/0038-a-seal-host-accepts-workload-tokens-from-a-configured-list-of-issuers.md), [0039](../decisions/0039-the-receiving-gate-records-the-verified-caller.md) |
+| A subject with both a value and a pseudonym, or with neither (reason `schema`, path `subject`) | [A ready pseudonym](#a-ready-pseudonym) |
+| A ready pseudonym that is not of the form, or of another month than the record's time allows (reason `schema`, path `subject.pseudonym`) | [above](#a-ready-pseudonym) |
 | The `lost` field in an event from a caller | Only the emitter writes it |
 | A member `original_id` or `caller_lost` in the product object of an event from a caller (reason `schema`) | Only the emitter writes it |
 | A release of an event that is not a semantic version (reason `schema`, or `bound`, path `release`), or none where the emitter has none of its own | The release of a record must be one |

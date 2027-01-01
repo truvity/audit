@@ -689,7 +689,7 @@ func TestPseudonymInputVectors(t *testing.T) {
 	}
 	seen := map[string]string{}
 	for _, v := range f.MacInputs {
-		got := hex.EncodeToString(pseudonymInput(v.Scope, Subject{Tenant: v.Tenant, Kind: v.Kind, Value: v.Value}))
+		got := hex.EncodeToString(PseudonymInput(v.Scope, v.Tenant, v.Kind, v.Value))
 		if got != v.InputHex {
 			t.Errorf("input of %+v = %s, want %s", v, got, v.InputHex)
 		}

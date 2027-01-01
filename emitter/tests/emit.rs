@@ -314,6 +314,7 @@ async fn the_pseudonym_comes_from_the_tenants_pseudonym_key() {
         tenant: "acme".into(),
         kind: "person".into(),
         value: "person-123".into(),
+        pseudonym: String::new(),
     });
 
     let (rec, uid) = e.record(ev).await.unwrap();
@@ -360,6 +361,7 @@ async fn an_external_actor_is_recorded_under_a_keyed_pseudonym() {
         tenant: tenant.into(),
         kind: kind.into(),
         value: value.into(),
+        pseudonym: String::new(),
     };
     // The pseudonym of the one record the spool received last.
     let pseudonym_of = |u: &Up| -> (String, Vec<u8>) {
@@ -454,6 +456,7 @@ async fn a_subject_without_pseudonyms_is_an_error_and_nothing_is_sent() {
         tenant: "acme".into(),
         kind: "person".into(),
         value: "person-123".into(),
+        pseudonym: String::new(),
     });
 
     assert!(e.record(ev.clone()).await.is_err());
@@ -527,6 +530,7 @@ async fn a_key_failure_stops_the_emit() {
         tenant: "acme".into(),
         kind: "person".into(),
         value: "p".into(),
+        pseudonym: String::new(),
     });
 
     let err = e.emit(ev).await.unwrap_err();
@@ -552,6 +556,7 @@ async fn a_record_whose_subject_is_best_effort_is_written_when_the_mac_cannot_na
         tenant: "acme".into(),
         kind: "client".into(),
         value: "c".into(),
+        pseudonym: String::new(),
     });
     ev.subject_best_effort = true;
     ev.status = Status::Failure;
@@ -1010,6 +1015,7 @@ async fn a_fact_that_never_reaches_the_transport_is_counted_when_best_effort() {
         tenant: "acme".into(),
         kind: "person".into(),
         value: "p".into(),
+        pseudonym: String::new(),
     });
     e.emit(person).await.unwrap_err();
     assert!(u.spool.reqs.lock().unwrap().is_empty());
@@ -1577,6 +1583,7 @@ async fn a_message_id_that_is_not_a_uuid_v7_or_is_far_from_the_clock_is_refused_
             tenant: "acme".into(),
             kind: "person".into(),
             value: "u-1".into(),
+            pseudonym: String::new(),
         });
         ev.message_id = Some(id.clone());
         let err = e.emit_required(ev).await.unwrap_err();

@@ -8,7 +8,8 @@
 //
 // A person is never named in a record. The emitter asks the Mac under the tenant's pseudonym key before the record leaves
 // the process (record 0011, "Pseudonyms"), so a Subject becomes "p1.<YYYYMM>.<first 128 bits of the MAC>", over the
-// length-prefixed scope, tenant, kind and identifier, with the label of Pseudonyms.
+// length-prefixed scope, tenant, kind and identifier, with the label of Pseudonyms. A caller that holds a pseudonym key of its
+// own gives the pseudonym itself instead (Subject.Pseudonym, record 0054).
 //
 // Emit hands the message over and returns; EmitBlocking returns only when the transport says the message is durable
 // (record 0002, "The transport"). Delivery is at least once, and the writer removes a repeat by metadata.uid. The library

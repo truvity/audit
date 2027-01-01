@@ -39,7 +39,7 @@ func eventOf(m *pb.Event) emitter.Event {
 		}
 	}
 	if s := m.GetSubject(); s != nil {
-		ev.Subject = &emitter.Subject{Tenant: s.GetTenant(), Kind: s.GetKind(), Value: s.GetValue()}
+		ev.Subject = &emitter.Subject{Tenant: s.GetTenant(), Kind: s.GetKind(), Value: s.GetValue(), Pseudonym: s.GetPseudonym()}
 	}
 	if p := m.GetPolicy(); p != nil {
 		ev.Policy = &emitter.PolicyRef{

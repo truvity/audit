@@ -258,6 +258,7 @@ fn event_of(v: &Value) -> Event {
             tenant: text(s, "tenant").into(),
             kind: text(s, "kind").into(),
             value: text(s, "value").into(),
+            pseudonym: String::new(),
         }),
         policy: v.get("policy").map(|p| PolicyRef {
             decision: match p.get("decision").and_then(Value::as_i64) {
@@ -419,7 +420,7 @@ fn pseudonyms_match_the_vectors() {
             .collect();
         let epoch = epoch_of(v["time_ms"].as_i64().unwrap());
         assert_eq!(epoch, text(v, "epoch"));
-        assert_eq!(format_pseudonym(&epoch, &mac), text(v, "expected"));
+        assert_eq!(format_pseudonym(&epoch, &mac).unwrap(), text(v, "expected"));
     }
 }
 
@@ -594,6 +595,7 @@ fn the_event_checks() {
                 tenant: "acme".into(),
                 kind: "person".into(),
                 value: String::new(),
+                pseudonym: String::new(),
             });
         }),
         ("a list of numbers", |e| {
@@ -611,6 +613,7 @@ fn the_event_checks() {
         tenant: "acme".into(),
         kind: "person".into(),
         value: "alice@example.com".into(),
+        pseudonym: String::new(),
     });
     validate_event(&ev, "example").unwrap();
 }
@@ -705,11 +708,9 @@ fn the_pseudonym_input_matches_the_vectors() {
     for v in arr(&f, "mac_inputs") {
         let got: String = pseudonym_input(
             text(v, "scope"),
-            &Subject {
-                tenant: text(v, "tenant").into(),
-                kind: text(v, "kind").into(),
-                value: text(v, "value").into(),
-            },
+            text(v, "tenant"),
+            text(v, "kind"),
+            text(v, "value"),
         )
         .iter()
         .map(|b| format!("{b:02x}"))

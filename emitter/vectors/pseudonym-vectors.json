@@ -1,0 +1,330 @@
+{
+ "comment": "Pseudonyms (records 0011 and 0054), which the Go emitter and the Rust crate both pass. The key is a test key. cases: from a scope, tenant, kind and identifier to the input of the keyed hash, its HMAC-SHA384 under the key, and the pseudonym of the month; the domain label is not part of the input, the host of a key binds it. forms: which ready pseudonyms are of the form. months: whether a ready pseudonym of that month is taken for a record of that time, and of that original_id when it is a repair.",
+ "key_hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+ "cases": [
+  {
+   "name": "a person",
+   "scope": "dev",
+   "tenant": "acme",
+   "kind": "person",
+   "identifier": "person-123",
+   "month": "202612",
+   "input_hex": "000000036465760000000461636d6500000006706572736f6e0000000a706572736f6e2d313233",
+   "mac_hex": "9658d1ab594a35e7b073c7d0cbacc318a19836ba1970b030c65eef6f3e8ab0903ee68fc694d962c84b2b75e8b8208bb7",
+   "pseudonym": "p1.202612.lljRq1lKNeewc8fQy6zDGA"
+  },
+  {
+   "name": "the same person in the next month",
+   "scope": "dev",
+   "tenant": "acme",
+   "kind": "person",
+   "identifier": "person-123",
+   "month": "202701",
+   "input_hex": "000000036465760000000461636d6500000006706572736f6e0000000a706572736f6e2d313233",
+   "mac_hex": "9658d1ab594a35e7b073c7d0cbacc318a19836ba1970b030c65eef6f3e8ab0903ee68fc694d962c84b2b75e8b8208bb7",
+   "pseudonym": "p1.202701.lljRq1lKNeewc8fQy6zDGA"
+  },
+  {
+   "name": "a client of the same identifier",
+   "scope": "dev",
+   "tenant": "acme",
+   "kind": "client",
+   "identifier": "person-123",
+   "month": "202612",
+   "input_hex": "000000036465760000000461636d6500000006636c69656e740000000a706572736f6e2d313233",
+   "mac_hex": "abb4aa086fc0adcb47b6df9a8862ef58c91b079fd24da0eb74f5f0ab303b2d7174a0c3559d8e01d49bbec79fd3181b51",
+   "pseudonym": "p1.202612.q7SqCG_ArctHtt-aiGLvWA"
+  },
+  {
+   "name": "the operator's own tenant, empty",
+   "scope": "dev",
+   "tenant": "",
+   "kind": "person",
+   "identifier": "person-123",
+   "month": "202612",
+   "input_hex": "000000036465760000000000000006706572736f6e0000000a706572736f6e2d313233",
+   "mac_hex": "b3c8486aa285568243aa35da2cd226d7031e477c37f53a47c04e02672711bd9e4f0f58eb35b9b891eabaa8f838a70c61",
+   "pseudonym": "p1.202612.s8hIaqKFVoJDqjXaLNIm1w"
+  },
+  {
+   "name": "an identifier with letters outside ASCII, its length in bytes",
+   "scope": "dev",
+   "tenant": "acme",
+   "kind": "person",
+   "identifier": "zürich-人",
+   "month": "202612",
+   "input_hex": "000000036465760000000461636d6500000006706572736f6e0000000b7ac3bc726963682de4baba",
+   "mac_hex": "f8bb0083acf7d46176ecde519579b9d4566f5c9bf90acd7740851a102807ca9d04d0ca5ba6c978e1afd2c9587c29c9b3",
+   "pseudonym": "p1.202612.-LsAg6z31GF27N5RlXm51A"
+  },
+  {
+   "name": "parts that would run together without lengths",
+   "scope": "dev",
+   "tenant": "ab",
+   "kind": "c",
+   "identifier": "x",
+   "month": "202612",
+   "input_hex": "0000000364657600000002616200000001630000000178",
+   "mac_hex": "a0922efd48332e09eeb5249e4e3940a7b029f524d0ee440dd26de9116556ab1e64cd4d43d095f3bb4e5bdf08723668ee",
+   "pseudonym": "p1.202612.oJIu_UgzLgnutSSeTjlApw"
+  },
+  {
+   "name": "the other split of them",
+   "scope": "dev",
+   "tenant": "a",
+   "kind": "bc",
+   "identifier": "x",
+   "month": "202612",
+   "input_hex": "0000000364657600000001610000000262630000000178",
+   "mac_hex": "aa73427a2a6504f0115c0b143bb231edd3154e35b00c8f7bb9c1d89faf18a4d3b19072b98b4bc5bae58b93e05ec81982",
+   "pseudonym": "p1.202612.qnNCeiplBPARXAsUO7Ix7Q"
+  }
+ ],
+ "forms": [
+  {
+   "pseudonym": "p1.202612.lljRq1lKNeewc8fQy6zDGA",
+   "ok": true
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAA",
+   "ok": true
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAQ",
+   "ok": true
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAg",
+   "ok": true
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAw",
+   "ok": true
+  },
+  {
+   "pseudonym": "p1.000001.-_-_-_-_-_-_-_-_-_-_-w",
+   "ok": true
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAB",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAE",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAA_",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAAAAA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAA==",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAA+A",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAA/A",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAA.AAAAAAAAAAA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAA\nAAAAAAAAAAA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.AAAAAAAAAAAAAAAAAAAéA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202600.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202613.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.2026-1.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.20261.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.2026120.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p2.202612.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "P1.202612.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1-202612.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612-lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": " p1.202612.lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.lljRq1lKNeewc8fQy6zDGA ",
+   "ok": false
+  },
+  {
+   "pseudonym": "lljRq1lKNeewc8fQy6zDGA",
+   "ok": false
+  },
+  {
+   "pseudonym": "person-123",
+   "ok": false
+  },
+  {
+   "pseudonym": "p1.202612.",
+   "ok": false
+  },
+  {
+   "pseudonym": "unknown",
+   "ok": false
+  }
+ ],
+ "months": [
+  {
+   "name": "the month of the record's time",
+   "time_ms": 1797336000000,
+   "month": "202612",
+   "ok": true
+  },
+  {
+   "name": "the month before, in the middle of a month",
+   "time_ms": 1797336000000,
+   "month": "202611",
+   "ok": false
+  },
+  {
+   "name": "the month after, in the middle of a month",
+   "time_ms": 1797336000000,
+   "month": "202701",
+   "ok": false
+  },
+  {
+   "name": "the same month a year earlier",
+   "time_ms": 1797336000000,
+   "month": "202512",
+   "ok": false
+  },
+  {
+   "name": "the first instant of a month",
+   "time_ms": 1798761600000,
+   "month": "202701",
+   "ok": true
+  },
+  {
+   "name": "the old month at the first instant of a month",
+   "time_ms": 1798761600000,
+   "month": "202612",
+   "ok": true
+  },
+  {
+   "name": "the old month just less than two minutes into the new one",
+   "time_ms": 1798761719999,
+   "month": "202612",
+   "ok": true
+  },
+  {
+   "name": "the old month two minutes into the new one",
+   "time_ms": 1798761720000,
+   "month": "202612",
+   "ok": false
+  },
+  {
+   "name": "the new month two minutes before it",
+   "time_ms": 1798761480000,
+   "month": "202701",
+   "ok": true
+  },
+  {
+   "name": "the new month more than two minutes before it",
+   "time_ms": 1798761479999,
+   "month": "202701",
+   "ok": false
+  },
+  {
+   "name": "the old month in its last millisecond",
+   "time_ms": 1798761599999,
+   "month": "202612",
+   "ok": true
+  },
+  {
+   "name": "a repair with the month of the old id",
+   "time_ms": 1797336000000,
+   "month": "202611",
+   "ok": true,
+   "original_id": "01a1f82f-1e80-7000-8000-000000000001"
+  },
+  {
+   "name": "a repair with the month of its own time",
+   "time_ms": 1797336000000,
+   "month": "202612",
+   "ok": true,
+   "original_id": "01a1f82f-1e80-7000-8000-000000000001"
+  },
+  {
+   "name": "a repair with a month between the two that is neither",
+   "time_ms": 1799971200000,
+   "month": "202612",
+   "ok": false,
+   "original_id": "01a1f82f-1e80-7000-8000-000000000001"
+  },
+  {
+   "name": "a repair with a month before the old id's",
+   "time_ms": 1797336000000,
+   "month": "202610",
+   "ok": false,
+   "original_id": "01a1f82f-1e80-7000-8000-000000000001"
+  },
+  {
+   "name": "a repair whose old id is just into a month, with the month before",
+   "time_ms": 1797336000000,
+   "month": "202610",
+   "ok": true,
+   "original_id": "01a19469-bcbf-7000-8000-000000000001"
+  },
+  {
+   "name": "a repair whose old id is two minutes into a month, with the month before",
+   "time_ms": 1797336000000,
+   "month": "202610",
+   "ok": false,
+   "original_id": "01a19469-bcc0-7000-8000-000000000001"
+  },
+  {
+   "name": "a repair whose old id is two minutes before a month, with that month",
+   "time_ms": 1797336000000,
+   "month": "202611",
+   "ok": true,
+   "original_id": "01a19466-1340-7000-8000-000000000001"
+  }
+ ]
+}

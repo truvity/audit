@@ -996,7 +996,7 @@
     }
    },
    "reason": "schema",
-   "path": "subject.value"
+   "path": "subject"
   },
   {
    "name": "a subject kind over 1024 bytes",

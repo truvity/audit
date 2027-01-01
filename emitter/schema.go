@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 )
 
 // The schemas are JSON Schema 2020-12 documents that a product's generator makes from its action table, and
@@ -101,7 +102,12 @@ func (s *Schemas) Validate(name string, record []byte) error {
 	if err := sch.Validate(inst); err != nil {
 		var ve *jsonschema.ValidationError
 		if errors.As(err, &ve) {
+			// The first cause of the first cause, down to the failure itself, but not into an anyOf: which branch a record meant
+			// cannot be told, and the Rust crate's library stops there too.
 			for len(ve.Causes) > 0 {
+				if _, ok := ve.ErrorKind.(*kind.AnyOf); ok {
+					break
+				}
 				ve = ve.Causes[0]
 			}
 			kw := ""

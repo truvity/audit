@@ -4,7 +4,8 @@
  "defs": {
   "$defs": {
    "limits": {"type": "object", "maxProperties": 4, "additionalProperties": {"type": "integer"}},
-   "item": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}}}
+   "item": {"type": "object", "additionalProperties": false, "properties": {"name": {"type": "string"}}},
+   "choice": {"type": "object", "maxProperties": 4, "anyOf": [{"properties": {"a": {"type": "integer"}}, "required": ["a"]}, {"properties": {"b": {"type": "integer"}}, "required": ["b"]}]}
   }
  },
  "schema": {
@@ -27,7 +28,10 @@
        "items": {"type": "array", "maxItems": 4, "items": {"$ref": "defs.schema.json#/$defs/item"}},
        "both": {"type": "object", "allOf": [{"properties": {"first": {"type": "string"}}}], "if": {"required": ["first"]}, "then": {"properties": {"second": {"type": "string"}}}},
        "tags": {"type": "object", "maxProperties": 4, "propertyNames": {"pattern": "^[a-z]+$"}},
-       "open": {"type": "object", "required": ["must"]}
+       "open": {"type": "object", "required": ["must"]},
+       "choice": {"type": "object", "maxProperties": 4, "anyOf": [{"properties": {"a": {"type": "integer"}}, "required": ["a"]}, {"properties": {"b": {"type": "integer"}}, "required": ["b"]}]},
+       "chosen": {"$ref": "defs.schema.json#/$defs/choice"},
+       "lists": {"type": "object", "maxProperties": 4, "additionalProperties": {"type": "array", "maxItems": 4, "items": {"type": "integer"}}}
       }
      }
     }
@@ -50,6 +54,13 @@
   {"name": "a name declared under then", "record": {"unmapped": {"example": {"both": {"first": "a", "second": 1}}}}, "path": "unmapped.example.both.second"},
   {"name": "an unknown member of a closed object", "record": {"unmapped": {"example": {"private": "x"}}}, "path": "unmapped.example"},
   {"name": "a member name that fails propertyNames cannot be told", "record": {"unmapped": {"example": {"tags": {"Private": "x"}}}}, "path": "record"},
+  {"name": "no branch of an anyOf", "record": {"unmapped": {"example": {"choice": {"a": "x"}}}}, "path": "unmapped.example.choice"},
+  {"name": "no branch of an anyOf, with a free member", "record": {"unmapped": {"example": {"choice": {"private": "x"}}}}, "path": "unmapped.example.choice"},
+  {"name": "no branch of an anyOf behind a $ref", "record": {"unmapped": {"example": {"chosen": {"b": "x"}}}}, "path": "unmapped.example.chosen"},
+  {"name": "a bound of a definition behind a $ref", "record": {"unmapped": {"example": {"limits": {"a": 1, "b": 1, "c": 1, "d": 1, "e": 1}}}}, "path": "unmapped.example.limits"},
+  {"name": "an element of a list inside a map", "record": {"unmapped": {"example": {"lists": {"private": ["x"]}}}}, "path": "unmapped.example.lists.*"},
+  {"name": "an empty member name", "record": {"unmapped": {"example": {"labels": {"": "x"}}}}, "path": "unmapped.example.labels.*"},
+  {"name": "an empty member name under a declared object", "record": {"unmapped": {"": "x"}}, "path": "unmapped.*"},
   {"name": "a missing member", "record": {"unmapped": {"example": {"open": {"private": "x"}}}}, "path": "unmapped.example.open"},
   {"name": "a missing member of the record cannot be told", "record": {"private": "x"}, "path": "record"}
  ]

@@ -3,20 +3,14 @@
 <desc id="d">A product sends a use again with the same id, and audit-writer keeps it once.</desc>
 <style>
 svg{color-scheme:light dark}
-text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
-.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.dash{stroke-dasharray:7 5}.dim{opacity:.3}
-.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
-.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
-.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
+text{font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-weight:800;font-size:17px}.l{font-size:14px}
+.box{stroke-width:2}.dash{stroke-dasharray:7 5}.dim{opacity:0.7}
+.e{fill:none;stroke-width:2}.hot .e{stroke-width:4.5}
+.bd circle{stroke-width:2}.bd text{font-weight:800;font-size:15px;text-anchor:middle}
+text{fill:#17141a}.bg{fill:#ffffff}.box{fill:#ffffff;stroke:#17141a}.audit{fill:#1d45ad}.on-audit{fill:#ffffff}.quota{fill:#f2b400}.on-quota{fill:#17141a}.atom{fill:#cdebd9}.on-atom{fill:#17141a}.e{stroke:#17141a}.head{fill:#17141a}.bd circle{fill:#17141a;stroke:#ffffff}.bd text{fill:#ffffff}
 @media (prefers-color-scheme:dark){
-text{fill:#eef7f2}.on{fill:#04140d}
-.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
-.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
+text{fill:#f3f0f6}.bg{fill:#19171c}.box{fill:#19171c;stroke:#f3f0f6}.audit{fill:#1a3a94}.on-audit{fill:#ffffff}.quota{fill:#e0a800}.on-quota{fill:#17141a}.atom{fill:#1f4d3a}.on-atom{fill:#f3f0f6}.e{stroke:#f3f0f6}.head{fill:#f3f0f6}.bd circle{fill:#f3f0f6;stroke:#19171c}.bd text{fill:#19171c}
 }
 </style>
 <rect class="bg" y="0" width="900" height="526"/>
@@ -29,14 +23,14 @@ text{fill:#eef7f2}.on{fill:#04140d}
 <g class="hot"><path class="e" d="M230 80H536"/><path class="head" d="M536 80L525 74L525 86Z"/><text x="352" y="70" class="l">send</text></g>
 <g class="hot"><path class="e" d="M650 100H706"/><path class="head" d="M706 100L695 94L695 106Z"/><text x="660" y="90" class="l">take</text></g>
 <g class="hot"><path class="e" d="M800 184V226"/><path class="head" d="M800 226L794 215L806 215Z"/><text x="813" y="212" class="l">write</text></g>
-<g class="lit"><rect class="box" x="10" y="40" width="220" height="150"/><text x="22" y="67" class="h">Product in Go or Rust</text><rect class="audit" x="20" y="76" width="200" height="26"/><text x="27" y="94" class="l on">emitter library</text><rect class="atom" x="20" y="107" width="200" height="26"/><text x="27" y="125" class="l on">driver: NATS</text></g>
-<g class="dim"><rect class="box" x="10" y="230" width="220" height="140"/><text x="22" y="257" class="h">Product</text><rect class="audit" x="20" y="266" width="200" height="26"/><text x="27" y="284" class="l on">thin client: planned</text><text x="22" y="310" class="">its own database:</text><text x="22" y="330" class="">uses not sent yet</text></g>
+<g class="lit"><rect class="box" x="10" y="40" width="220" height="150"/><text x="22" y="67" class="h">Product in Go or Rust</text><rect class="audit" x="20" y="76" width="200" height="26"/><text x="27" y="94" class="l on-audit">audit library</text><rect class="atom" x="20" y="107" width="200" height="26"/><text x="27" y="125" class="l on-atom">driver: NATS</text></g>
+<g class="dim"><rect class="box" x="10" y="230" width="220" height="140"/><text x="22" y="257" class="h">Product</text><rect class="audit" x="20" y="266" width="200" height="26"/><text x="27" y="284" class="l on-audit">small client: planned</text><text x="22" y="310" class="">its own database:</text><text x="22" y="330" class="">uses not sent yet</text></g>
 <g class="dim"><rect class="box" x="10" y="420" width="220" height="84"/><text x="22" y="447" class="h">A person</text><text x="22" y="469" class="">repairs a late use</text><text x="22" y="489" class="">through the product</text></g>
-<g class="dim"><rect class="box dash" x="310" y="230" width="180" height="120"/><rect class="audit" x="312" y="232" width="176" height="116"/><text x="322" y="257" class="h on">audit-receiver</text><text x="322" y="279" class="on">planned: checks</text><text x="322" y="299" class="on">who calls, builds</text><text x="322" y="319" class="on">the record</text></g>
+<g class="dim"><rect class="box dash" x="310" y="230" width="180" height="120"/><rect class="audit" x="312" y="232" width="176" height="116"/><text x="322" y="257" class="h on-audit">audit-receiver</text><text x="322" y="279" class="on-audit">planned: checks</text><text x="322" y="299" class="on-audit">who calls, builds</text><text x="322" y="319" class="on-audit">the record</text></g>
 <g class="lit"><rect class="box" x="540" y="40" width="110" height="330"/><text x="552" y="67" class="h">Queue</text><text x="552" y="89" class="">NATS</text><text x="552" y="129" class="">keeps each</text><text x="552" y="149" class="">message</text><text x="552" y="169" class="">until the</text><text x="552" y="189" class="">writer says</text><text x="552" y="209" class="">done</text></g>
-<g class="lit"><rect class="box" x="710" y="40" width="180" height="144"/><rect class="audit" x="712" y="42" width="176" height="140"/><text x="722" y="67" class="h on">audit-writer</text><text x="722" y="89" class="on">checks,</text><text x="722" y="109" class="on">drops repeats</text><rect class="atom" x="720" y="116" width="160" height="26"/><text x="727" y="134" class="l on">queue, store</text><rect class="atom" x="720" y="147" width="160" height="26"/><text x="727" y="165" class="l on">bucket: S3</text></g>
+<g class="lit"><rect class="box" x="710" y="40" width="180" height="144"/><rect class="audit" x="712" y="42" width="176" height="140"/><text x="722" y="67" class="h on-audit">audit-writer</text><text x="722" y="89" class="on-audit">checks,</text><text x="722" y="109" class="on-audit">drops repeats</text><rect class="atom" x="720" y="116" width="160" height="26"/><text x="727" y="134" class="l on-atom">queue, store</text><rect class="atom" x="720" y="147" width="160" height="26"/><text x="727" y="165" class="l on-atom">bucket: S3</text></g>
 <g class="lit"><rect class="box" x="710" y="230" width="180" height="150"/><text x="722" y="257" class="h">Log (bucket)</text><text x="722" y="279" class="">usage log</text><text x="722" y="299" class="">audit log</text><text x="722" y="319" class="">signed points</text><text x="722" y="339" class="">quarantine</text><text x="722" y="359" class="">writer&#x27;s state</text></g>
-<g class="dim"><rect class="box" x="470" y="420" width="180" height="90"/><rect class="audit" x="472" y="422" width="176" height="86"/><text x="482" y="447" class="h on">audit-seal</text><text x="482" y="469" class="on">seals, signs,</text><text x="482" y="489" class="on">pseudonyms</text></g>
+<g class="dim"><rect class="box" x="470" y="420" width="180" height="90"/><rect class="audit" x="472" y="422" width="176" height="86"/><text x="482" y="447" class="h on-audit">audit-seal</text><text x="482" y="469" class="on-audit">seals, signs,</text><text x="482" y="489" class="on-audit">pseudonyms</text></g>
 <g class="dim"><rect class="box" x="710" y="420" width="180" height="90"/><text x="722" y="447" class="h">Keys</text><text x="722" y="469" class="">AWS KMS</text></g>
 <g class="bd" transform="translate(216 40)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(420 80)"><circle r="13"/><text y="5">2</text></g>

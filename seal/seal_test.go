@@ -214,6 +214,12 @@ func TestPurposes(t *testing.T) {
 	if p := byName[seal.PurposePseudonym]; p.Use != atoomseal.UseMac || !p.CallerGeneration {
 		t.Errorf("pseudonym: %+v", p)
 	}
+	// No untrusted item is ever written over: what is written over does not come back.
+	for _, p := range ps {
+		if p.ReplaceUntrusted {
+			t.Errorf("%s replaces an untrusted item", p.Name)
+		}
+	}
 	if len(ps) != 3 {
 		t.Errorf("%d purposes, want 3", len(ps))
 	}

@@ -12,8 +12,8 @@ use atoom_common::refusal::{new as refusal, reason as refusal_reason};
 use atoom_socket::ServerConfig;
 use atoom_socket::call::{self, Call};
 use atoom_transport::atoom::transport::v1alpha1::{
-    AckRequest, AckResponse, EmitRequest, EmitResponse, ReceiveRequest, ReceiveResponse,
-    TransportService, TransportServiceExt,
+    AckRequest, AckResponse, CapabilitiesRequest, CapabilitiesResponse, EmitRequest, EmitResponse,
+    ReceiveRequest, ReceiveResponse, TransportService, TransportServiceExt,
 };
 use audit_emitter::{
     Action, Activity, Config, DEFS_NAME, ENVELOPE_VERSION, Emitter, Event, Mac, MacFuture,
@@ -74,6 +74,14 @@ impl TransportService for Spool {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, AckRequest>,
     ) -> ServiceResult<AckResponse> {
+        Err(refusal(ErrorCode::Unimplemented, "unsupported", ""))
+    }
+
+    async fn capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, CapabilitiesRequest>,
+    ) -> ServiceResult<CapabilitiesResponse> {
         Err(refusal(ErrorCode::Unimplemented, "unsupported", ""))
     }
 }
@@ -721,6 +729,14 @@ impl TransportService for Front {
         _ctx: RequestContext,
         _request: ServiceRequest<'_, AckRequest>,
     ) -> ServiceResult<AckResponse> {
+        Err(refusal(ErrorCode::Unimplemented, "unsupported", ""))
+    }
+
+    async fn capabilities(
+        &self,
+        _ctx: RequestContext,
+        _request: ServiceRequest<'_, CapabilitiesRequest>,
+    ) -> ServiceResult<CapabilitiesResponse> {
         Err(refusal(ErrorCode::Unimplemented, "unsupported", ""))
     }
 }

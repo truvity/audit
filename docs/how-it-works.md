@@ -2,7 +2,7 @@
 
 audit writes down, after the work, what happened and what was used. This page follows a record from your product to the log, one picture for each case.
 
-**How to read the pictures.** A solid line is released. A dashed line is planned. Green is audit, yellow is [quota](https://github.com/truvity/quota), pink is an [atoom](https://atoom.id) driver, white is everything else. The numbers are the steps under the picture. Dimmed parts take no part in that case. The [glossary](reference/glossary.md) explains the terms.
+**How to read the pictures.** A solid line is released. A dashed line is planned. Blue is audit, amber is [quota](https://github.com/truvity/quota), pale green is an [atoom](https://atoom.id) driver, and everything else has no colour. The numbers are the steps under the picture. Dimmed parts take no part in that case. The [glossary](reference/glossary.md) explains the terms.
 
 ## Two kinds of record
 

@@ -3,20 +3,14 @@
 <desc id="d">A Go product asks quota, then sends a usage record through a queue to audit-writer, which has audit-seal seal it and writes the usage log.</desc>
 <style>
 svg{color-scheme:light dark}
-text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
-.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.dash{stroke-dasharray:7 5}.dim{opacity:.3}
-.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
-.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
-.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
+text{font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+.h{font-weight:800;font-size:17px}.l{font-size:14px}
+.box{stroke-width:2}.dash{stroke-dasharray:7 5}.dim{opacity:0.7}
+.e{fill:none;stroke-width:2}.hot .e{stroke-width:4.5}
+.bd circle{stroke-width:2}.bd text{font-weight:800;font-size:15px;text-anchor:middle}
+text{fill:#17141a}.bg{fill:#ffffff}.box{fill:#ffffff;stroke:#17141a}.audit{fill:#1d45ad}.on-audit{fill:#ffffff}.quota{fill:#f2b400}.on-quota{fill:#17141a}.atom{fill:#cdebd9}.on-atom{fill:#17141a}.e{stroke:#17141a}.head{fill:#17141a}.bd circle{fill:#17141a;stroke:#ffffff}.bd text{fill:#ffffff}
 @media (prefers-color-scheme:dark){
-text{fill:#eef7f2}.on{fill:#04140d}
-.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
-.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
+text{fill:#f3f0f6}.bg{fill:#19171c}.box{fill:#19171c;stroke:#f3f0f6}.audit{fill:#1a3a94}.on-audit{fill:#ffffff}.quota{fill:#e0a800}.on-quota{fill:#17141a}.atom{fill:#1f4d3a}.on-atom{fill:#f3f0f6}.e{stroke:#f3f0f6}.head{fill:#f3f0f6}.bd circle{fill:#f3f0f6;stroke:#19171c}.bd text{fill:#19171c}
 }
 </style>
 <rect class="bg" y="0" width="880" height="372"/>
@@ -26,11 +20,11 @@ text{fill:#eef7f2}.on{fill:#04140d}
 <g class="hot"><path class="e" d="M654 70H710"/><path class="head" d="M710 70L699 64L699 76Z"/><text x="662" y="60" class="l">write</text></g>
 <g class="hot"><path class="e" d="M571 154V234"/><path class="head" d="M571 234L565 223L577 223Z"/><path class="head" d="M571 154L577 165L565 165Z"/></g>
 <g class="hot"><path class="e" d="M654 286H710"/><path class="head" d="M710 286L699 280L699 292Z"/><path class="head" d="M654 286L665 292L665 280Z"/></g>
-<g class="lit"><rect class="box" x="10" y="24" width="240" height="150"/><text x="22" y="51" class="h">Product in Go</text><rect class="quota" x="20" y="60" width="220" height="26"/><text x="27" y="78" class="l on">quota library</text><rect class="audit" x="20" y="91" width="220" height="26"/><text x="27" y="109" class="l on">emitter library</text><rect class="atom" x="20" y="122" width="220" height="26"/><text x="27" y="140" class="l on">drivers: any store, NATS</text></g>
+<g class="lit"><rect class="box" x="10" y="24" width="240" height="150"/><text x="22" y="51" class="h">Product in Go</text><rect class="quota" x="20" y="60" width="220" height="26"/><text x="27" y="78" class="l on-quota">quota library</text><rect class="audit" x="20" y="91" width="220" height="26"/><text x="27" y="109" class="l on-audit">audit library</text><rect class="atom" x="20" y="122" width="220" height="26"/><text x="27" y="140" class="l on-atom">drivers: any store, NATS</text></g>
 <g class="lit"><rect class="box" x="10" y="238" width="240" height="96"/><text x="22" y="265" class="h">Counters (quota)</text><text x="22" y="287" class="">used this period,</text><text x="22" y="307" class="">in the product&#x27;s store</text></g>
 <g class="lit"><rect class="box" x="306" y="24" width="112" height="310"/><text x="318" y="51" class="h">Queue</text><text x="318" y="73" class="">NATS</text><text x="318" y="113" class="">keeps each</text><text x="318" y="133" class="">message</text><text x="318" y="153" class="">until the</text><text x="318" y="173" class="">writer says</text><text x="318" y="193" class="">done</text></g>
-<g class="lit"><rect class="box" x="488" y="24" width="166" height="130"/><rect class="audit" x="490" y="26" width="162" height="126"/><text x="500" y="51" class="h on">audit-writer</text><text x="500" y="73" class="on">checks,</text><text x="500" y="93" class="on">drops repeats</text></g>
-<g class="lit"><rect class="box" x="488" y="238" width="166" height="96"/><rect class="audit" x="490" y="240" width="162" height="92"/><text x="500" y="265" class="h on">audit-seal</text><text x="500" y="287" class="on">seals and</text><text x="500" y="307" class="on">signs</text></g>
+<g class="lit"><rect class="box" x="488" y="24" width="166" height="130"/><rect class="audit" x="490" y="26" width="162" height="126"/><text x="500" y="51" class="h on-audit">audit-writer</text><text x="500" y="73" class="on-audit">checks,</text><text x="500" y="93" class="on-audit">drops repeats</text></g>
+<g class="lit"><rect class="box" x="488" y="238" width="166" height="96"/><rect class="audit" x="490" y="240" width="162" height="92"/><text x="500" y="265" class="h on-audit">audit-seal</text><text x="500" y="287" class="on-audit">seals and</text><text x="500" y="307" class="on-audit">signs</text></g>
 <g class="lit"><rect class="box" x="714" y="24" width="156" height="150"/><text x="726" y="51" class="h">Log (bucket)</text><text x="726" y="73" class="">usage log</text><text x="726" y="93" class="">audit log</text><text x="726" y="113" class="">signed points</text></g>
 <g class="lit"><rect class="box" x="714" y="238" width="156" height="96"/><text x="726" y="265" class="h">Keys</text><text x="726" y="287" class="">AWS KMS</text></g>
 <g class="bd" transform="translate(236 24)"><circle r="13"/><text y="5">1</text></g>

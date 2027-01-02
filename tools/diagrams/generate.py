@@ -17,24 +17,59 @@ import pathlib
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "images"
 
-STYLE = """
-svg{color-scheme:light dark}
-text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
-.bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.dash{stroke-dasharray:7 5}.dim{opacity:.3}
-.e{fill:none;stroke:#0b0f0d;stroke-width:2.5}.head{fill:#0b0f0d}
-.hot .e{stroke:#d81b55;stroke-width:4}.hot .head{fill:#d81b55}
-.bd circle{fill:#d81b55;stroke:#fff;stroke-width:2}.bd text{fill:#fff;font-weight:800;font-size:15px;text-anchor:middle}
-@media (prefers-color-scheme:dark){
-text{fill:#eef7f2}.on{fill:#04140d}
-.bg{fill:#04140d}.box{fill:#04140d;stroke:#cfe3d8}
-.audit{fill:#00a86b}.quota{fill:#ffd23f}.atom{fill:#ffd6e0}
-.e{stroke:#cfe3d8}.head{fill:#cfe3d8}
-.hot .e{stroke:#ff7d9f}.hot .head{fill:#ff7d9f}
-}
-"""
+# The colours, for a light and for a dark page. ink is text, lines and arrows. "on-x" is the text on the fill x.
+# atom is the fill of an atoom driver.
+LIGHT = {"page": "#ffffff", "ink": "#17141a", "audit": "#1d45ad", "on-audit": "#ffffff",
+         "quota": "#f2b400", "on-quota": "#17141a", "atom": "#cdebd9", "on-atom": "#17141a"}
+DARK = {"page": "#19171c", "ink": "#f3f0f6", "audit": "#1a3a94", "on-audit": "#ffffff",
+        "quota": "#e0a800", "on-quota": "#17141a", "atom": "#1f4d3a", "on-atom": "#f3f0f6"}
+DIM = 0.7  # the opacity of a part that takes no part in a case; check_contrast holds it readable
+
+
+def colours(c):
+    return "".join([
+        f'text{{fill:{c["ink"]}}}',
+        f'.bg{{fill:{c["page"]}}}.box{{fill:{c["page"]};stroke:{c["ink"]}}}',
+        "".join(f'.{n}{{fill:{c[n]}}}.on-{n}{{fill:{c["on-" + n]}}}' for n in ("audit", "quota", "atom")),
+        f'.e{{stroke:{c["ink"]}}}.head{{fill:{c["ink"]}}}',
+        # A number: an ink circle with a ring of the page colour, so that it shows on the page and on a coloured box.
+        f'.bd circle{{fill:{c["ink"]};stroke:{c["page"]}}}.bd text{{fill:{c["page"]}}}',
+    ])
+
+
+STYLE = (
+    "\nsvg{color-scheme:light dark}\n"
+    'text{font:15px system-ui,-apple-system,"Segoe UI",sans-serif}\n'
+    ".h{font-weight:800;font-size:17px}.l{font-size:14px}\n"
+    f".box{{stroke-width:2}}.dash{{stroke-dasharray:7 5}}.dim{{opacity:{DIM}}}\n"
+    ".e{fill:none;stroke-width:2}.hot .e{stroke-width:4.5}\n"
+    ".bd circle{stroke-width:2}.bd text{font-weight:800;font-size:15px;text-anchor:middle}\n"
+    f"{colours(LIGHT)}\n"
+    f"@media (prefers-color-scheme:dark){{\n{colours(DARK)}\n}}\n"
+)
+
+
+def check_contrast():
+    """Text has a contrast of at least 4.5 to 1 against what is behind it, and of 3 to 1 in a dimmed part."""
+    def rgb(h):
+        return [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+
+    def luminance(v):
+        r, g, b = (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def ratio(a, b):
+        hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for name, c in (("light", LIGHT), ("dark", DARK)):
+        pairs = [("ink", "page"), ("page", "ink")] + [(f"on-{n}", n) for n in ("audit", "quota", "atom")]
+        for fg, bg in pairs:
+            for opacity, least in ((1, 4.5), (DIM, 3)):
+                page = rgb(c["page"])
+                f, b = ([opacity * x + (1 - opacity) * y for x, y in zip(rgb(c[k]), page)] for k in (fg, bg))
+                if ratio(f, b) < least:
+                    raise SystemExit(f"{name}: {fg} on {bg} at opacity {opacity}: {ratio(f, b):.2f}, below {least}")
 
 
 def box(x, y, w, h, title, *rows, fill="", dashed=False):
@@ -53,7 +88,7 @@ QUEUE_ROWS = ("NATS", "", "keeps each", "message", "until the", "writer says", "
 BOTH = dict(
     size=(880, 372),
     boxes=dict(
-        go=box(10, 24, 240, 150, "Product in Go", ("quota", "quota library"), ("audit", "emitter library"), ("atom", "drivers: any store, NATS")),
+        go=box(10, 24, 240, 150, "Product in Go", ("quota", "quota library"), ("audit", "audit library"), ("atom", "drivers: any store, NATS")),
         cnt=box(10, 238, 240, 96, "Counters (quota)", "used this period,", "in the product's store"),
         queue=box(306, 24, 112, 310, "Queue", *QUEUE_ROWS),
         writer=box(488, 24, 166, 130, "audit-writer", "checks,", "drops repeats", fill="audit"),
@@ -75,8 +110,8 @@ BOTH = dict(
 WRITE = dict(
     size=(900, 526),
     boxes=dict(
-        go=box(10, 40, 220, 150, "Product in Go or Rust", ("audit", "emitter library"), ("atom", "driver: NATS")),
-        prod=box(10, 230, 220, 140, "Product", ("audit", "thin client: planned"), "its own database:", "uses not sent yet"),
+        go=box(10, 40, 220, 150, "Product in Go or Rust", ("audit", "audit library"), ("atom", "driver: NATS")),
+        prod=box(10, 230, 220, 140, "Product", ("audit", "small client: planned"), "its own database:", "uses not sent yet"),
         bill=box(10, 420, 220, 84, "A person", "repairs a late use", "through the product"),
         recv=box(310, 230, 180, 120, "audit-receiver", "planned: checks", "who calls, builds", "the record", fill="audit", dashed=True),
         queue=box(540, 40, 110, 330, "Queue", *QUEUE_ROWS),
@@ -252,7 +287,7 @@ def text(x, y, s, cls=""):
 def draw_box(b, dim):
     x, y, w, h, fill = b["x"], b["y"], b["w"], b["h"], b["fill"]
     cls = "box" + (" dash" if b["dashed"] else "")
-    on = "on" if fill else ""
+    on = f"on-{fill}" if fill else ""
     out = [f'<g class="{"dim" if dim else "lit"}">', f'<rect class="{cls}" x="{x}" y="{y}" width="{w}" height="{h}"/>']
     if fill:
         out.append(f'<rect class="{fill}" x="{x + 2}" y="{y + 2}" width="{w - 4}" height="{h - 4}"/>')
@@ -262,7 +297,7 @@ def draw_box(b, dim):
         if isinstance(row, tuple):
             colour, label = row
             out.append(f'<rect class="{colour}" x="{x + 10}" y="{ry}" width="{w - 20}" height="26"/>')
-            out.append(text(x + 17, ry + 18, label, "l on"))
+            out.append(text(x + 17, ry + 18, label, f"l on-{colour}"))
             ry += 31
         else:
             out.append(text(x + 12, ry + 13, row, on))
@@ -336,6 +371,7 @@ def picture(layout, title, desc, lit, places, more):
 
 
 def main():
+    check_contrast()
     OUT.mkdir(parents=True, exist_ok=True)
     for slug, layout, title, desc, lit, places, more in CASES:
         (OUT / f"{slug}.svg").write_text(picture(layout, title, desc, lit, places, more), encoding="utf-8", newline="\n")

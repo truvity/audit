@@ -42,7 +42,7 @@ func TestTheExamplePagesSayWhatTheProgramSays(t *testing.T) {
 	} {
 		t.Run(page.file, func(t *testing.T) {
 			const examples = "../../../docs/examples"
-			b, err := os.ReadFile(filepath.Join(examples, page.file)) //nolint:gosec // the repository's own page
+			b, err := os.ReadFile(filepath.Join(examples, page.file))
 			if err != nil {
 				t.Fatal(err)
 			}

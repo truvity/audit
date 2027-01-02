@@ -261,9 +261,10 @@ func (h *host) usage(ctx context.Context, f flags) (writerd.UsagePublisher, erro
 
 // natsOptions are the options of the NATS connection of the flags: the credentials, and TLS with the CA file and the name the server's
 // certificate must hold. The connection is tried again for ever, after a refused login too: nats.go by default closes it at the same
-// authentication error twice in a row, such as while a login that has ended is renewed.
+// authentication error twice in a row, such as while a login that has ended is renewed. Nothing published while the connection is away is
+// kept by nats.go and sent at the next connect: a publish to the consumption stream whose call failed is not stored later by itself.
 func natsOptions(f flags) []natsgo.Option {
-	opts := []natsgo.Option{natsgo.Name("audit-writer"), natsgo.MaxReconnects(-1), natsgo.IgnoreAuthErrorAbort()}
+	opts := []natsgo.Option{natsgo.Name("audit-writer"), natsgo.MaxReconnects(-1), natsgo.IgnoreAuthErrorAbort(), natsgo.ReconnectBufSize(-1)}
 	switch {
 	case f.natsCreds != "":
 		opts = append(opts, natsgo.UserCredentials(f.natsCreds))

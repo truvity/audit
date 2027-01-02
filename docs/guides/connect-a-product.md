@@ -41,7 +41,7 @@ An emit is answered only when the queue holds the message durably. Only a requir
 
 ```sh
 go get "github.com/truvity/audit/emitter@v$VERSION"
-go get atoom.id/transport/nats
+go get atoom.id/transport/nats@v0.45.0 # the version that audit 0.36.0 uses
 ```
 
 The transport is the NATS driver of atoom ([atoom.id](https://atoom.id)), linked into your program. The program below sends one record, and sends it again with the same id.
@@ -135,7 +135,7 @@ func main() {
 
 The table and its schemas are written by hand here. A real product generates them from one source ([Action table and catalogue](../reference/action-table-and-catalogue.md)).
 
-**Check it.** Run it with `NATS_URL` set. Expected: `sent` and the id. Then [verify the log](../runbooks/verify-a-log.md): after one record it names two entries, the record and the seal entry. A second send of the same id adds no entry. If there is nothing, look at the writer's log for `an audit message was refused and quarantined` and [handle quarantine](../runbooks/handle-quarantine.md).
+**Check it.** Run it with `NATS_URL` set. Expected: `sent` and the id. Wait half a minute, because the writer signs a little after it takes a record: a copy made too early ends with `checkpoint.missing`. Then [verify the log](../runbooks/verify-a-log.md): after one record it names two entries, the record and the seal entry. A second send of the same id adds no entry. If there is nothing, look at the writer's log for `an audit message was refused and quarantined` and [handle quarantine](../runbooks/handle-quarantine.md).
 
 ## Rust
 

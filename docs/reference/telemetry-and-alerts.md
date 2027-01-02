@@ -46,7 +46,7 @@ What the pieces publish, and what to alert on. **This page is a proposal**, but 
 | Erased tenant | `audit.writer.refused` increases with the reason `erased` | A product still sends records of a tenant that left, or the list of erased tenants is wrong. Their content is not kept, so act at once ([0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)) | [Handle quarantine](../runbooks/handle-quarantine.md#a-message-of-an-erased-tenant) |
 | Lost facts | `audit.emit.lost` increases | Best-effort facts failed to deliver | [Writer or witness outage](../runbooks/writer-or-witness-outage.md) |
 | Index behind | Lag p99 is above the operator's bound | The indexer fails or is slow | [Rebuild the index](../runbooks/rebuild-the-index.md) |
-| Verification failed | A scheduled `audit verify` fails | An incident | [Investigate a failed verification](../runbooks/investigate-a-failed-verification.md) |
+| Verification failed | A scheduled `audit-writer verify` fails | An incident | [Investigate a failed verification](../runbooks/investigate-a-failed-verification.md) |
 
 ### Alerts that need no code of audit's
 

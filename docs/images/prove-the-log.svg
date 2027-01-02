@@ -8,9 +8,9 @@
 }
 </style>
 <style>
-#dg-prove-the-log text{fill:var(--dg-text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-prove-the-log text{fill:var(--dg-text);font:16.2px system-ui,-apple-system,"Segoe UI",sans-serif}
 #dg-prove-the-log .dg-h{font-weight:800;font-size:17px}
-#dg-prove-the-log .dg-l{font-size:14px}
+#dg-prove-the-log .dg-l{font-size:16.2px}
 #dg-prove-the-log .dg-bg{fill:var(--dg-page)}
 #dg-prove-the-log .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
 #dg-prove-the-log .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
@@ -27,7 +27,7 @@
 #dg-prove-the-log .dg-hot .dg-e{stroke-width:4.5}
 #dg-prove-the-log .dg-dim{opacity:0.7}
 #dg-prove-the-log .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
-#dg-prove-the-log .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:14px;text-anchor:middle}
+#dg-prove-the-log .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:16.2px;text-anchor:middle}
 </style>
 <rect class="dg-bg" y="0" width="900" height="390"/>
 <g class="dg-hot"><path class="dg-e" d="M190 90H256"/><path class="dg-head" d="M256 90L245 84L245 96Z"/><text x="200" y="80" class="dg-l">write</text></g>

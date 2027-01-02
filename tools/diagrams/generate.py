@@ -42,7 +42,7 @@ FILLS = {"audit": "strong", "quota": "neighbour", "atom": "driver"}
 DIM = 0.7  # the opacity of a part that takes no part in a case; check_contrast holds it readable
 
 # Font sizes in units of the viewBox: a title of a box, the rows, the small words (chips, arrows, step numbers).
-WIDE_FONTS = (17, 15, 14)
+WIDE_FONTS = (17, 16.2, 16.2)
 UPRIGHT_FONTS = (16, 14, 13)
 
 
@@ -144,17 +144,17 @@ WRITE = dict(
         prod=box(10, 230, 220, 140, "Product", ("audit", "small client: planned"), "its own database:", "uses not sent yet"),
         bill=box(10, 420, 220, 84, "A person", "repairs a late use", "through the product"),
         recv=box(310, 230, 180, 120, "audit-receiver", "planned: checks", "who calls, builds", "the record", fill="audit", dashed=True),
-        queue=box(540, 40, 110, 330, "Queue", *QUEUE_ROWS),
+        queue=box(539, 40, 112, 330, "Queue", *QUEUE_ROWS),
         writer=box(710, 40, 180, 144, "audit-writer", "checks,", "drops repeats", ("atom", "queue, store"), ("atom", "bucket: S3"), fill="audit"),
         bucket=box(710, 230, 180, 150, "Log (bucket)", "usage log", "audit log", "signed points", "quarantine", "writer's state"),
         seal=box(470, 420, 180, 90, "audit-seal", "seals, signs,", "pseudonyms", fill="audit"),
         kms=box(710, 420, 180, 90, "Keys", "AWS KMS"),
     ),
     arrows=dict(
-        gosend=arrow("M230 80H536", "send", (352, 70)),
-        report=arrow("M230 270H306", "report", (265, 260), dashed=True),
-        send=arrow("M490 270H536", "send", (496, 260), dashed=True),
-        take=arrow("M650 100H706", "take", (660, 90)),
+        gosend=arrow("M230 80H535", "send", (352, 70)),
+        report=arrow("M230 270H306", "report", (244, 260), dashed=True),
+        send=arrow("M490 270H535", "send", (496, 260), dashed=True),
+        take=arrow("M651 100H706", "take", (660, 90)),
         write=arrow("M800 184V226", "write", (813, 212)),
         seal=arrow("M710 170H680V450H654", both=True),
         keys=arrow("M650 490H706", both=True),
@@ -187,9 +187,9 @@ READ = dict(
         aread=arrow("M210 270H240V170H266", "ask", (208, 188), dashed=True),
         find=arrow("M460 120H496", dashed=True),
         fill=arrow("M710 120H674", dashed=True),
-        toix=arrow("M800 290V204", "new entries", (812, 250), dashed=True),
+        toix=arrow("M800 290V204", "new entries", (805, 264), dashed=True),
         fetch=arrow("M710 320H680V250H440V204", "read the records", (520, 240), dashed=True),
-        open=arrow("M340 200V296", "open", (352, 252), dashed=True),
+        open=arrow("M340 200V296", "open", (352, 262), dashed=True),
         seal=arrow("M490 355H454", both=True),
         write=arrow("M650 380H706", "write", (660, 402)),
         keys=arrow("M360 410V466", both=True),

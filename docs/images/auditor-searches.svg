@@ -8,9 +8,9 @@
 }
 </style>
 <style>
-#dg-auditor-searches text{fill:var(--dg-text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-auditor-searches text{fill:var(--dg-text);font:16.2px system-ui,-apple-system,"Segoe UI",sans-serif}
 #dg-auditor-searches .dg-h{font-weight:800;font-size:17px}
-#dg-auditor-searches .dg-l{font-size:14px}
+#dg-auditor-searches .dg-l{font-size:16.2px}
 #dg-auditor-searches .dg-bg{fill:var(--dg-page)}
 #dg-auditor-searches .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
 #dg-auditor-searches .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
@@ -27,7 +27,7 @@
 #dg-auditor-searches .dg-hot .dg-e{stroke-width:4.5}
 #dg-auditor-searches .dg-dim{opacity:0.7}
 #dg-auditor-searches .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
-#dg-auditor-searches .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:14px;text-anchor:middle}
+#dg-auditor-searches .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:16.2px;text-anchor:middle}
 </style>
 <rect class="dg-bg" y="50" width="900" height="546"/>
 <g class="dg-dim"><path class="dg-e dg-dash" d="M210 110H266"/><path class="dg-head dg-dash" d="M266 110L255 104L255 116Z"/><text x="218" y="100" class="dg-l">totals</text></g>
@@ -37,9 +37,9 @@
 <g class="dg-hot"><path class="dg-e dg-dash" d="M210 270H240V170H266"/><path class="dg-head dg-dash" d="M266 170L255 164L255 176Z"/><text x="208" y="188" class="dg-l">ask</text></g>
 <g class="dg-hot"><path class="dg-e dg-dash" d="M460 120H496"/><path class="dg-head dg-dash" d="M496 120L485 114L485 126Z"/></g>
 <g class="dg-hot"><path class="dg-e dg-dash" d="M710 120H674"/><path class="dg-head dg-dash" d="M674 120L685 126L685 114Z"/></g>
-<g class="dg-hot"><path class="dg-e dg-dash" d="M800 290V204"/><path class="dg-head dg-dash" d="M800 204L806 215L794 215Z"/><text x="812" y="250" class="dg-l">new entries</text></g>
+<g class="dg-hot"><path class="dg-e dg-dash" d="M800 290V204"/><path class="dg-head dg-dash" d="M800 204L806 215L794 215Z"/><text x="805" y="264" class="dg-l">new entries</text></g>
 <g class="dg-hot"><path class="dg-e dg-dash" d="M710 320H680V250H440V204"/><path class="dg-head dg-dash" d="M440 204L446 215L434 215Z"/><text x="520" y="240" class="dg-l">read the records</text></g>
-<g class="dg-hot"><path class="dg-e dg-dash" d="M340 200V296"/><path class="dg-head dg-dash" d="M340 296L334 285L346 285Z"/><text x="352" y="252" class="dg-l">open</text></g>
+<g class="dg-hot"><path class="dg-e dg-dash" d="M340 200V296"/><path class="dg-head dg-dash" d="M340 296L334 285L346 285Z"/><text x="352" y="262" class="dg-l">open</text></g>
 <g class="dg-hot"><path class="dg-e" d="M360 410V466"/><path class="dg-head" d="M360 466L354 455L366 455Z"/><path class="dg-head" d="M360 410L366 421L354 421Z"/></g>
 <g class="dg-dim"><rect class="dg-box" x="10" y="80" width="200" height="90"/><text x="22" y="107" class="dg-h">Billing</text><text x="22" y="129">asks for totals</text></g>
 <g class="dg-lit"><rect class="dg-box" x="10" y="240" width="200" height="90"/><text x="22" y="267" class="dg-h">Auditor</text><text x="22" y="289">a person with a</text><text x="22" y="309">right to ask</text></g>

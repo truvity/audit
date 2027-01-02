@@ -4,7 +4,7 @@ This page lists the retention floors that the profile files state, one file for 
 
 The decision is in [0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md). A profile is a floor, and not a copy of the records. It is a data file in [`profiles/`](../../profiles/), one for each standard. Each value carries the clause it comes from and the date it was last checked.
 
-**These files are an engineering reading of the cited clauses, and not legal advice.** A deployer confirms applicability, numbers and scope with its own assessor, auditor or counsel. They were carried over from the presets of audit-v1, version 2026.09, and **the clauses are not rechecked in this rewrite.** Releases have been made without that recheck.
+**These files are an engineering reading of the cited clauses, and not legal advice.** A deployer confirms applicability, numbers and scope with its own assessor, auditor or counsel. **The clauses were not read again since the month that each file names** (`checked`).
 
 ## What a profile states
 
@@ -25,7 +25,7 @@ For each log kind it covers (`audit` or `usage`):
 | `clauses` | The clause that each value comes from |
 | `checked` | The month the clauses were last read |
 
-**Open: the record classes.** The names are those of audit-v1's categories. Their mapping to action groups and OCSF classes is made with the first product tables.
+**Open: the record classes.** The names are provisional. Their mapping to action groups and OCSF classes is made with the first product tables.
 
 ## How the floors apply
 
@@ -45,14 +45,4 @@ For each log kind it covers (`audit` or `usage`):
 
 - **`billing-nl` is for the usage log.** It names no person: a usage event carries none ([0006](../decisions/0006-the-usage-class.md)).
 - **`evidence-etsi` recommends time-stamp anchoring** of checkpoints. That is planned.
-- **A weaker lock is not allowed for four of the five,** whatever the witness. audit-v1 read the clauses as asking for a store nobody can delete from.
-
-## What changed from audit-v1
-
-| audit-v1 | Here |
-|---|---|
-| A preset made a purpose-bound copy of the records in a store of its own | A profile is a floor. There are no copies. |
-| A framework profile composed into a deployment's own profiles | A project's logs name the profiles that apply |
-| `forbidden_pii` and `required_fields` of v1's record | The record format is OCSF, and the product's table says which fields exist |
-| `retention.policy: fixed` and `hot_days` | `retention_days_min` and `hot_days_min` |
-| Presets `security` and `history` | Not carried over. They were v1's own defaults, and not a standard's floor. |
+- **A weaker lock is not allowed for four of the five,** whatever the witness. The clauses are read here as asking for a store nobody can delete from.

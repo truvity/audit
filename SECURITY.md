@@ -21,7 +21,7 @@ The maintainer is one person. Replies are best effort, and we aim to answer with
 
 ## Supported versions
 
-This repository holds design and documentation today. The code that the design describes is released from [sluis](https://github.com/truvity/sluis) and [atoom](https://github.com/truvity/atoom) until it moves here. Report a problem in that code against the repository that releases it. When code moves here, this section will name the supported versions.
+The newest release is the supported one. The versions are 0.x: a repair comes in a new release, and no older line is kept.
 
 ## Scope
 

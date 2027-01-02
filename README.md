@@ -1,17 +1,17 @@
 # audit
 
-A tamper-evident record of what a system did and what it used. Products emit records, a writer seals them into a signed log, a witness can confirm that log, and auditors read and verify it with standard tools. Not all of this is built: see [Status](#status).
+A tamper-evident record of what a system did and what it used. Products emit records and a writer seals them into a signed log, which an auditor can check from a copy of its files. Planned: a witness that confirms that log, and a reader for auditors. Not all of this is built: see [Status](#status).
 
 audit keeps two kinds of record, and they fail differently:
 
 - **Security audit records** say what happened: a sign-in, a grant, a change, a refusal. They are OCSF events. A record may be lost when the transport is full, but the loss is counted, and audit never blocks an operation that does not need its record.
 - **Usage records** say what was used: a meter, a unit and an amount for a customer and a product, and for an organisation when the emitting product knows it. They are CloudEvents. A usage record is never dropped. The operation that produces it fails when the record is not accepted.
 
-Both go into logs of the same shape: a [C2SP `tlog-tiles`](https://c2sp.org/tlog-tiles) log in a blob store, written once, signed per batch, cosigned by witnesses, and sealed per tenant so that a tenant's exit destroys what is personal and keeps what is evidence.
+Both go into logs of the same shape: a [C2SP `tlog-tiles`](https://c2sp.org/tlog-tiles) log in a blob store, written once, signed per batch and sealed per tenant. Planned: cosigned by witnesses, and a tenant's exit that destroys what is personal and keeps what is evidence.
 
 ## What audit is not
 
-- **Not a SIEM.** It exports OCSF to one.
+- **Not a SIEM.** Planned: its reader exports OCSF to one.
 - **Not a log pipeline.** Telemetry stays in OpenTelemetry. A record points at a trace and never carries one.
 - **Not billing.** It holds no price, plan, balance or invoice. A product builds its bills from the usage log.
 - **Not an identity product and not a key store.** Sign-in is [sluis](https://github.com/truvity/sluis) or any other issuer. Keys are atoom's `seal` block.
@@ -33,12 +33,14 @@ audit is built on [atoom](https://atoom.id) ports (blob, transport, key, source 
 
 **Early: the parts that write a log are released, and the parts that read one are not here yet.** [CHANGELOG.md](CHANGELOG.md) names the latest release.
 
+**No production records yet:** keep none before the wrapped data keys can be backed up and restored, which is planned.
+
 | Part | State |
 |---|---|
-| Emitters, security and usage, Go and Rust ([emitter/](emitter/README.md)) | Released, and used by products |
+| Emitters, security and usage, Go and Rust ([emitter/](emitter/README.md)) | Released and tested |
 | `audit-receiver` and its thin client ([0052](docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) | Designed. First parts built and not released ([receiver/](receiver/README.md)); there is no program yet |
 | Configuration kinds and their loader ([config/](config/README.md)) | Released |
-| `audit-writer` ([writer/](writer/README.md)) and `audit-seal` ([seal/](seal/README.md)) | Released as packages and images, and tested. **We know of no installation that runs them yet**: [sluis](https://github.com/truvity/sluis) still runs its own writer |
+| `audit-writer` ([writer/](writer/README.md)) and `audit-seal` ([seal/](seal/README.md)) | Released as packages and images, and tested. No production use is claimed |
 | Opening a sealed record | Not built here: `audit-seal` gives nobody that right yet |
 | The check of a log | Built as [`audit-writer verify`](docs/reference/audit-verify.md), until the program `audit` with `audit verify` exists |
 | The indexer and the reader | Not here yet: the first ones are inside sluis, and move here |

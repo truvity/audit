@@ -5,8 +5,13 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
+	atoom.id/blocks/seal v0.45.0
 	atoom.id/common v0.45.0
+	atoom.id/key v0.45.0
+	atoom.id/key/software v0.45.0
 	atoom.id/socket v0.45.0
+	atoom.id/store v0.45.0
+	atoom.id/store/memory v0.45.0
 	atoom.id/transport v0.45.0
 	atoom.id/transport/nats v0.45.0
 	connectrpc.com/connect v1.21.1
@@ -19,7 +24,11 @@ require (
 )
 
 require (
+	atoom.id/driver v0.45.0 // indirect
+	atoom.id/source v0.45.0 // indirect
+	atoom.id/strictjson v0.45.0 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
+	github.com/go-jose/go-jose/v4 v4.1.7 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/gowebpki/jcs v1.0.2 // indirect
 	github.com/klauspost/compress v1.21.0 // indirect

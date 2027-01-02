@@ -1,4 +1,4 @@
-# The commands and flags of the released programs, as their own -h of version 0.36.0 names them. docs/reference/commands.md
+# The commands and flags of the released programs, as their own -h of version 0.37.0 names them. docs/reference/commands.md
 # marks what is not listed here with "comes with the next release". At a release, add what the release brings.
 audit-writer serve
 audit-writer serve --blob-s3
@@ -127,6 +127,22 @@ audit-seal wrapping-key --key-dir
 audit-seal wrapping-key --key-driver
 audit-seal wrapping-key --kms-alias-prefix
 audit-seal wrapping-key --kms-key
+audit-seal open
+audit-seal open --config
+audit-seal open --log
+audit-seal open --number
+audit-seal open --out
+audit-seal open --reason
+audit-seal open --terminal
+audit-seal open --ticket
+audit-seal rewrap
+audit-seal rewrap --config
+audit-seal rewrap --reason
+audit-seal rewrap --remove
+audit-seal rewrap --ticket
+audit-seal rewrap --yes
+audit-seal operator-catalogue
+audit-seal operator-catalogue --release
 audit-seal version
 audit-config render
 audit-config render --document

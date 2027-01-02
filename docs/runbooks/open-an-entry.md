@@ -1,6 +1,6 @@
 # Open one entry
 
-Open the sealed content of one log entry with `audit-seal open`, and leave a record of who did it and why. The command comes with the next release.
+Open the sealed content of one log entry with `audit-seal open`, and leave a record of who did it and why. The command is in 0.37.0 and later.
 
 ## Purpose
 

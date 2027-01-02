@@ -88,7 +88,7 @@ A scheduled verification is the check that the log is intact. It is a job of the
 
 ## Log lines of audit-writer
 
-Comes with the next release: what the writer says of who it lets in. The words of the message are fixed.
+From 0.37.0 on: what the writer says of who it lets in. The words of the message are fixed.
 
 | Level | Message | Values | When |
 |---|---|---|---|

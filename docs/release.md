@@ -58,7 +58,7 @@ Every program of [`tools/release/binaries.tsv`](../tools/release/binaries.tsv) i
 
 ## Verify an image
 
-From the first release after 0.36.0 on, every released image has a GitHub provenance attestation (keyless, made by `release.yaml` on the release tag) for its digest. Versions up to 0.36.0 have none: the command answers 404 for them.
+From 0.37.0 on, every released image has a GitHub provenance attestation (keyless, made by `release.yaml` on the release tag) for its digest. Versions up to 0.36.0 have none: the command answers 404 for them.
 
 ```sh
 gh attestation verify oci://ghcr.io/truvity/audit/images/audit-writer:X.Y.Z -R truvity/audit

@@ -80,7 +80,7 @@ docker pull "ghcr.io/truvity/audit/images/audit-writer:$VERSION"
 
 The other two images are `audit-seal` and `audit-config`. The asset `release-images.txt` of the release holds the digest of each image. Compare it with the digest that `docker pull` prints. Each image runs as the user 65532, and every setting is a flag.
 
-Images of releases after 0.36.0 also carry a signed statement ([verify an image](../release.md#verify-an-image)):
+Images of 0.37.0 and later also carry a signed statement ([verify an image](../release.md#verify-an-image)):
 
 ```sh
 gh attestation verify "oci://ghcr.io/truvity/audit/images/audit-writer:$VERSION" -R truvity/audit

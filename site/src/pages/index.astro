@@ -71,7 +71,8 @@ const proofs = [
       { text: 'The program that writes the log, and the one that holds the keys', kind: 'released' },
       { text: 'A command that checks a log', kind: 'released' },
       { text: 'One service for products in any language', kind: 'planned' },
-      { text: 'Opening a record, and search', kind: 'planned' },
+      { text: 'Opening one entry, for an operator: comes with the next release', kind: 'test' },
+      { text: 'Search', kind: 'planned' },
       { text: 'An outside witness, which signs the log too', kind: 'planned' },
     ]}
   >
@@ -114,7 +115,7 @@ const proofs = [
     <ul slot="yes">
       <li>You want to try a record of security actions or of usage that can be checked for changes.</li>
       <li>Your products are in Go or Rust.</li>
-      <li>You run a queue, object storage and a key service. audit has drivers for NATS, Amazon S3 and AWS KMS.</li>
+      <li>You run a queue, object storage, a table and a key service. audit has drivers for NATS, Amazon S3, Amazon DynamoDB and AWS KMS. There is no Helm chart, and the writer has no health port and no metrics yet.</li>
     </ul>
     <ul slot="no">
       <li>You need to keep production records.</li>

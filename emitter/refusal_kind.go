@@ -37,7 +37,7 @@ func RefusalKindOf(err error) RefusalKind {
 			return KindNoAnswer
 		}
 		return KindAllRowsWait
-	case "bound", "envelope", "message_id", "too_old", "original_id":
+	case "bound", "envelope", "message_id", "too_old", "original_id", "erased":
 		return KindRowWrong
 	case "schema":
 		switch {

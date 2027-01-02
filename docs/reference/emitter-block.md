@@ -83,6 +83,8 @@ A refusal is a Connect error with the `atoom.common.v1alpha1.Refusal` detail: a 
 | `deadline_exceeded` | `deadline` | the caller's deadline passed |
 | `internal` | `internal` | a fault of the host that is not a Connect error |
 
+**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), of `audit-receiver` alone: `permission_denied` with `erased` (path `subject`) when the pseudonym keys of the subject's tenant are erased ([0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)). The event can never be recorded with that subject, so the row is wrong.
+
 Two refusals of [record 0050](../decisions/0050-when-a-product-may-use-an-outbox.md) are the emitter's own. `SendMessage` refuses a message more than 13 days old (`failed_precondition`, `too_old`, `message_id.time`), and an `original_id` that is not a canonical UUIDv7 older than the message id is refused (`failed_precondition`, `original_id`). A serving process that does not know `original_id` refuses it as `unknown_field`, so it is upgraded before the client.
 
 Because the service refuses what it does not know, a product updates the helper (the process that serves the contract) before the client.
@@ -93,7 +95,7 @@ A product that stores rows and sends them later decides by the reason of a refus
 
 | Kind | Reasons | What the product does |
 |---|---|---|
-| `row_wrong` | `bound`, `envelope`, `message_id`, `too_old`, `original_id`, `occurred_at` with the path `occurred_at.past`, and `schema` with any path but `action` and `release` | marks the row, raises an alert, goes on with the others |
+| `row_wrong` | `bound`, `envelope`, `message_id`, `too_old`, `original_id`, `erased`, `occurred_at` with the path `occurred_at.past`, and `schema` with any path but `action` and `release` | marks the row, raises an alert, goes on with the others |
 | `row_waits` | `unknown_field`, `meter`, `schema` with the path `action` or `release`, `occurred_at` otherwise, `keys` with any code but `unavailable`, `call`, `rule`, and every reason that it does not know | keeps the row unsent, raises an alert at once, goes on with the others, tries this one again every hour |
 | `all_rows_wait` | `token`, `caller`, `keys` with `unavailable`; without a reason, every code but the five of `no_answer` | stops sending, raises an alert at once, tries one row again every 5 minutes |
 | `no_answer` | `upstream`, `deadline`, `canceled`, `internal`, `schema` with the code `internal`; without a reason, `unavailable`, `deadline_exceeded`, `unknown`, `canceled` and `internal` | sends the same row again, soon, and raises an alert when that goes on |

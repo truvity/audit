@@ -109,7 +109,7 @@ READ = dict(
         writer=box(490, 300, 160, 110, "audit-writer", "writes the log", fill="audit"),
         bucket=box(710, 290, 180, 150, "Log (bucket)", "usage log", "audit log", "signed points", "quarantine"),
         kms=box(270, 470, 180, 80, "Keys", "AWS KMS"),
-        verify=box(710, 496, 180, 80, "audit verify", "planned", fill="audit", dashed=True),
+        verify=box(710, 496, 180, 80, "audit verify", "as audit-writer verify", fill="audit"),
     ),
     arrows=dict(
         bread=arrow("M210 110H266", "totals", (218, 100)),

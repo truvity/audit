@@ -11,6 +11,6 @@ What an operator does, step by step. Each runbook has a Purpose, Preconditions, 
 | [Handle quarantine](handle-quarantine.md) | The writer refused messages and kept them whole |
 | [Writer or witness outage](writer-or-witness-outage.md) | The write path or a witness is down |
 
-**What is built.** `audit verify` and the writer's refusals exist today in sluis, as `sluis audit verify`, and `audit read`, `audit search` and `audit reindex` do not exist yet. A step that needs a tool that is not built says so and names what to do instead. The commands are written as they will be named here.
+**What is built.** The check of a log is [`audit-writer verify`](../reference/audit-verify.md), the form that `audit verify` has until the program `audit` exists. The writer's refusals exist in `audit-writer`. `audit read`, `audit search` and `audit reindex` do not exist yet. A step that needs a tool that is not built says so and names what to do instead. The commands are written as they will be named here.
 
 **Safe to do.** Every step that only reads says so. A step that changes something names how to undo it.

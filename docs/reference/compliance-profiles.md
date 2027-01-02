@@ -2,7 +2,7 @@
 
 The decision is in [0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md). A profile is a floor, and not a copy of the records. It is a data file in [`profiles/`](../../profiles/), one for each standard. Each value carries the clause it comes from and the date it was last checked.
 
-**These files are an engineering reading of the cited clauses, and not legal advice.** A deployer confirms applicability, numbers and scope with its own assessor, auditor or counsel. They were carried over from the presets of audit-v1, version 2026.09, and **the clauses are not rechecked in this rewrite.** They are rechecked before the first release.
+**These files are an engineering reading of the cited clauses, and not legal advice.** A deployer confirms applicability, numbers and scope with its own assessor, auditor or counsel. They were carried over from the presets of audit-v1, version 2026.09, and **the clauses are not rechecked in this rewrite.** Releases have been made without that recheck.
 
 ## What a profile states
 

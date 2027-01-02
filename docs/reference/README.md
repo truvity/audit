@@ -20,4 +20,4 @@ Reference pages say what the [decision records](../decisions/README.md) fix, in 
 | [Glossary](glossary.md) | The terms of the model | [0003](../decisions/0003-the-neutral-model.md) |
 | [Requirements](../requirements/README.md) | The testable rules | all |
 
-Each page says what is built and what is planned. "Built" means built in this repository, or in atoom, today. What runs in production is still sluis's writer, indexer and reader until they switch, and the plan gives the steps ([plan](../plan.md)).
+Each page says what is built and what is planned. "Built" means built in this repository, or in atoom, today. Built is not a claim of production use. The plan gives the steps ([plan](../plan.md)).

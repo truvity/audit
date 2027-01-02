@@ -17,14 +17,14 @@ audit writes down after the work: what happened, and what was used. [quota](http
 | `audit-writer` | One for each product | Checks, drops repeats, writes the logs. Cannot open what it wrote | Released |
 | `audit-seal` | One for each installation | Seals, signs and makes pseudonyms. Opens a record for nobody today | Released |
 | Indexer and reader | One for each installation | Fill a search index, answer people and billing | Planned |
-| `audit verify` | On the auditor's own computer | Checks a log against its signatures | Planned |
+| `audit verify` | On the auditor's own computer | Checks a log against its signatures. Today the command is `audit-writer verify` | Partly released |
 | Witness | Outside the installation | Signs the same points as a second party | Planned |
 
 ## Quota and audit together
 
 ### Limited and billed
 
-The full path of one paid action. **State: Released.** Reading the log to make a bill is [planned](#make-the-bill).
+The full path of one paid action. **State: Released** up to the usage log. Nothing makes a bill yet: reading the log for one is [planned](#make-the-bill).
 
 ![A Go product asks quota, then sends a usage record through a queue to audit-writer, which has audit-seal seal it and writes the usage log.](images/limited-and-billed.svg)
 
@@ -96,7 +96,7 @@ Planned: with [`audit-receiver`](#a-product-reports-a-use) it works in every lan
 
 ### The same message comes twice
 
-Stored once, billed once. **State: Partly released.** The writer drops the repeat today. `audit-receiver` is planned.
+Stored once, counted once. **State: Partly released.** The writer drops the repeat today. `audit-receiver` is planned.
 
 ![A product sends a use again with the same id, and audit-writer keeps it once.](images/same-twice.svg)
 
@@ -132,7 +132,7 @@ The product could not report for days. **State: Released.**
 4. **Later than 13 days:** the emitter refuses. A person makes a repair through the product: a new message that names the old one.
 5. **The bill:** counts a repair in the period in which the repair is recorded.
 
-A use that arrives more than 72 hours late is also counted in the period when it was recorded, and marked. That is a rule for the reader, which is planned. A repair does not ask quota again: the use was allowed when it happened. Only some actions may wait in a database: see [record 0050](decisions/0050-when-a-product-may-use-an-outbox.md).
+A use that arrives more than 72 hours late is also counted in the period when it was recorded, and marked. This and step 5 are rules for the reader, which is planned. A repair does not ask quota again: the use was allowed when it happened. Only some actions may wait in a database: see [record 0050](decisions/0050-when-a-product-may-use-an-outbox.md).
 
 ### audit-receiver is down
 
@@ -205,7 +205,7 @@ The first indexer and reader run inside another product today, and are to move h
 
 ### Prove that the log is honest
 
-Nothing was changed or removed. **State: Planned.**
+Nothing was changed or removed. **State: Partly released.** The check works today on a copy of a log's files; the program `audit` and the witness are planned.
 
 ![audit verify reads the log in the bucket and checks its signed points.](images/prove-the-log.svg)
 

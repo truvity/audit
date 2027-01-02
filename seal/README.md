@@ -161,6 +161,8 @@ It shows, for each recipient by label, the wraps to write and to remove, and apa
 
 `--remove` is refused with `no_recovery_key`.
 
+**An own wrap of the first form that does not open fails the pass.** Before the block removes a recipient's wraps of a data key, it opens the installation's own wrap of the same form. Where the own wrap of the first form does not open, that key keeps its wraps of that form, the other keys are done, and `rewrap` ends non-zero with `unavailable: wrap`; the command's log has a line with the action `wrap.untrusted`, which gives the purpose and the generation and no tenant. It does so at every run with `--remove` until the cause is put right or that item is taken out of the store.
+
 ### The settings file
 
 `--config FILE` is one JSON object that the installation delivers and reviews with the seal host's flags; a member that the command does not know is refused. No flag names a recipient key.

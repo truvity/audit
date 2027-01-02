@@ -40,7 +40,8 @@ audit is built on [atoom](https://atoom.id) ports (blob, transport, key, source 
 | Configuration kinds and their loader ([config/](config/README.md)) | Released |
 | `audit-writer` ([writer/](writer/README.md)) and `audit-seal` ([seal/](seal/README.md)) | Released as packages and images, and tested. **We know of no installation that runs them yet**: [sluis](https://github.com/truvity/sluis) still runs its own writer |
 | Opening a sealed record | Not built here: `audit-seal` gives nobody that right yet |
-| The indexer, the reader and `audit verify` | Not here yet: the first ones are inside sluis, and move here |
+| The check of a log | Built as [`audit-writer verify`](docs/reference/audit-verify.md), until the program `audit` with `audit verify` exists |
+| The indexer and the reader | Not here yet: the first ones are inside sluis, and move here |
 | A tenant's exit (`Erase`) | Designed, not built |
 | The witness | Designed, not built. Until it is, nobody outside the installation confirms that a log only grew |
 

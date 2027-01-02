@@ -23,6 +23,7 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 ### Added
 
+- **`audit-writer verify` checks a log from a copy of its files** and the log's public verifier key, with no record opened and no cloud access: the `audit` log or a `usage` log, a writer under a lease included. It is the form of [`audit verify`](docs/reference/audit-verify.md) until the program `audit` exists. [The runbook](docs/runbooks/verify-a-log.md) gives the recipe: copy the checkpoints first and then the tiles, so that a log that is being written verifies too.
 - **A caller may send a ready pseudonym in place of a person's identifier** ([record 0054](docs/decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): `Subject.Pseudonym` in Go, `Subject::pseudonym` in Rust, `pseudonym` in the emitter service. It is written into the record as it is, no key host is asked, and an emitter without one serves it. An event carries the value or the pseudonym, never both and never none, and the month of a pseudonym is held to the time of the record.
 - **The way to make a pseudonym is public:** `PseudonymInput` and `FormatPseudonym` in Go, `pseudonym_input` and `format_pseudonym` in Rust, and test values in [`pseudonym-vectors.json`](emitter/vectors/pseudonym-vectors.json).
 - **A case in the conformance kit:** a ready pseudonym.

@@ -97,6 +97,8 @@ REQ-AUDIT-389 is new in audit and planned ([0053](../decisions/0053-a-signature-
 
 REQ-AUDIT-400 to 407 are new in audit, planned only 405 and 407 ([0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): a caller may send a ready pseudonym in place of a person's identifier, what the server refuses of it, the public way to make one, and the scope that the receiver shows.
 
+REQ-AUDIT-408 to 411 are new in audit: what `audit-writer verify` refuses, what it needs and prints, and that a copy taken while the writer writes verifies ([`audit verify`](../reference/audit-verify.md)).
+
 ## Rows that stay in sluis
 
 14 rows are marked `owner: sluis`, with a link to sluis's copy. They are the rows audit does not own:

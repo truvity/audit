@@ -14,6 +14,9 @@
 //	audit-writer check  (the same flags: reads what a start reads, writes nothing)
 //	audit-writer try    --project NAME --scope NAME --config-dir DIR [--workload-emitters LIST] [--input FILE|-] [--output text|json]
 //	                    (judges deliveries by the writer's rules and stores nothing; try.go)
+//	audit-writer verify (--key KEY | --key-file FILE) [--origin ORIGIN] DIRECTORY
+//	                    (checks a tiled log from a copy of its files; verify.go. It is the form of `audit verify` until the
+//	                    program audit exists)
 //	audit-writer version  (also --version)
 //
 // Each switch is exactly one: neither or both of a pair is a usage error. The lease is optional: with --lease-store the writer is one
@@ -21,7 +24,7 @@
 // one writer per node on a board does. The start-up settings are flags and nothing else; the documents
 // come through the source port as plain documents, and trust in them is who may write their source (record 0041). The region, the credentials and an endpoint of S3 and of
 // AppConfig come from the AWS SDK's own configuration chain. The exit status is 0 on success, 1 on a failure, 2 on a usage error, and 3
-// when check finds the writer could not start. try has its own flags and exit statuses (try.go).
+// when check finds the writer could not start. try has its own flags and exit statuses (try.go), and so has verify (verify.go).
 package main
 
 import (
@@ -62,7 +65,7 @@ const (
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: audit-writer serve|check|try|version")
+		_, _ = fmt.Fprintln(stderr, "usage: audit-writer serve|check|try|verify|version")
 		return exitUsage
 	}
 	switch args[0] {
@@ -71,9 +74,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	case "try":
 		return runTry(ctx, args[1:], os.Stdin, stdout, stderr)
+	case "verify":
+		return runVerify(args[1:], stdout, stderr)
 	case "serve", "check":
 	default:
-		_, _ = fmt.Fprintf(stderr, "audit-writer: unknown command %q (serve, check, try or version)\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "audit-writer: unknown command %q (serve, check, try, verify or version)\n", args[0])
 		return exitUsage
 	}
 	cmd := args[0]

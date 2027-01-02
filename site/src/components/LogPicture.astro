@@ -1,0 +1,92 @@
+---
+// audit's own picture for the top of the front page: the example log of docs/examples/log, as anyone with a copy reads it.
+// Every value comes from its files at build time, so the picture cannot say anything that the log does not hold.
+import { readFileSync } from 'node:fs';
+
+interface Props { href: string }
+const { href } = Astro.props;
+
+// The build runs in site/.
+const log = `${process.cwd()}/../docs/examples/log/audit/main`;
+const [origin, size, root] = readFileSync(`${log}/checkpoint`, 'utf8').split('\n');
+
+// A tile of entries is each entry after its length in two bytes (docs/reference/log-layout.md).
+const tile = readFileSync(`${log}/tile/entries/000.p/${size}`);
+const entries = [];
+for (let at = 0; at < tile.length; ) {
+  const length = tile.readUInt16BE(at);
+  entries.push(JSON.parse(tile.subarray(at + 2, at + 2 + length).toString('utf8')));
+  at += 2 + length;
+}
+if (entries.length !== Number(size)) throw new Error(`the example log has ${entries.length} entries, its checkpoint says ${size}`);
+
+const clock = (ms: number) => new Date(ms).toISOString().slice(11, 23);
+const day = new Date(entries[0].time).toISOString().slice(0, 10);
+const kinds: Record<number, string> = { 6003: 'API activity' };
+const outcomes: Record<number, string> = { 1: 'success', 2: 'failure' };
+const rows = entries.map((e, number) => ({ number, ...e })).reverse();
+---
+<section class="fam-wrap log">
+  <h2 class="fam-title">What anyone can read, and what stays encrypted</h2>
+  <div class="log-signature">
+    <b>Signed checkpoint</b>
+    <span>{size} entries</span>
+    <span>fingerprint of them all <code>{root.slice(0, 16)}…</code></span>
+  </div>
+  <table>
+    <caption class="sr-only">The entries of the log {origin}, the newest first</caption>
+    <thead>
+      <tr><th scope="col" class="log-number">Entry</th><th scope="col">Anyone with a copy can read</th><th scope="col" class="log-closed">Encrypted</th></tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => row.entry === 'record' ? (
+        <tr>
+          <th scope="row" class="log-number">{row.number}</th>
+          <td>
+            <b>{row.metadata.tenant_uid}</b> · {kinds[row.class_uid] ?? 'class'} ({row.class_uid})<br />
+            {clock(row.time)} · {outcomes[row.status_id] ?? row.status_id}
+          </td>
+          <td class="log-closed"><code>{row.sealed.slice(0, 8)}…</code></td>
+        </tr>
+      ) : (
+        <tr class="log-writer">
+          <th scope="row" class="log-number">{row.number}</th>
+          <td>Added by the writer after a batch: {row.records} records</td>
+          <td class="log-closed">nothing encrypted</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p class="log-note">
+    A made-up example log from the repository, written in a test on {day}. Times are UTC. One signature covers all entries: change or
+    remove one without the signing key, and the check refuses the log. <a href={href}>Check this log yourself</a>.
+  </p>
+</section>
+
+<style>
+  .log { padding-block-start: var(--ui-space-4); }
+  .log-signature {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--ui-space-5);
+    padding: var(--ui-space-3) var(--ui-space-4);
+    background: var(--ui-color-side);
+    color: var(--ui-color-on-side);
+    border-radius: var(--ui-radius-md) var(--ui-radius-md) 0 0;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 0; table-layout: fixed; }
+  th, td { text-align: start; vertical-align: top; padding: var(--ui-space-3) var(--ui-space-4); border-bottom: 2px solid var(--ui-color-text); }
+  thead th { font-size: var(--ui-text-sm); vertical-align: bottom; }
+  .log-number { width: 5rem; font-family: var(--ui-font-mono); font-weight: 400; }
+  thead .log-number { font-family: var(--ui-font-sans); font-weight: 700; }
+  td.log-closed, th.log-closed { width: 34%; background: var(--ui-color-side); color: var(--ui-color-on-side); border-bottom-color: var(--ui-color-on-side); overflow-wrap: anywhere; }
+  .log-writer td, .log-writer th { font-size: var(--ui-text-sm); color: var(--ui-color-text-muted); }
+  .log-writer td.log-closed { color: var(--ui-color-on-side); }
+  .log-note { margin-top: var(--ui-space-3); color: var(--ui-color-text-muted); max-width: var(--ui-width-text); }
+
+  @media (max-width: 40rem) {
+    th, td { padding-inline: var(--ui-space-2); font-size: var(--ui-text-sm); }
+    .log-number { width: 3rem; }
+    td.log-closed, th.log-closed { width: 30%; }
+  }
+</style>

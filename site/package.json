@@ -1,0 +1,30 @@
+{
+  "name": "audit-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node family/scripts/prepare.mjs && ASTRO_TELEMETRY_DISABLED=1 astro build && node family/scripts/postbuild.mjs && node family/scripts/check-dist.mjs && node family/scripts/check-addresses.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/bricolage-grotesque": "6.0.3",
+    "@fontsource/ibm-plex-mono": "6.0.2",
+    "astro": "7.5.8",
+    "github-slugger": "2.0.0",
+    "mermaid": "12.4.1",
+    "parse5": "8.1.1",
+    "saxes": "6.0.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
+    "playwright-core": "1.57.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0"
+    }
+  }
+}

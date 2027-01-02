@@ -1,0 +1,164 @@
+---
+// audit's front page. It stands in place of docs/README.md.
+import { readFileSync } from 'node:fs';
+import FrontPage from '../../family/components/FrontPage.astro';
+import FrontHero from '../../family/components/FrontHero.astro';
+import Fit from '../../family/components/Fit.astro';
+import Example from '../../family/components/Example.astro';
+import Code from '../../family/components/Code.astro';
+import Where from '../../family/components/Where.astro';
+import FrontFooter from '../../family/components/FrontFooter.astro';
+import { drawing, inlineSvg } from '../../family/scripts/lib/svg.mjs';
+import '../../family/styles/diagrams.css';
+import LogPicture from '../components/LogPicture.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const release = 'https://github.com/truvity/audit/blob/v0.36.0/';
+const repository = 'https://github.com/truvity/audit';
+
+// The build runs in site/.
+const read = (path: string) => readFileSync(`${process.cwd()}/../${path}`, 'utf8');
+
+// The drawing of the main way goes into the page the same way as on a documentation page.
+const picture = (file: string, className: string) => {
+  const made = inlineSvg(read(`docs/images/${file}`), file, className);
+  if (made.errors.length) throw new Error(made.errors.join('\n'));
+  return made.svg;
+};
+const mainWay = drawing(
+  'Your product, with the audit library inside, hands a record to a queue. audit-writer checks it, has audit-seal encrypt and sign, and writes it to the log in your storage. Your auditor checks the log with audit-writer verify. A witness that also signs the log is planned.',
+  picture('main-way.svg', 'dg-wide'),
+  picture('main-way-upright.svg', 'dg-upright'),
+);
+
+// The commands and the answers, word for word from docs/examples/a-record.md.
+const page = read('docs/examples/a-record.md');
+const fences = (heading: string) => {
+  const section = page.split(/^## /m).find((part) => part.startsWith(`${heading}\n`)) ?? '';
+  const command = /```sh\n([\s\S]*?)\n```/.exec(section)?.[1];
+  const answer = /```text\n([\s\S]*?)\n```/.exec(section)?.[1];
+  if (!command || !answer) throw new Error(`docs/examples/a-record.md has no command and answer under "${heading}"`);
+  return { command, answer };
+};
+const accepted = fences('The action is in the catalogue');
+const refused = fences('The action is not in the catalogue');
+
+const proofs = [
+  {
+    claim: 'A changed entry shows.',
+    words: 'The log is a tree of fingerprints with a signature on top. Change an entry, or take one out of the middle, without the signing key, and the check refuses the log.',
+    proof: 'the tests damage a log in many ways and expect a refusal each time. Run on files in a directory.',
+    test: 'writer/internal/logverify/logverify_test.go#L108',
+  },
+  {
+    claim: 'A record that arrives twice is stored once.',
+    words: 'Queues deliver again after a fault. The writer remembers each record for 14 days and drops a repeat, so a use is not counted twice.',
+    proof: 'a test delivers again after a crash, on a real NATS server.',
+    test: 'writer/internal/writerd/redelivery_test.go#L165',
+  },
+  {
+    claim: 'The writer cannot read what it wrote.',
+    words: 'It asks audit-seal to encrypt, and audit-seal refuses it every request to decrypt.',
+    proof: 'a test asks, and is refused. Run with keys in files, not with a cloud key service.',
+    test: 'seal/cmd/audit-seal/main_test.go#L250',
+  },
+];
+---
+<FrontPage>
+  <FrontHero
+    shapes={[
+      { text: 'Libraries for Go and Rust, with which a product reports', kind: 'released' },
+      { text: 'The program that writes the log, and the one that holds the keys', kind: 'released' },
+      { text: 'A command that checks a log', kind: 'released' },
+      { text: 'One service for products in any language', kind: 'planned' },
+      { text: 'Opening a record, and search', kind: 'planned' },
+      { text: 'An outside witness, which signs the log too', kind: 'planned' },
+    ]}
+  >
+    <p>You can check it for changes yourself.</p>
+    <p>Your product reports an action: a sign-in, a change of rights, a paid use. audit encrypts the details, adds the record to a log in your own storage, and signs the log. Anyone with a copy of the log and its public key can check that no entry was changed without the signing key. They see which kind of action it was, for which customer, when, and how it ended. The rest stays encrypted.</p>
+    <Fragment slot="state">
+      <p><strong>Early: keep no production records in it yet.</strong> The keys that encrypt the records cannot be backed up and restored yet, so a lost key store means lost details.</p>
+    </Fragment>
+  </FrontHero>
+
+  <LogPicture href={base + 'examples/a-log/'} />
+
+  <section class="fam-wrap fam-section">
+    <h2 class="fam-title">The main way</h2>
+    <Fragment set:html={mainWay} />
+    <div class="fam-text">
+      <p>The product hands a record to a queue. audit-writer checks it, has it encrypted and signed by audit-seal, and writes it. audit-seal is a process of its own, so that the writer never holds a key. Solid lines are released, dashed lines are planned. <a href={base + 'how-it-works/'}>How it works</a>.</p>
+    </div>
+  </section>
+
+  <section class="fam-wrap fam-section">
+    <h2 class="fam-title">Three things you can rely on</h2>
+    <ul class="fam-proofs">
+      {proofs.map((item) => (
+        <li>
+          <h3>{item.claim}</h3>
+          <div>
+            <p>{item.words}</p>
+            <p><b>Proof:</b> {item.proof} <a href={release + item.test} aria-label={`The test: ${item.claim}`}>The test</a></p>
+          </div>
+        </li>
+      ))}
+    </ul>
+    <div class="fam-after">
+      <p><strong>And one thing you cannot rely on yet:</strong> the log does not protect you from the person who holds the signing key. That person could sign a different log, or give you an older one. The planned witness closes this gap. Until then you can keep one small file after each good check and give it to the next one: the check then refuses a log that was rewritten or cut back since. <a href={base + 'runbooks/verify-a-log/#keep-a-checkpoint-for-the-next-run'}>How to do it</a>. <a href={base + 'what-is-protected/'}>What is protected and what is not</a>.</p>
+    </div>
+  </section>
+
+  <Fit>
+    <ul slot="yes">
+      <li>You want to try a record of security actions or of usage that can be checked for changes.</li>
+      <li>Your products are in Go or Rust.</li>
+      <li>You run a queue, object storage and a key service. audit has drivers for NATS, Amazon S3 and AWS KMS.</li>
+    </ul>
+    <ul slot="no">
+      <li>You need to keep production records.</li>
+      <li>You need to search or read them.</li>
+      <li>You need to convince somebody who does not trust the person who runs the system.</li>
+    </ul>
+    <Fragment slot="after">
+      <p><a href={base + 'when-not-to-use-it/'}>When not to use it, and what to take instead</a>.</p>
+    </Fragment>
+  </Fit>
+
+  <Example
+    title="Examples"
+    install={{ label: 'Install', href: base + 'guides/install/' }}
+    more={{ label: 'A log that is checked', href: base + 'examples/a-log/' }}
+  >
+    <p>See a record that is accepted and one that is refused, and a log that passes the check and one that does not after one changed bit.</p>
+    <p><code>try_action</code> is a small shell function of the page <a href={base + 'examples/a-record/'}>A record</a>. It builds one record and gives it to <code>audit-writer try</code>, which stores nothing.</p>
+    <Code slot="in" label="An action that the catalogue lists" text={accepted.command} />
+    <Code slot="in" label="An action that the catalogue does not list" text={refused.command} />
+    <Code slot="out" label="The answer: accepted" text={accepted.answer} />
+    <Code slot="out" label="The answer: refused" text={refused.answer} />
+    <Fragment slot="after">
+      <p><a href={base + 'examples/a-record/'}>A record, step by step</a>. <a href={repository}>Source code</a>.</p>
+    </Fragment>
+  </Example>
+
+  <Where>
+    <p>atoom is under audit for queues, storage and keys, and comes with audit’s programs.</p>
+  </Where>
+
+  <FrontFooter written="written in Go and Rust, under the MIT licence">
+    <p><a href={base + 'changelog/'}>Changelog: what each release holds</a>.</p>
+  </FrontFooter>
+</FrontPage>
+
+<style>
+  .fam-proofs p + p { margin-top: var(--ui-space-2); }
+  /* The answers of the example are long lines: they wrap, so that a reader sees each whole. */
+  :global(.fam-front .fam-code) { white-space: pre-wrap; }
+  /* The wide drawing is 990 wide: below about 52rem its words fall under 12 px, so the upright form takes its place there
+     (the shared rule does so only below 40rem). */
+  @media (max-width: 51.99rem) {
+    :global(.fam-front .dg-both svg.dg-wide) { display: none; }
+    :global(.fam-front .dg-both svg.dg-upright) { display: block; }
+  }
+</style>

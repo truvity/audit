@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -396,11 +397,10 @@ func TestRewrapBadWraps(t *testing.T) {
 	}
 }
 
-// Every wrap of a recipient named for removal is counted, in both forms, also where no pass removes it; what stays is shown and the
-// command does not end as if it were gone.
-//
-// verifies: REQ-AUDIT-381, REQ-AUDIT-397
-func TestRewrapSaysWhatStays(t *testing.T) {
+// wrapsThatStay is a world with a data key of each kind that holds a wrap of the recovery key. The wraps of the first form are
+// copies of proven wraps, which do not open as what they stand for.
+func wrapsThatStay(t *testing.T) *world {
+	t.Helper()
 	w := newWorld(t)
 	w.sealAs("t1", []string{"x"}, []byte(marked), true)   // removable, in both forms
 	w.sealAs("t2", []string{"x"}, []byte(marked), true)   // its own wrap goes: cannot be rewrapped
@@ -422,6 +422,99 @@ func TestRewrapSaysWhatStays(t *testing.T) {
 	w.settings["config_dir"] = guardedErasedDir(t, 2, erased{tenant: "gone", evidence: true})
 	delete(w.settings, "no_recovery_key")
 	w.settings["recovery_keys"] = []string{w.secondFile}
+
+	return w
+}
+
+// writeFirstForm puts into the store the wraps of the first form of one data key of the tenant, as the block of that form makes
+// them, for the installation's wrapping key and the recovery key.
+func (w *world) writeFirstForm(tenant string) {
+	w.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	f := serveFlags{keyDriver: keySoftware, keyDir: w.keyDir, kmsKeys: map[string]string{}}
+	keys, stopKeys, err := openKeys(ctx, f)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer stopKeys()
+	aside, sock := newTestStore(storev1alpha1.Durability_DURABILITY_STRICT), filepath.Join(w.dir, "first.sock")
+	serveStore(w.t, aside, sock)
+	f.storeDriver, f.storeSocket = storeOnSocket, sock
+	items, stopItems, err := openStore(ctx, f)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer stopItems()
+	res, err := keys.PublicKey(ctx, connect.NewRequest(&keyv1alpha1.PublicKeyRequest{Purpose: atoomseal.DefaultWrappingPurpose}))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	own, err := seal.ParsePublicKey(res.Msg.GetSpkiDer())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	rec, err := seal.ReadRecoveryKeys([]string{w.recoveryFile})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	block, err := atoomseal.New(ctx, atoomseal.Options{
+		Keys: keys, Items: items, Purposes: []atoomseal.Purpose{{Name: seal.PurposeEvidence, Use: atoomseal.UseSeal, Code: seal.EvidenceCode}},
+		Rules: atoomseal.AllowAll(), Installation: "example-a", Wraps: atoomseal.WrapsFirstForm,
+		Recipients: func(context.Context) ([]*ecdh.PublicKey, error) { return []*ecdh.PublicKey{own, rec[0].Public}, nil },
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer block.Close()
+	if _, err := block.Seal(ctx, connect.NewRequest(&sealv1.SealRequest{Purpose: seal.PurposeEvidence, Scope: tenant, Address: []string{"x"}, Plaintext: []byte(marked)})); err != nil {
+		w.t.Fatal(err)
+	}
+	aside.mu.Lock()
+	defer aside.mu.Unlock()
+	w.store.mu.Lock()
+	defer w.store.mu.Unlock()
+	n := 0
+	for k, v := range aside.items {
+		if _, _, proven, ok := parseWrapItem(k); ok && !proven {
+			w.store.items[k] = v
+			n++
+		}
+	}
+	if n != 2 {
+		w.t.Fatalf("%d wraps of the first form, want 2", n)
+	}
+}
+
+// An own wrap of the first form that does not open keeps the other recipients' wraps of its form, which may be the only ones
+// that open: the pass removes what it may and fails, and the record says so.
+func TestRewrapFailsOnAnOwnWrapOfTheFirstFormThatDoesNotOpen(t *testing.T) {
+	w := wrapsThatStay(t)
+	code, out, stderr := w.run("rewrap", withWhy("--yes", "--remove", w.recovery)...)
+	if code != 1 || !strings.Contains(stderr, "unavailable: wrap") || !strings.Contains(out, "written: 3, removed: 2") {
+		t.Fatalf("%d\n%s%s", code, out, stderr)
+	}
+	kept := false
+	for k := range w.snapshot() {
+		ref, r, proven, ok := parseWrapItem(k)
+		kept = kept || ok && !proven && ref.scope == "t1" && r == w.recovery
+	}
+	if !kept {
+		t.Error("the wrap of the first form beside the own one that does not open is gone")
+	}
+	if r := w.queue.records(t); len(r) != 2 || object(r[1])["outcome"] != outcomeFailed {
+		t.Fatalf("records: %v", r)
+	}
+}
+
+// Every wrap of a recipient named for removal is counted, in both forms, also where no pass removes it; what stays is shown and the
+// command does not end as if it were gone.
+//
+// verifies: REQ-AUDIT-381, REQ-AUDIT-397
+func TestRewrapSaysWhatStays(t *testing.T) {
+	w := wrapsThatStay(t)
+	// t1's own wrap of the first form is a real one, which the block opens before it removes another recipient's beside it.
+	w.writeFirstForm("t1")
 
 	shown := func(out string) {
 		t.Helper()

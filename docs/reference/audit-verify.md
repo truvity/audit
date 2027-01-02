@@ -1,27 +1,22 @@
-# `audit verify`
+# `audit-writer verify`
 
 This page says how the check of a log works: the command, what it checks and the reasons for which it refuses a log.
 
-The decisions are in [0009](../decisions/0009-witnesses-and-verification.md) and [0014](../decisions/0014-the-front-the-console-page-and-audit-verify.md). `audit verify` checks a log from the log store alone, with no front, reader or sign-in, and with read-only credentials. It needs no key to read: it needs the keys that the auditor pins.
+`audit-writer verify` is a released command of the [audit writer](../../writer/README.md)'s program. It checks a log from a copy of its files in a local directory, with one public key of the log. It needs no network, no sign-in and no key that opens a record. There is no program called `audit`: what is planned for it is [at the end](#planned-audit-verify).
 
-**What is released.** The check of a log in a local directory with one log key, as `audit-writer verify`, a command of the [audit writer](../../writer/README.md)'s binary. The program `audit` with `audit verify` stays the plan, and this is the form it has until then. The check is in a package of its own (`writer/internal/logverify`) that shares no code with the writer. The rest of this page is the target. A row marked *planned* is not released yet. A [runbook](../runbooks/verify-a-log.md) gives the whole recipe.
+The decisions are in [0009](../decisions/0009-witnesses-and-verification.md) and [0014](../decisions/0014-the-front-the-console-page-and-audit-verify.md). The check is in a package of its own (`writer/internal/logverify`) that shares no code with the writer. A [runbook](../runbooks/verify-a-log.md) gives the whole recipe.
 
 ## Use
-
-Today:
 
 ```
 audit-writer verify (--key VERIFIER_KEY | --key-file FILE) [--origin ORIGIN] DIRECTORY
 ```
 
-*Planned:* `audit verify`, with the same arguments.
-
 | Argument | Meaning |
 |---|---|
-| `DIRECTORY` | The log's directory: the prefix `<kind>/<log>/` of the project's bucket, as files, [copied](#a-copy-of-a-log-that-is-being-written) with the checkpoints first. The flags come before it. *Planned:* a bucket and a prefix. |
-| `--key`, `--key-file` | The verifier key of the log, as a C2SP signed-note verifier key: `name+hex(key ID)+base64(0x02 \|\| SubjectPublicKeyInfo)`. The key must be a P-256 key of signature type 0x02. *Planned:* more than one key, each with the checkpoint size from which it applies. |
+| `DIRECTORY` | The log's directory: the prefix `<kind>/<log>/` of the project's bucket, as files, [copied](#a-copy-of-a-log-that-is-being-written) with the checkpoints first. The flags come before it. |
+| `--key`, `--key-file` | The verifier key of the log, as a C2SP signed-note verifier key: `name+hex(key ID)+base64(0x02 \|\| SubjectPublicKeyInfo)`. The key must be a P-256 key of signature type 0x02. |
 | `--origin` | The origin line that the checkpoints must name. Any when empty. |
-| `--witness` | *Planned:* a witness key to pin, and the number of cosignatures required |
 
 A log that verifies gives one line on standard output, and exit status 0:
 
@@ -31,7 +26,7 @@ ok: <origin>, <n> entries, root <root>, <n> checkpoints
 
 The entries are those of the newest checkpoint, the seal entries among them. The checkpoints are the `checkpoint` object and each `checkpoints/<size>`. When the directory holds entries past the newest checkpoint, the line ends with `(the copy holds later entries, which were not checked)`.
 
-A log that does not verify, or cannot be read, gives one line on standard error and exit status 1. A usage error, a verifier key that does not parse among them, is exit status 2. *Planned:* the result as data.
+A log that does not verify, or cannot be read, gives one line on standard error and exit status 1. A usage error, a verifier key that does not parse among them, is exit status 2.
 
 ## What it checks
 
@@ -40,7 +35,6 @@ A log that does not verify, or cannot be read, gives one line on standard error 
 3. **The newest checkpoint** is the largest size of the history, and the `checkpoint` object is one more checkpoint of it.
 4. **The tree.** The tiles give the tree hash of the first `<size>` entries for each checkpoint, and each checkpoint is consistent with the next. Every entry of every bundle hashes to its place in the tiles.
 5. **The signatures.** Every line of the log key on a note is checked, not only the first.
-6. **The cosignatures** (*planned*): each is checked against a pinned witness key, and the number required is met.
 
 It never reads the search index, the writer's state or the store.
 
@@ -55,14 +49,6 @@ The writer writes the entry bundles and hash tiles of a batch, then `checkpoints
 - It does not open a record. A record opens only for a caller that the `seal` block lets open it ([0011](../decisions/0011-evidence-encryption-and-pseudonyms.md)). A log verifies after its records stop opening.
 - It does not trust a key because it is in the bucket. The auditor gives the key.
 - It does not claim that an installation meets a standard.
-
-## Related commands
-
-| Command | State | What it does |
-|---|---|---|
-| `audit read` | planned | Reads and opens records from a bucket, for a caller that the `seal` block allows |
-| `audit search` | planned | Builds a local SQLite index from the log and searches it |
-| `audit reindex` | planned | Rebuilds the index of the scope or of some of its partitions |
 
 ## Errors
 
@@ -90,3 +76,20 @@ audit-writer verify: refused: <path>.<reason>
 | `.type` | The path is a symbolic link or no regular file, or a directory of the path is not a directory |
 
 The same files always give the same refusal. To name the file of a damaged hash tile, the command makes the tree again from the entry bundles, which takes memory for each entry; it does so only after a check has failed.
+
+## Planned: `audit verify`
+
+Nothing in this section is released. A program `audit` with the command `audit verify` is planned. `audit-writer verify` is the form of the check until then. The planned command takes the same arguments, and adds:
+
+- a bucket and a prefix in place of a directory, read with read-only credentials;
+- more than one key, each with the checkpoint size from which it applies;
+- `--witness`: a witness key to pin, and the number of cosignatures required. Each cosignature is checked against a pinned witness key;
+- the result as data.
+
+Other commands of the planned program:
+
+| Command | State | What it does |
+|---|---|---|
+| `audit read` | planned | Reads and opens records from a bucket, for a caller that the `seal` block allows |
+| `audit search` | planned | Builds a local SQLite index from the log and searches it |
+| `audit reindex` | planned | Rebuilds the index of the scope or of some of its partitions |

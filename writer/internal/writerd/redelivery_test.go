@@ -2,6 +2,7 @@ package writerd
 
 import (
 	"context"
+	"crypto/md5" //nolint:gosec // SQS answers with the MD5 of the body
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -235,12 +236,18 @@ func (q *memQueue) SendMessage(_ context.Context, in *awssqs.SendMessageInput, _
 	defer q.mu.Unlock()
 	dedup := aws.ToString(in.MessageDeduplicationId)
 	if i := slices.IndexFunc(q.msgs, func(m *memMessage) bool { return m.dedup == dedup }); i >= 0 {
-		return &awssqs.SendMessageOutput{MessageId: aws.String(q.msgs[i].id)}, nil
+		return sent(q.msgs[i].id, in), nil
 	}
 	q.next++
 	m := &memMessage{id: "m-" + strconv.Itoa(q.next), body: aws.ToString(in.MessageBody), dedup: dedup, attrs: in.MessageAttributes}
 	q.msgs = append(q.msgs, m)
-	return &awssqs.SendMessageOutput{MessageId: aws.String(m.id)}, nil
+	return sent(m.id, in), nil
+}
+
+// sent is the answer of SQS to a send: atoom's driver takes it as stored only with a message id and the MD5 of the body.
+func sent(id string, in *awssqs.SendMessageInput) *awssqs.SendMessageOutput {
+	sum := md5.Sum([]byte(aws.ToString(in.MessageBody))) //nolint:gosec // SQS answers with the MD5 of the body
+	return &awssqs.SendMessageOutput{MessageId: aws.String(id), MD5OfMessageBody: aws.String(hex.EncodeToString(sum[:]))}
 }
 
 func (q *memQueue) ReceiveMessage(_ context.Context, in *awssqs.ReceiveMessageInput, _ ...func(*awssqs.Options)) (*awssqs.ReceiveMessageOutput, error) {

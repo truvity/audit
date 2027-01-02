@@ -191,6 +191,9 @@ func (s *Server) sortAndWrite(ctx context.Context, ds []*transportv1alpha1.Deliv
 			if err := s.write(ctx, entries, usage, ids, s.owing(part), gvoided, nowMS, trust.ok); err != nil {
 				return &fatalError{s.explain(ctx, err)}
 			}
+			for _, a := range part {
+				s.noteSender(a.d.GetEmitter())
+			}
 		}
 	}
 	// Record 0033: the events of what the batch stored, and of the repeats that still owe a publication, go to the consumption stream

@@ -14,6 +14,7 @@ audit is early. This page says when to take something else, and what.
 | **You want bills.** audit holds no price, plan, balance or invoice. Totals are planned | A billing or metering product |
 | **You want to stop an action over a limit.** audit writes down after the work | [quota](https://github.com/truvity/quota) |
 | **You want sign-in or a key store.** | An identity provider, a key service |
+| **You do not want to move your code later.** A product uses the emitter library today. Planned: a service, `audit-receiver`, takes the library inside it, and a product holds a thin client instead. A program that calls the library may do so until it moves ([Emitters](reference/emitters.md)) | Wait for the service |
 | **Your programs are not in Go or Rust.** The service for all languages is planned | Wait, or serve the [emitter service](reference/emitter-block.md) yourself from a Go process |
 | **You need a ready deployment.** There is no chart, no telemetry of the writer, and no reader | Wait |
 | **You need a certificate of compliance.** The [profiles](reference/compliance-profiles.md) are an engineering reading of some clauses, not legal advice, and audit does not check them yet | Your auditor |

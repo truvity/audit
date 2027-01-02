@@ -36,4 +36,4 @@ A Go module is tagged `<module>/vX.Y.Z`, such as `emitter/vX.Y.Z`. A Rust crate 
 
 ## Data
 
-The log is never rewritten by an upgrade. Some releases need a new log or a new table of wrapped keys. Their Upgrade part says so, and older records then stay readable only with the older version.
+The log is never rewritten by an upgrade. Some releases need a new log or a new table of wrapped keys. Their Upgrade part says so. Keep the old log and its table then: the newer version does not take them over.

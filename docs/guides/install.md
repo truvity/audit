@@ -109,7 +109,7 @@ aws dynamodb update-time-to-live --table-name example-audit-wraps \
 
 A lost table means records that nobody can open. Switch on deletion protection.
 
-The seal host's credentials need these actions on the table: `GetItem`, `BatchGetItem`, `Query`, `PutItem`, `UpdateItem`, `DeleteItem`, `ConditionCheckItem` and `TransactWriteItems`.
+The seal host's credentials need the rights that atoom's [`store/dynamodb`](https://atoom.id/store/dynamodb) names, on this table. `dynamodb:ConditionCheckItem` is one of them, beside the rights to read and to write.
 
 ### The two keys, and a recovery key
 

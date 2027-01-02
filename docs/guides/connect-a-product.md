@@ -2,6 +2,8 @@
 
 Send the first record from your own Go or Rust code. Your product uses the **emitter** library: it builds the record, checks it, and hands it to the queue.
 
+Planned: the library becomes the inside of a service, `audit-receiver`, and a product holds a thin client of the same contract instead. A program that calls the library today may do so until it moves ([Emitters](../reference/emitters.md)).
+
 You need a running writer ([Install](install.md)) and its configuration: your project, your scope and your actions. This page uses the project `example`, the scope `dev`, the component `billing` and the action `example.thing.create`.
 
 ## What to know first
@@ -143,7 +145,33 @@ audit-emitter = { git = "https://github.com/truvity/audit", tag = "v<VERSION>" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-The Rust emitter talks to a transport driver on a UNIX socket, beside your product (`transport_socket`). Run atoom's transport driver for NATS there, with your sender name ([atoom.id](https://atoom.id)). To use your own client in place of the socket, see `Emitter::with_transport`.
+The Rust emitter holds no driver of its own. It talks to a **transport driver**, a second program that runs beside your product and listens on a UNIX socket. For NATS the program is `atoom-transport-nats` ([atoom.id/transport/nats](https://atoom.id/transport/nats)). [atoom.id/get](https://atoom.id/get) says how to get it and how to check who built it. This page ran version 0.47.0, on Linux on amd64:
+
+```sh
+curl -fLO https://atoom.id/download/v0.47.0/atoom-transport-nats_0.47.0_linux_amd64.tar.gz
+curl -fLO https://atoom.id/download/v0.47.0/atoom-transport-nats_0.47.0_linux_amd64.tar.gz.sha256
+sha256sum --check atoom-transport-nats_0.47.0_linux_amd64.tar.gz.sha256
+tar -xzf atoom-transport-nats_0.47.0_linux_amd64.tar.gz atoom-transport-nats
+```
+
+Make the stream first, as in [Install](install.md#the-stream-and-the-consumer). Then start the driver. It makes the socket, and it stays in the foreground, so give it a terminal or a service of its own:
+
+```sh
+sudo install -d -o "$(id -un)" /run/example/audit
+./atoom-transport-nats serve \
+  --socket /run/example/audit/emit.sock \
+  --url nats://nats.example.internal:4222 \
+  --stream AUDIT --subject audit.example.events \
+  --consumer billing-emit \
+  --emitter billing@dev
+```
+
+- `--socket` is the `transport_socket` of your program.
+- `--emitter` is the sender name. The writer refuses every record under another name.
+- `--consumer` must be given, but your product reads nothing.
+- Only the driver's own user may open the socket. Run your product as the same user, or see `--allow-uid` and `--socket-gid` in the program's help.
+
+To use your own client in place of the socket, see `Emitter::with_transport`.
 
 ```rust
 use std::sync::Arc;
@@ -217,4 +245,4 @@ The emitter cannot know what the writer knows. So test in your own CI, with your
 
 ## What was tested
 
-The Go program was run against the 0.36.0 writer, seal host and a NATS server, with local stand-ins for the storage. Its record was stored once, also with the second send. The Rust program was type-checked against the library and was not run, and the transport driver beside a Rust program was not run.
+The Go program was run against the 0.36.0 writer, seal host and a NATS server, with local stand-ins for the storage. Its record was stored once, also with the second send. The Rust program was built against the 0.36.0 library and run beside `atoom-transport-nats` 0.47.0, with the same writer, and the log verified. In that run the driver ran in a container with the same flags, beside a local NATS server, and the socket was in another directory. The `sudo` line was not run.

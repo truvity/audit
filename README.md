@@ -36,7 +36,7 @@ audit is built on [atoom](https://atoom.id) ports (blob, transport, key, source 
 | Part | State |
 |---|---|
 | Emitters, security and usage, Go and Rust ([emitter/](emitter/README.md)) | Released, and used by products |
-| `audit-receiver` and its thin client ([0052](docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) | Designed, not built |
+| `audit-receiver` and its thin client ([0052](docs/decisions/0052-audit-receiver-the-service-every-product-reports-to.md)) | Designed. First parts built and not released ([receiver/](receiver/README.md)); there is no program yet |
 | Configuration kinds and their loader ([config/](config/README.md)) | Released |
 | `audit-writer` ([writer/](writer/README.md)) and `audit-seal` ([seal/](seal/README.md)) | Released as packages and images, and tested. **We know of no installation that runs them yet**: [sluis](https://github.com/truvity/sluis) still runs its own writer |
 | Opening a sealed record | Not built here: `audit-seal` gives nobody that right yet |

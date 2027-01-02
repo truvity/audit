@@ -1,0 +1,40 @@
+/* A diagram is drawn at its natural size and scrolls sideways in its own box where the page is narrower. */
+pre.diagram-source,
+.diagram {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.25rem;
+}
+/* A drawing of docs/images/ in the page: the upright form on a narrow screen, where there is one. The colours are --dg-* of
+   tokens.css. */
+.dg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto;
+}
+.dg svg.dg-upright {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .dg-both svg.dg-wide {
+    display: none;
+  }
+  .dg-both svg.dg-upright {
+    display: block;
+  }
+}
+.diagram svg {
+  display: block;
+  max-width: none !important;
+  height: auto;
+  margin: 0 auto;
+}
+.diagram-failed {
+  white-space: pre;
+  font-family: var(--__sl-font-mono);
+  font-size: var(--sl-text-xs);
+}

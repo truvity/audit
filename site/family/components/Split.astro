@@ -1,0 +1,16 @@
+---
+// (3) the frame of the drawing: two headings, the drawing (a wide and an upright form) and a caption. The open side is
+// the page, the full side is the project's colour. The drawing's field stands at the same place as the full heading:
+// from x=392 to x=900 of a wide drawing 1152 wide. Slots: wide, tall (the two <svg>), default (the caption).
+interface Props { id?: string; open: string; full: string }
+const { id, open, full } = Astro.props;
+---
+<figure class="fam-wrap fam-split" id={id}>
+  <div class="fam-heads">
+    <h2 class="fam-open">{open}</h2>
+    <h2 class="fam-full">{full}</h2>
+  </div>
+  <div class="fam-wide"><slot name="wide" /></div>
+  <div class="fam-tall"><slot name="tall" /></div>
+  <figcaption><div><slot /></div></figcaption>
+</figure>

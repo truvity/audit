@@ -1,0 +1,15 @@
+---
+// The end of the front page: source, licence, how to report a security problem. Slot: more sentences.
+import site from 'virtual:family/site';
+interface Props { ids?: string[]; written: string }
+const { ids = [], written } = Astro.props;
+const repo = site.project.repository;
+---
+<div class="fam-footer">
+  {ids.map((id) => (<span class="fam-anchor" id={id} />))}
+  <div class="fam-wrap">
+    <slot />
+    <p><span translate="no">{site.project.name}</span> is {written}: <a href={repo}>{repo.replace('https://github.com/', '')}</a>.</p>
+    <p>A security problem: report it in private with GitHub’s <a href={`${repo}/security/advisories/new`}>Report a vulnerability</a>, not in an issue.</p>
+  </div>
+</div>

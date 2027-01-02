@@ -1,0 +1,8 @@
+---
+// The state mark: the form of a short line and the words say it, not a colour.
+// released: solid. test: dotted. planned: dashed.
+interface Props { kind: 'released' | 'test' | 'planned' }
+const { kind } = Astro.props;
+const words = { released: 'released', test: 'in test', planned: 'planned' };
+---
+<span class:list={['fam-mark', `fam-mark-${kind}`]}><svg viewBox="0 0 26 10" aria-hidden="true" focusable="false"><line x1="0" y1="5" x2="26" y2="5" /></svg> {words[kind]}</span>

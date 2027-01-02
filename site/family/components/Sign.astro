@@ -1,0 +1,6 @@
+---
+import { signs } from '../sign.mjs';
+interface Props { sign: 'session' | 'audit' | 'quota' | 'atoom'; size?: number }
+const { sign, size = 24 } = Astro.props;
+---
+<svg class:list={['fam-sign', `fam-sign-${sign}`]} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" set:html={signs[sign]} />

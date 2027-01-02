@@ -1,0 +1,13 @@
+---
+// An inner page for check-family.mjs: a note, a caution, a table and code.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import site from 'virtual:family/site';
+---
+<StarlightPage frontmatter={{ title: 'An inner page' }} headings={[{ depth: 2, slug: 'a-heading', text: 'A heading' }]}>
+  <p>A page of the documentation of {site.project.name}.</p>
+  <aside class="starlight-aside starlight-aside--note" aria-label="Note"><p class="starlight-aside__title">Note</p><div class="starlight-aside__content"><p>An ordinary note, with <code>code</code> and <a href={site.project.base + '/'}>a link</a>.</p></div></aside>
+  <aside class="starlight-aside starlight-aside--caution" aria-label="Caution"><p class="starlight-aside__title">Caution</p><div class="starlight-aside__content"><p>A real warning.</p></div></aside>
+  <h2 id="a-heading">A heading</h2>
+  <table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody><tr><td>Site</td><td>One website</td></tr></tbody></table>
+  <pre tabindex="0"><code>a command --with a-flag</code></pre>
+</StarlightPage>

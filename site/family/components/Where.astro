@@ -1,0 +1,21 @@
+---
+// (7) where it fits: the family, one line each. Slot: closing sentences.
+import site from 'virtual:family/site';
+import { family } from '../family.mjs';
+import Sign from './Sign.astro';
+interface Props { id?: string; title?: string }
+const { id, title = 'Where it fits' } = Astro.props;
+---
+<section class="fam-wrap fam-section" id={id}>
+  <h2 class="fam-title">{title}</h2>
+  <ul class="fam-family">
+    {Object.values(family).map((one) => (
+      <li>
+        <Sign sign={one.sign as keyof typeof family} size={32} />
+        <b translate="no">{one.name !== site.project.name && one.url ? <a href={one.url}>{one.name}</a> : one.name}</b>
+        <span>{one.sentence}</span>
+      </li>
+    ))}
+  </ul>
+  <div class="fam-after"><slot /></div>
+</section>

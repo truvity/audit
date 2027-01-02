@@ -1,0 +1,23 @@
+---
+// The front page: Starlight's frame (header, search, theme switch, menu, skip link) around the page's own parts.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import site from 'virtual:family/site';
+import { FRONT } from '../front.mjs';
+interface Props { title?: string }
+const { title = site.project.sentence } = Astro.props;
+const tab = `${site.project.name}: ${site.project.sentence.charAt(0).toLowerCase()}${site.project.sentence.slice(1, -1)}`;
+---
+<StarlightPage
+  frontmatter={{
+    title,
+    description: site.project.sentence,
+    template: 'splash',
+    hero: { title: FRONT },
+    prev: false,
+    next: false,
+    head: [{ tag: 'title', content: tab }],
+  }}
+  hasSidebar
+>
+  <slot />
+</StarlightPage>

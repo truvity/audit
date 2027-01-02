@@ -1,0 +1,6 @@
+---
+// The front page writes its own heading (FrontHero), so its hero is empty. Another page's hero (404) is Starlight's.
+import Default from '@astrojs/starlight/components/Hero.astro';
+import { isFront } from '../front.mjs';
+---
+{!isFront(Astro.locals.starlightRoute) && <Default />}

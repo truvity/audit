@@ -1,6 +1,6 @@
 # A test installation on one machine
 
-This page takes you from an empty directory to one record in a log that passes the check. It runs the released 0.36.0 programs of audit in containers, with local servers in place of cloud services.
+This page takes you from an empty directory to one record in a log that passes the check. It runs the released 0.37.0 programs of audit in containers, with local servers in place of cloud services.
 
 **This is only for looking at audit.** The keys that encrypt and sign lie in files. There is no recovery key, no Object Lock and no TLS, and the passwords are made up. Keep no real data in it. For a real installation read [Install](../guides/install.md).
 
@@ -26,7 +26,7 @@ cd audit-try
 umask 022
 mkdir payload config sender copy
 AUDIT=ghcr.io/truvity/audit/images
-VERSION=0.36.0
+VERSION=0.37.0
 cat > local.env <<'EOF'
 AWS_REGION=eu-west-1
 AWS_ACCESS_KEY_ID=madeupaccess
@@ -200,7 +200,8 @@ func check(err error) {
 }
 
 func main() {
-	nc, err := natsgo.Connect("nats://nats:4222")
+	// Keep nothing that is sent while the connection is away: the caller sends it again.
+	nc, err := natsgo.Connect("nats://nats:4222", natsgo.ReconnectBufSize(-1))
 	check(err)
 	defer nc.Close()
 	js, err := jetstream.New(nc)
@@ -243,7 +244,7 @@ EOF
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CGO_ENABLED=0 \
   -v "$PWD/sender:/src" -w /src golang:1.27-bookworm sh -c "
     go mod init example.com/sender &&
-    go get github.com/truvity/audit/emitter@v$VERSION atoom.id/transport/nats@v0.45.0 &&
+    go get github.com/truvity/audit/emitter@v$VERSION atoom.id/transport/nats@v0.48.0 &&
     go mod tidy && go build -o sender ."
 docker run --rm --network audit-try -v "$PWD/sender:/src:ro" golang:1.27-bookworm /src/sender
 ```
@@ -294,4 +295,4 @@ rm -rf audit-try
 
 ## What was tested
 
-Every command block of this page was run in this order, as printed here, with the 0.36.0 images on Linux on amd64. Nothing was run against AWS.
+Every command block of this page was run in this order, as printed here, with the 0.37.0 images on Linux on amd64. Nothing was run against AWS.

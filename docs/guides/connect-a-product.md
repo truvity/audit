@@ -35,13 +35,13 @@ The time matters. The id holds a time, and the emitter refuses an id that is mor
 | Best effort | `Emit` | `emit` | Your operation goes on. The emitter counts the lost record, and the next record of the same tenant says how many were lost. The count is lost if the process stops. |
 | Wait, never fail | `EmitBlockingBestEffort` | `emit_blocking_best_effort` | As best effort, but the call first waits until the record is stored. |
 
-An emit is answered only when the queue holds the message durably. Only a required call carries usage. A best-effort call with usage is refused.
+An emit is answered only when the queue holds the message durably. If you set a deadline for the call, give it 2 seconds or more: with less, a short cut of the connection to the queue fails the call, although the connection comes back. Without a deadline, the Go driver for NATS waits 5 seconds. Only a required call carries usage. A best-effort call with usage is refused.
 
 ## Go
 
 ```sh
 go get "github.com/truvity/audit/emitter@v$VERSION"
-go get atoom.id/transport/nats@v0.45.0 # the version that audit 0.36.0 uses
+go get atoom.id/transport/nats@v0.48.0 # the version that audit 0.37.0 uses
 ```
 
 The transport is the NATS driver of atoom ([atoom.id](https://atoom.id)), linked into your program. The program below sends one record, and sends it again with the same id.
@@ -67,7 +67,9 @@ import (
 
 func main() {
 	ctx := context.Background()
-	nc, err := natsgo.Connect(os.Getenv("NATS_URL"))
+	// Without this option the NATS client keeps what is sent while the connection is away, and sends it later,
+	// when your call has long failed.
+	nc, err := natsgo.Connect(os.Getenv("NATS_URL"), natsgo.ReconnectBufSize(-1))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -245,4 +247,4 @@ The emitter cannot know what the writer knows. So test in your own CI, with your
 
 ## What was tested
 
-The Go program was run against the 0.36.0 writer, seal host and a NATS server, with local stand-ins for the storage. Its record was stored once, also with the second send. The Rust program was built against the 0.36.0 library and run beside `atoom-transport-nats` 0.47.0, with the same writer, and the log verified. In that run the driver ran in a container with the same flags, beside a local NATS server, and the socket was in another directory. The `sudo` line was not run.
+The Go program was run against the 0.37.0 writer, seal host and a NATS server, with local stand-ins for the storage. Its record was stored once, also with the second send. The Rust program was built against the 0.36.0 library and run beside `atoom-transport-nats` 0.47.0, with the same writer, and the log verified. In that run the driver ran in a container with the same flags, beside a local NATS server, and the socket was in another directory. The `sudo` line was not run.

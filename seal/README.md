@@ -121,7 +121,7 @@ The first deployment uses `key/awskms` and `store/dynamodb` ([C5](../docs/decisi
 | | `open` | `rewrap` |
 |---|---|---|
 | The wrapping key | use (`kms:DescribeKey`, `kms:GetPublicKey`, `kms:DeriveSharedSecret`) | the same |
-| The store of wraps | read | read and write |
+| The store of wraps | read | read and write; over DynamoDB with `dynamodb:ConditionCheckItem` |
 | The log's bucket | read | none |
 | The erasure list (AppConfig or a directory) | read | read |
 | The operator log's queue | send | send |

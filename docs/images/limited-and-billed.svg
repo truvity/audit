@@ -2,6 +2,7 @@
 <title id="t">Limited and billed</title>
 <desc id="d">A Go product asks quota, then sends a usage record through a queue to audit-writer, which has audit-seal seal it and writes the usage log.</desc>
 <style>
+svg{color-scheme:light dark}
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
 .bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}

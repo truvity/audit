@@ -2,6 +2,7 @@
 <title id="t">Someone signs in</title>
 <desc id="d">A product asks audit-seal for a pseudonym, sends the record through the queue, and audit-writer writes it to the audit log.</desc>
 <style>
+svg{color-scheme:light dark}
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
 .bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
@@ -19,8 +20,8 @@ text{fill:#eef7f2}.on{fill:#04140d}
 }
 </style>
 <rect class="bg" y="0" width="900" height="526"/>
-<g class="dim"><path class="e" d="M230 270H306"/><path class="head" d="M306 270L295 264L295 276Z"/><text x="265" y="260" class="l">report</text></g>
-<g class="dim"><path class="e" d="M490 270H536"/><path class="head" d="M536 270L525 264L525 276Z"/><text x="496" y="260" class="l">send</text></g>
+<g class="dim"><path class="e dash" d="M230 270H306"/><path class="head" d="M306 270L295 264L295 276Z"/><text x="265" y="260" class="l">report</text></g>
+<g class="dim"><path class="e dash" d="M490 270H536"/><path class="head" d="M536 270L525 264L525 276Z"/><text x="496" y="260" class="l">send</text></g>
 <g class="dim"><path class="e" d="M400 350V392"/><path class="head" d="M400 392L394 381L406 381Z"/><text x="292" y="418" class="l">hide a name</text></g>
 <g class="hot"><path class="e" d="M230 80H536"/><path class="head" d="M536 80L525 74L525 86Z"/><text x="352" y="70" class="l">send</text></g>
 <g class="hot"><path class="e" d="M650 100H706"/><path class="head" d="M706 100L695 94L695 106Z"/><text x="660" y="90" class="l">take</text></g>

@@ -2,6 +2,7 @@
 <title id="t">A use is reported late</title>
 <desc id="d">A product sends a use that it kept in its database, or a person repairs one that is too old.</desc>
 <style>
+svg{color-scheme:light dark}
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
 .bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
@@ -19,8 +20,8 @@ text{fill:#eef7f2}.on{fill:#04140d}
 }
 </style>
 <rect class="bg" y="0" width="900" height="526"/>
-<g class="dim"><path class="e" d="M230 270H306"/><path class="head" d="M306 270L295 264L295 276Z"/><text x="265" y="260" class="l">report</text></g>
-<g class="dim"><path class="e" d="M490 270H536"/><path class="head" d="M536 270L525 264L525 276Z"/><text x="496" y="260" class="l">send</text></g>
+<g class="dim"><path class="e dash" d="M230 270H306"/><path class="head" d="M306 270L295 264L295 276Z"/><text x="265" y="260" class="l">report</text></g>
+<g class="dim"><path class="e dash" d="M490 270H536"/><path class="head" d="M536 270L525 264L525 276Z"/><text x="496" y="260" class="l">send</text></g>
 <g class="dim"><path class="e" d="M710 170H680V450H654"/><path class="head" d="M654 450L665 456L665 444Z"/><path class="head" d="M710 170L699 164L699 176Z"/></g>
 <g class="dim"><path class="e" d="M650 490H706"/><path class="head" d="M706 490L695 484L695 496Z"/><path class="head" d="M650 490L661 496L661 484Z"/></g>
 <g class="dim"><path class="e" d="M230 170H244V395H560V416"/><path class="head" d="M560 416L554 405L566 405Z"/></g>

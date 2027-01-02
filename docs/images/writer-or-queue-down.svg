@@ -2,6 +2,7 @@
 <title id="t">The writer or the queue is down</title>
 <desc id="d">The queue keeps messages while audit-writer is down. When the queue is down, products cannot send.</desc>
 <style>
+svg{color-scheme:light dark}
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
 .bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
@@ -19,8 +20,8 @@ text{fill:#eef7f2}.on{fill:#04140d}
 }
 </style>
 <rect class="bg" y="0" width="900" height="526"/>
-<g class="dim"><path class="e" d="M230 270H306"/><path class="head" d="M306 270L295 264L295 276Z"/><text x="265" y="260" class="l">report</text></g>
-<g class="dim"><path class="e" d="M490 270H536"/><path class="head" d="M536 270L525 264L525 276Z"/><text x="496" y="260" class="l">send</text></g>
+<g class="dim"><path class="e dash" d="M230 270H306"/><path class="head" d="M306 270L295 264L295 276Z"/><text x="265" y="260" class="l">report</text></g>
+<g class="dim"><path class="e dash" d="M490 270H536"/><path class="head" d="M536 270L525 264L525 276Z"/><text x="496" y="260" class="l">send</text></g>
 <g class="dim"><path class="e" d="M800 184V226"/><path class="head" d="M800 226L794 215L806 215Z"/><text x="813" y="212" class="l">write</text></g>
 <g class="dim"><path class="e" d="M710 170H680V450H654"/><path class="head" d="M654 450L665 456L665 444Z"/><path class="head" d="M710 170L699 164L699 176Z"/></g>
 <g class="dim"><path class="e" d="M650 490H706"/><path class="head" d="M706 490L695 484L695 496Z"/><path class="head" d="M650 490L661 496L661 484Z"/></g>
@@ -29,9 +30,9 @@ text{fill:#eef7f2}.on{fill:#04140d}
 <g class="hot"><path class="e" d="M230 80H536"/><path class="head" d="M536 80L525 74L525 86Z"/><text x="352" y="70" class="l">send</text></g>
 <g class="hot"><path class="e" d="M650 100H706"/><path class="head" d="M706 100L695 94L695 106Z"/><text x="660" y="90" class="l">take</text></g>
 <g class="lit"><rect class="box" x="10" y="40" width="220" height="150"/><text x="22" y="67" class="h">Product in Go or Rust</text><rect class="audit" x="20" y="76" width="200" height="26"/><text x="27" y="94" class="l on">emitter library</text><rect class="atom" x="20" y="107" width="200" height="26"/><text x="27" y="125" class="l on">driver: NATS</text></g>
-<g class="lit"><rect class="box" x="10" y="230" width="220" height="140"/><text x="22" y="257" class="h">Product</text><rect class="audit" x="20" y="266" width="200" height="26"/><text x="27" y="284" class="l on">thin client: planned</text><text x="22" y="310" class="">its own database:</text><text x="22" y="330" class="">uses not sent yet</text></g>
+<g class="dim"><rect class="box" x="10" y="230" width="220" height="140"/><text x="22" y="257" class="h">Product</text><rect class="audit" x="20" y="266" width="200" height="26"/><text x="27" y="284" class="l on">thin client: planned</text><text x="22" y="310" class="">its own database:</text><text x="22" y="330" class="">uses not sent yet</text></g>
 <g class="dim"><rect class="box" x="10" y="420" width="220" height="84"/><text x="22" y="447" class="h">A person</text><text x="22" y="469" class="">repairs a late use</text><text x="22" y="489" class="">through the product</text></g>
-<g class="lit"><rect class="box dash" x="310" y="230" width="180" height="120"/><rect class="audit" x="312" y="232" width="176" height="116"/><text x="322" y="257" class="h on">audit-receiver</text><text x="322" y="279" class="on">planned: checks</text><text x="322" y="299" class="on">who calls, builds</text><text x="322" y="319" class="on">the record</text></g>
+<g class="dim"><rect class="box dash" x="310" y="230" width="180" height="120"/><rect class="audit" x="312" y="232" width="176" height="116"/><text x="322" y="257" class="h on">audit-receiver</text><text x="322" y="279" class="on">planned: checks</text><text x="322" y="299" class="on">who calls, builds</text><text x="322" y="319" class="on">the record</text></g>
 <g class="lit"><rect class="box" x="540" y="40" width="110" height="330"/><text x="552" y="67" class="h">Queue</text><text x="552" y="89" class="">NATS</text><text x="552" y="129" class="">keeps each</text><text x="552" y="149" class="">message</text><text x="552" y="169" class="">until the</text><text x="552" y="189" class="">writer says</text><text x="552" y="209" class="">done</text></g>
 <g class="lit"><rect class="box" x="710" y="40" width="180" height="144"/><rect class="audit" x="712" y="42" width="176" height="140"/><text x="722" y="67" class="h on">audit-writer</text><text x="722" y="89" class="on">checks,</text><text x="722" y="109" class="on">drops repeats</text><rect class="atom" x="720" y="116" width="160" height="26"/><text x="727" y="134" class="l on">queue, store</text><rect class="atom" x="720" y="147" width="160" height="26"/><text x="727" y="165" class="l on">bucket: S3</text></g>
 <g class="dim"><rect class="box" x="710" y="230" width="180" height="150"/><text x="722" y="257" class="h">Log (bucket)</text><text x="722" y="279" class="">usage log</text><text x="722" y="299" class="">audit log</text><text x="722" y="319" class="">signed points</text><text x="722" y="339" class="">quarantine</text><text x="722" y="359" class="">writer&#x27;s state</text></g>
@@ -40,5 +41,5 @@ text{fill:#eef7f2}.on{fill:#04140d}
 <g class="bd" transform="translate(636 40)"><circle r="13"/><text y="5">1</text></g>
 <g class="bd" transform="translate(678 122)"><circle r="13"/><text y="5">2</text></g>
 <g class="bd" transform="translate(420 80)"><circle r="13"/><text y="5">3</text></g>
-<g class="bd" transform="translate(216 230)"><circle r="13"/><text y="5">4</text></g>
+<g class="bd" transform="translate(216 40)"><circle r="13"/><text y="5">4</text></g>
 </svg>

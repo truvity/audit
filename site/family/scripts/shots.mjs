@@ -1,4 +1,4 @@
-// Pictures of pages of the built site: wide (1440) and phone (390), light and dark.
+// Pictures of pages of the built site: a desk (1920 x 990), wide (1440) and phone (390), light and dark.
 //   node family/scripts/shots.mjs [--out DIR] [--fold] [PATH ...]
 // PATH is under the base path ('' is the front page). --fold takes only the first screen.
 import { mkdir } from 'node:fs/promises';
@@ -21,9 +21,9 @@ const site = await serve();
 const browser = await chromium.launch({ executablePath: chrome });
 for (const path of list) {
   const name = path.replace(/\/+$/, '').replace(/[^a-z0-9]+/gi, '-') || 'front';
-  for (const [size, width] of [['wide', 1440], ['phone', 390]]) {
+  for (const [size, width, height] of [['desk', 1920, 990], ['wide', 1440, 900], ['phone', 390, 900]]) {
     for (const scheme of ['light', 'dark']) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce' });
+      const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
       const page = await context.newPage();
       await page.goto(site.url + path, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);

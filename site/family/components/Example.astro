@@ -10,15 +10,15 @@ interface Props {
 }
 const { ids = [], title = 'Example', inTitle = 'What goes in', outTitle = 'What comes out', install, links } = Astro.props;
 ---
-<section class="fam-wrap fam-section">
+<section class="fam-wrap fam-section fam-ex">
   {ids.map((id) => (<span class="fam-anchor" id={id} />))}
   <h2 class="fam-title">{title}</h2>
-  <div class="fam-text"><slot /></div>
+  <div class="fam-text fam-ex-what"><slot /></div>
   <div class="fam-example">
     <div><h3>{inTitle}</h3><slot name="in" /></div>
     <div><h3>{outTitle}</h3><slot name="out" /></div>
   </div>
-  <div class="fam-text"><slot name="after" /></div>
+  <div class="fam-text fam-ex-after"><slot name="after" /></div>
   <div class="fam-links">
     <a class="fam-button" href={install.href}>{install.label}</a>
     {links.map((link) => (<a href={link.href}>{link.label}</a>))}

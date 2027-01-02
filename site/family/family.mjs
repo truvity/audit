@@ -17,7 +17,7 @@ export const family = {
     name: 'audit',
     sentence: 'Writes down after the action what happened and what was used.',
     sign: 'audit',
-    url: null, // https://truvity.github.io/audit/ when that site is published
+    url: 'https://truvity.github.io/audit/',
     colours: {
       light: { side: '#1d45ad', onSide: '#ffffff', accent: '#1d45ad', tint: '#e8eefc' },
       dark: { side: '#1a3a94', onSide: '#ffffff', accent: '#9db4ff', tint: '#1b2342' },
@@ -27,7 +27,7 @@ export const family = {
     name: 'quota',
     sentence: 'Asks before the action whether this customer may still do it.',
     sign: 'quota',
-    url: null, // https://truvity.github.io/quota/ when that site is published
+    url: 'https://truvity.github.io/quota/',
     colours: {
       light: { side: '#f2b400', onSide: '#17141a', accent: '#7c5300', tint: '#fdf0cc' },
       dark: { side: '#e0a800', onSide: '#17141a', accent: '#f2c14e', tint: '#362a08' },

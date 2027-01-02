@@ -106,6 +106,8 @@ export function familyConfig(project, root) {
           'virtual:family/colours.css',
           './family/styles/docs.css',
           './family/styles/front.css',
+          './family/styles/diagrams.css',
+          './family/styles/wide.css',
         ],
       }),
       pictures(project),
@@ -113,7 +115,6 @@ export function familyConfig(project, root) {
     ],
     vite: {
       plugins: [familyModules(project, { ...site, project })],
-      resolve: { alias: { 'elkjs/lib/elk.bundled.js': fileURLToPath(new URL('./family/elk-absent.mjs', root)) } },
     },
   };
 }

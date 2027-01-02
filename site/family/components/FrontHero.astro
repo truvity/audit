@@ -1,25 +1,31 @@
 ---
-// (1) the one sentence, (2) what it does and the state. The version comes from the changelog (site.json).
-// Slots: default = the two or three sentences; state = more sentences about the state.
+// (1) the one sentence, (2) what it does and the state, with the main drawing. The version comes from the changelog
+// (site.json). Slots: default = the two or three sentences; state = more sentences about the state; drawing = the main
+// drawing (a Split, or a drawing of its own), beside the words on a very wide screen and under them on a narrower one.
 import site from 'virtual:family/site';
 import Mark from './Mark.astro';
 interface Props {
   ids?: string[]; // anchors that today's start page has and that belong here
   shapes: { text: string; kind: 'released' | 'test' | 'planned' }[];
+  note?: string; // the sentence after the version
 }
-const { ids = [], shapes } = Astro.props;
+const { ids = [], shapes, note = 'Below 1.0 a new minor version can break an installation.' } = Astro.props;
+const drawing = Astro.slots.has('drawing');
 ---
 <div class="fam-wrap fam-hero">
   {ids.map((id) => (<span class="fam-anchor" id={id} />))}
   <h1 id="_top">{site.project.sentence}</h1>
   <div class="fam-lead">
-    <div class="fam-what"><slot /></div>
-    <div class="fam-state">
-      <p><strong>{site.version ? `Version ${site.version}. ` : ''}Released, and early.</strong> Below 1.0 a new minor version can break an installation.</p>
-      <slot name="state" />
-      <ul>
-        {shapes.map((s) => (<li><span>{s.text}</span> <Mark kind={s.kind} /></li>))}
-      </ul>
+    <div class="fam-words">
+      <div class="fam-what"><slot /></div>
+      <div class="fam-state">
+        <p><strong>{site.version ? `Version ${site.version}. ` : ''}Released, and early.</strong> {note}</p>
+        <slot name="state" />
+        <ul>
+          {shapes.map((s) => (<li><span>{s.text}</span> <Mark kind={s.kind} /></li>))}
+        </ul>
+      </div>
     </div>
+    {drawing && <div class="fam-drawing"><slot name="drawing" /></div>}
   </div>
 </div>

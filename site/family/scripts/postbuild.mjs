@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// What is done to the built site: boxes that a keyboard can scroll, the forward pages of project.mjs, and the sitemap under
-// its old name.
+// What is done to the built site: the Mermaid diagrams are drawn, boxes that a keyboard can scroll, the forward pages of
+// project.mjs, and the sitemap under its old name.
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { drawDiagrams } from './lib/diagrams.mjs';
 import { context, isMain, read, report, walk } from './lib/dist.mjs';
 import { scrollBoxes } from './lib/scroll.mjs';
 
@@ -60,5 +61,8 @@ export function postbuild({ dist, base, origin, forwards = {} }) {
 
 if (isMain(import.meta)) {
   const { project, dist, base, origin } = await context();
-  report('postbuild', postbuild({ dist, base, origin, forwards: project.forwards }), 'forward pages and sitemap.xml are written');
+  // First the diagrams, which need Chrome (lib/diagrams.mjs): then the boxes of the finished pages.
+  const { errors, count } = await drawDiagrams(dist);
+  errors.push(...postbuild({ dist, base, origin, forwards: project.forwards }));
+  report('postbuild', errors, `${count} diagrams are drawn, forward pages and sitemap.xml are written`);
 }

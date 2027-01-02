@@ -1,0 +1,77 @@
+/* The layouts of a wide screen, from 1600 px on, and what stands in the front page's first part at every width. Narrower
+   screens are as front.css and docs.css say. */
+
+/* the first part of the front page: the words, and the main drawing */
+.fam-words { display: contents; }
+.fam-drawing { grid-column: 1 / -1; min-width: 0; margin-top: var(--ui-space-6); }
+.fam-drawing .fam-wrap { max-width: none; padding-inline: 0; }
+
+@media (min-width: 100rem) {
+  /* the front page */
+  :root:has(.fam-front) header.header { padding-inline: max(4rem, calc(50% - 46rem)); }
+  .fam-front .fam-wrap { max-width: 100rem; padding-inline: 4rem; }
+  .fam-front .fam-drawing .fam-wrap { max-width: none; padding-inline: 0; }
+  .fam-front .fam-hero { padding-block: var(--ui-space-5) 0; }
+  .fam-front .fam-hero h1 { max-width: none; font-size: 3.25rem; margin-bottom: var(--ui-space-5); }
+
+  /* words at the left (three tenths), the drawing at the right; the caption of a Split goes under the words */
+  .fam-lead:has(> .fam-drawing) { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); grid-template-rows: auto 1fr auto; gap: 0 var(--ui-space-7); align-items: start; }
+  .fam-lead:has(> .fam-drawing) > .fam-words { display: block; grid-column: 1; grid-row: 1 / span 2; }
+  .fam-lead:has(> .fam-drawing) .fam-what { font-size: 1.125rem; }
+  .fam-lead > .fam-drawing { grid-column: 2; grid-row: 1 / -1; margin: 0; }
+  .fam-lead > .fam-drawing:has(.fam-split),
+  .fam-lead > .fam-drawing .fam-split { display: contents; }
+  .fam-lead .fam-split .fam-heads { grid-column: 2; grid-row: 1; }
+  .fam-lead .fam-split .fam-wide { grid-column: 2; grid-row: 2 / span 2; min-width: 0; }
+  .fam-lead .fam-split figcaption { grid-column: 1; grid-row: 3; background: none; padding-top: var(--ui-space-3); }
+  .fam-lead .fam-split figcaption > div { margin: 0; width: auto; padding: 0; color: var(--ui-color-text-muted); }
+  .fam-front .fam-lead .fam-split h2 { padding-block: var(--ui-space-4) var(--ui-space-2); }
+  .fam-lead > .fam-drawing .dg svg { margin-block: 0; }
+
+  /* sections closer to each other, and the words after them on the width they have */
+  .fam-front { font-size: 1rem; line-height: 1.55; }
+  .fam-front .fam-section { padding-block-start: 48px; }
+  .fam-front h2.fam-title { font-size: 2.25rem; margin-bottom: var(--ui-space-5); }
+  .fam-front .fam-after > * { max-width: none; }
+  .fam-front .fam-footer { margin-top: 48px; padding-block: var(--ui-space-5); }
+
+  /* three things beside each other */
+  .fam-front .fam-proofs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--ui-space-7); }
+  .fam-front .fam-proofs li { grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: var(--ui-space-5) 0; }
+  .fam-front .fam-proofs h3 { font-size: 1.5rem; }
+
+  /* each side of "is it for you" has its list in two columns; the reasons for are the longer ones */
+  .fam-front .fam-fit { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .fam-front .fam-fit > div { padding: var(--ui-space-5) var(--ui-space-6); }
+  .fam-front .fam-fit ul { columns: 2; column-gap: var(--ui-space-7); }
+  .fam-front .fam-fit li { break-inside: avoid; margin: 0 0 var(--ui-space-3); }
+
+  /* the example in three columns: what it does, what goes in, what comes out */
+  .fam-front .fam-ex { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto 1fr; column-gap: var(--ui-space-6); align-items: start; }
+  .fam-ex > .fam-anchor { position: absolute; }
+  .fam-ex > h2 { grid-column: 1 / -1; grid-row: 1; }
+  .fam-ex > .fam-ex-what { grid-column: 1; grid-row: 2; }
+  .fam-ex > .fam-ex-after { grid-column: 1; grid-row: 3; }
+  .fam-ex > .fam-links { grid-column: 1; grid-row: 4; margin-block: 0; gap: 0 var(--ui-space-5); }
+  .fam-ex > .fam-example { display: contents; }
+  .fam-ex > .fam-example > div { grid-row: 2 / -1; min-width: 0; }
+  .fam-front .fam-ex .fam-code { line-height: 1.45; margin-bottom: var(--ui-space-3); }
+  .fam-ex > .fam-example > div:first-child { grid-column: 2; }
+  .fam-ex > .fam-example > div:last-child { grid-column: 3; }
+  .fam-front .fam-ex .fam-text > * { max-width: none; }
+  .fam-front .fam-ex .fam-text > .fam-code { width: auto; min-width: 0; }
+
+  /* the family beside each other */
+  .fam-front .fam-family { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); column-gap: var(--ui-space-6); }
+  .fam-front .fam-family li { grid-template-columns: 32px minmax(0, 1fr); align-content: start; gap: 0 var(--ui-space-4); }
+  .fam-front .fam-family li span { grid-column: 2; }
+
+  /* the pages of the documents: "On this page" at the right edge and one column in the middle of the room that is left.
+     Everything starts at its left edge; the words stop before the code, tables and drawings do. */
+  :root:not(:has(.fam-front)) { --sl-content-width: 64rem; --sl-text-body: 1.125rem; }
+  :root:not(:has(.fam-front))[data-has-sidebar][data-has-toc] .right-sidebar-container { flex: none; width: 17rem; }
+  :root:not(:has(.fam-front))[data-has-sidebar][data-has-toc] .right-sidebar { width: 17rem; }
+  :root:not(:has(.fam-front))[data-has-sidebar][data-has-toc] .main-pane { --sl-content-margin-inline: auto; flex: 1; width: auto; min-width: 0; }
+  :root:not(:has(.fam-front)) .sl-markdown-content > :not(.expressive-code, .fam-scroll, .diagram, .diagram-text, .dg) { max-width: 58rem; }
+  .sl-markdown-content > .fam-scroll > table { width: 100%; }
+}

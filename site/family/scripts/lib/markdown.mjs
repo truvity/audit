@@ -114,7 +114,7 @@ export function firstSentences(markdown) {
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 
-// A ```mermaid fence becomes a raw block that the diagram script draws (diagrams.client.js); until then it shows its source.
+// A ```mermaid fence becomes a raw block, which postbuild.mjs draws (diagrams.mjs).
 export function diagrams(markdown) {
   return split(markdown)
     .map((part) => {

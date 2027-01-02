@@ -15,25 +15,25 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 <FrontPage>
   <FrontHero shapes={[{ text: 'The first shape', kind: 'released' }, { text: 'The second shape', kind: 'test' }, { text: 'The third shape', kind: 'planned' }]}>
     <p>Two or three sentences that say what it does.</p>
+    <Split slot="drawing" open="The open side says one thing." full="The full side keeps the rest.">
+      <svg slot="wide" viewBox="0 0 1152 200" role="img" aria-label="The open side asks the full side.">
+        <rect x="392" y="0" width="508" height="200" class="f-side" />
+        <rect x="2" y="40" width="196" height="100" rx="16" class="o-ink" />
+        <text x="100" y="96" class="t-ink t-b" text-anchor="middle">Open</text>
+        <line x1="200" y1="90" x2="380" y2="90" class="l-ink w" />
+        <rect x="480" y="40" width="300" height="100" rx="16" class="f-paper" />
+        <text x="630" y="102" class="t-side t-big" text-anchor="middle">Full</text>
+      </svg>
+      <svg slot="tall" viewBox="0 0 342 240" role="img" aria-label="The open side asks the full side.">
+        <rect x="1" y="2" width="340" height="80" rx="14" class="o-ink" />
+        <text x="171" y="48" class="t-ink t-b" text-anchor="middle">Open</text>
+        <rect x="0" y="100" width="342" height="140" class="f-side" />
+        <rect x="40" y="124" width="262" height="92" rx="14" class="f-paper" />
+        <text x="171" y="185" class="t-side t-big" text-anchor="middle">Full</text>
+      </svg>
+      What the drawing does not show.
+    </Split>
   </FrontHero>
-  <Split open="The open side says one thing." full="The full side keeps the rest.">
-    <svg slot="wide" viewBox="0 0 1152 200" role="img" aria-label="The open side asks the full side.">
-      <rect x="392" y="0" width="508" height="200" class="f-side" />
-      <rect x="2" y="40" width="196" height="100" rx="16" class="o-ink" />
-      <text x="100" y="96" class="t-ink t-b" text-anchor="middle">Open</text>
-      <line x1="200" y1="90" x2="380" y2="90" class="l-ink w" />
-      <rect x="480" y="40" width="300" height="100" rx="16" class="f-paper" />
-      <text x="630" y="102" class="t-side t-big" text-anchor="middle">Full</text>
-    </svg>
-    <svg slot="tall" viewBox="0 0 342 240" role="img" aria-label="The open side asks the full side.">
-      <rect x="1" y="2" width="340" height="80" rx="14" class="o-ink" />
-      <text x="171" y="48" class="t-ink t-b" text-anchor="middle">Open</text>
-      <rect x="0" y="100" width="342" height="140" class="f-side" />
-      <rect x="40" y="124" width="262" height="92" rx="14" class="f-paper" />
-      <text x="171" y="185" class="t-side t-big" text-anchor="middle">Full</text>
-    </svg>
-    What the drawing does not show.
-  </Split>
   <Proofs title="Three things you can rely on" items={[{ claim: 'The first claim.', proof: 'a test.' }, { claim: 'The second claim.', proof: 'a test.' }, { claim: 'The third claim.', proof: 'a test.' }]}>
     <p>A sentence after them.</p>
   </Proofs>

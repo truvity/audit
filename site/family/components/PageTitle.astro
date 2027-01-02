@@ -1,6 +1,6 @@
 ---
 // A page's title keeps the id that the heading has on GitHub and had on the site before, not Starlight's "_top". The list of
-// contents still leads to "_top", so that stays as a mark above it. Every page with a title also gets the diagram script here.
+// contents still leads to "_top", so that stays as a mark above it. Every page with a title also gets the drawing script here.
 import { slug } from 'github-slugger';
 
 const { title } = Astro.locals.starlightRoute.entry.data;
@@ -10,7 +10,6 @@ const { title } = Astro.locals.starlightRoute.entry.data;
 <h1 id={slug(title)}>{title}</h1>
 
 <script>
-  import '../scripts/diagrams.client.js';
   import '../scripts/drawings.client.js';
 </script>
 

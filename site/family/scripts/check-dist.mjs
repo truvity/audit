@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks the built site: every internal link and #fragment resolves, nothing is loaded from another host, every page has a title,
-// a description and the tags of a shared link, and the sitemap has all pages. Scripts are not looked at.
+// a description and the tags of a shared link, and the sitemap has all pages. No diagram shows its source, and no script of
+// Mermaid is shipped; scripts are not looked at otherwise.
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { context, elements, isForward, isMain, pageAddress, read, report, walk } from './lib/dist.mjs';
@@ -92,6 +93,16 @@ export function checkDist({ dist, base, origin }) {
     }
     if (!all.some((e) => e.tag === 'title' && e.parents.includes('head') && e.text.trim())) errors.push(`${file} has no title`);
     if (!notFound && !meta.get('description')?.trim()) errors.push(`${file} has no description`);
+    // A diagram is drawn at build time: its source is read only inside "The diagram as text".
+    if (all.some((e) => /(^|\s)diagram-source(\s|$)/.test(e.attrs.class ?? ''))) errors.push(`${file} shows the source of a diagram: it was not drawn`);
+    if (all.some((e) => /(^|\s)language-mermaid(\s|$)/.test(e.attrs.class ?? '') || e.attrs['data-language'] === 'mermaid')) {
+      errors.push(`${file} has a mermaid fence that was not drawn`);
+    }
+    // A CSS variable is read in a style, not in an SVG attribute. Only what diagramBox wrote is looked at.
+    const drawn = read(dist, file).match(/<div class="diagram-forms"[\s\S]*?<details class="diagram-text/g) ?? [];
+    if (drawn.some((box) => /<[^<>]*\s(fill|stroke)="var\(/.test(box))) errors.push(`${file} has a diagram with a colour variable in an SVG attribute`);
+    const twice =all.map((e) => e.attrs.id).filter((id, i, list) => id && list.indexOf(id) !== i && id.startsWith('diagram-'));
+    if (twice.length) errors.push(`${file} has the id '${twice[0]}' twice`);
     if (notFound || forward) continue;
     indexed.push(at.href);
     for (const name of SOCIAL) {
@@ -104,6 +115,10 @@ export function checkDist({ dist, base, origin }) {
   }
 
   for (const file of files.filter((f) => f.endsWith('.css'))) css(file, read(dist, file), new URL(base + file, origin));
+  // Nothing of Mermaid goes to a browser (postbuild.mjs draws with it).
+  for (const file of files.filter((f) => /\.m?js$/.test(f))) {
+    if (/mermaid/i.test(file) || read(dist, file).includes('sequenceDiagram')) errors.push(`${file}: a script of Mermaid is shipped`);
+  }
 
   // A check with nothing to check is not a pass.
   if (!indexed.length) errors.push('the site has no page that a search engine may show: nothing was built');

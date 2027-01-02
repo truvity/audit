@@ -1,5 +1,5 @@
-/* A diagram is drawn at its natural size and scrolls sideways in its own box where the page is narrower. */
-pre.diagram-source,
+/* A Mermaid diagram, drawn at build time (scripts/lib/diagrams.mjs), in a box of its own: both forms stand in it, and the
+   rule beside them shows one by the box's width. Where even that is too narrow for the letters, the box scrolls. */
 .diagram {
   max-width: 100%;
   overflow-x: auto;
@@ -7,6 +7,47 @@ pre.diagram-source,
   padding: 0.75rem;
   border: 1px solid var(--sl-color-hairline);
   border-radius: 0.25rem;
+}
+.diagram-forms {
+  container-type: inline-size;
+}
+.diagram svg {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+}
+/* The wide columns of a sequence: a part's line does not run through the words of a message. Mermaid's own rule, which has
+   an id, says "no stroke". */
+.diagram svg.dg-desk .messageText {
+  paint-order: stroke;
+  stroke: var(--ui-color-canvas) !important;
+  stroke-width: 6px !important;
+  stroke-linejoin: round;
+}
+.diagram-text {
+  margin-block: -0.5rem 1rem;
+  font-size: var(--ui-text-sm);
+}
+.diagram-text summary {
+  color: var(--ui-color-text-muted);
+  min-height: var(--ui-size-target);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.diagram-text summary::before {
+  content: '▸';
+  margin-inline-end: var(--ui-space-2);
+}
+.diagram-text[open] summary::before {
+  content: '▾';
+}
+.diagram-text pre {
+  overflow-x: auto;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--sl-color-hairline);
+  font-family: var(--ui-font-mono);
 }
 /* A drawing of docs/images/ in the page: the upright form where its box is too narrow for the wide one, when there is one
    (scripts/drawings.client.js measures the words; without scripts the box's width decides). The colours are --dg-* of
@@ -39,15 +80,4 @@ pre.diagram-source,
 .dg[data-form='wide'] svg.dg-upright,
 .dg[data-form='upright'] svg.dg-wide {
   display: none;
-}
-.diagram svg {
-  display: block;
-  max-width: none !important;
-  height: auto;
-  margin: 0 auto;
-}
-.diagram-failed {
-  white-space: pre;
-  font-family: var(--__sl-font-mono);
-  font-size: var(--sl-text-xs);
 }

@@ -1,5 +1,6 @@
 // The browser check of the built site: every page at 390 and 1440 px, light and dark; the front page and the pages with a
-// drawing or a diagram at 700 and 1000 px too; the front page once more with a wide system font, as another machine may have.
+// drawing or a diagram at 700 and 1000 px too; the front page and three other pages at 1920 px, where the layout changes; the
+// front page once more with a wide system font, as another machine may have.
 //   - axe finds no violation of WCAG 2 A and AA
 //   - nothing scrolls sideways but code and tables in their own box
 //   - no copy button stands over the text of its code block
@@ -209,10 +210,13 @@ const between = [700, 1000];
 const drawn = new Set(['']);
 for (const path of all) {
   const file = path === '' || path.endsWith('/') ? `${path}index.html` : path;
-  if (/class="(dg[" ]|diagram-source)/.test(await readFile(join(dist, file), 'utf8'))) drawn.add(path);
+  if (/class="(dg|diagram)[" ]/.test(await readFile(join(dist, file), 'utf8'))) drawn.add(path);
 }
+// A very wide screen, where the layout changes: the front page and three other pages, those with a drawing first.
+const desk = new Set([...drawn, ...all.filter((p) => p !== '404.html')].slice(0, 4));
 const queue = all.flatMap((path) =>
-  (drawn.has(path) ? [...widths, ...between] : widths).flatMap((width) => schemes.map((scheme) => [path, width, scheme])),
+  [...widths, ...(drawn.has(path) ? between : []), ...(desk.has(path) ? [1920] : [])]
+    .flatMap((width) => schemes.map((scheme) => [path, width, scheme])),
 );
 queue.push(...widths.map((width) => ['', width, 'light', true]));
 const total = queue.length;

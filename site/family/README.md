@@ -52,7 +52,8 @@ copied; nothing here is the text of one project.
 ## The front page
 
 `FrontPage` is the frame (the header, search, theme switch and menu of every page). Inside it, in this order:
-`FrontHero` (sentence, what it does, state; the version comes from the changelog), `Split` (two headings and the drawing),
+`FrontHero` (sentence, what it does, state, and in its slot `drawing` the main drawing; the version comes from the changelog,
+`note` is the sentence after it), where `Split` (two headings and the drawing) or a drawing of your own stands in that slot,
 `Proofs` (three claims with what tests each, after the word "Tested:"; `label` changes it), `Fit` (yes, when; no, when), `Example` (what goes in and comes out, then
 install), `Where` (the family, one line each) and `FrontFooter`. `ids` and `id` props keep the anchors of an old start page.
 
@@ -74,14 +75,35 @@ its place on a narrow screen. The words in `[]` are required: they are what a re
 - The colours in the page are the properties `--dg-*` of `styles/tokens.css`. `neighbour: 'audit'` in `project.mjs` names the
   project whose colour fills a neighbour's part (quota's without it).
 
+## Diagrams in pages
+
+A ```` ```mermaid ```` block is drawn when the site is built (`scripts/lib/diagrams.mjs`, in Chrome), in a wide and a narrow form
+(a sequence diagram also in one with wide columns, shown where its box has the room), in the page's colours; the reader gets no script of Mermaid. The source stays in "The diagram as text". A colour that does not
+follow the page (one written in the diagram, say) stops the build.
+
+## Changes
+
+For a site that takes this folder over again:
+
+- `FrontHero` has a slot `drawing`: move your `Split` (with `slot="drawing"`), or your own drawing, inside `FrontHero`. Outside
+  it the page still builds, without the two columns of a very wide screen.
+- `FrontHero` has a prop `note`: the sentence after the version; its default is the sentence that stood there before.
+- `Proofs`: the word before each `proof` is "Tested:" (before: "Proof:"), and the prop `label` changes it.
+- `Example`: the prop `more` is now `links`, a list of `{ label, href }`.
+- `FrontPage` loads the script of the drawings itself: remove your own `<script>` that imports `drawings.client.js`.
+- `npm run build` needs Chrome now (`CHROME_PATH`, else `/usr/bin/google-chrome`), to draw the diagrams.
+- Gone: `scripts/diagrams.client.js` and `elk-absent.mjs`. New: `scripts/lib/diagrams.mjs` and `styles/wide.css` (the layouts
+  from 1600 px on). `mermaid` stays in `package.json`.
+- `family.mjs` has the addresses of audit and quota.
+
 ## The build and the checks
 
-`npm ci --ignore-scripts`, then `npm run build`: `prepare.mjs` (docs to pages, menu, newest release), `astro build`, `postbuild.mjs`
-(forward pages, `sitemap.xml`), `check-dist.mjs` (links, fragments, other hosts, titles, descriptions, social tags, sitemap) and
+`npm ci --ignore-scripts`, then `npm run build` (it needs Chrome): `prepare.mjs` (docs to pages, menu, newest release), `astro build`, `postbuild.mjs`
+(diagrams, forward pages, `sitemap.xml`), `check-dist.mjs` (links, fragments, other hosts, titles, descriptions, social tags, sitemap) and
 `check-addresses.mjs` (nothing of `addresses.json` is gone). `npm test` runs the tests of these scripts
 (by hand: `node --test 'family/scripts/*.test.mjs'`).
 
-- `node family/scripts/check-browser.mjs`: every built page at 390 and 1440 px, light and dark, in Chrome (`CHROME_PATH`, else
+- `node family/scripts/check-browser.mjs`: every built page at 390 and 1440 px (some at 1920), light and dark, in Chrome (`CHROME_PATH`, else
   `/usr/bin/google-chrome`). It says what it checks at its top.
 - `node family/scripts/check-family.mjs`: the sister projects' name, colours and sign build from this folder alone and pass the
   same browser check.
@@ -94,4 +116,4 @@ domutils under css-select: GHSA-42h4-gpjh-8xhf, GHSA-5pwf-qwq7-cwxj, GHSA-67qx-9
 GHSA-pvqx-4ghw-x6gp, GHSA-qx47-vpjg-465w; osv-scanner, January 2027). Drop them when `osv-scanner` is clean without them.
 
 The build writes `assets/third-party.txt`, the licences of what the site sends to a browser (`licences.mjs`), and the footer
-links it. A package with no licence file stops the build. Mermaid's ELK layout is left out (`elk-absent.mjs`).
+links it. A package with no licence file stops the build.

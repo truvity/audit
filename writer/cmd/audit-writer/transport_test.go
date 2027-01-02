@@ -174,6 +174,14 @@ func applied(t *testing.T, opts []natsgo.Option) natsgo.Options {
 	return o
 }
 
+// The connection is tried again for ever, and nats.go keeps nothing that was published while it was away.
+func TestTheNATSConnectionComesBackAndKeepsNoPublish(t *testing.T) {
+	o := applied(t, natsOptions(flags{}))
+	if o.MaxReconnect != -1 || !o.IgnoreAuthErrorAbort || o.ReconnectBufSize >= 0 {
+		t.Fatalf("reconnects %d, a refused login ignored %v, the buffer %d", o.MaxReconnect, o.IgnoreAuthErrorAbort, o.ReconnectBufSize)
+	}
+}
+
 // The name the server's certificate must hold can be given when it is not the host of the URL (a broker reached by a cluster's service
 // name whose certificate names another): it goes into the TLS configuration, beside the CA file, and only over TLS.
 //

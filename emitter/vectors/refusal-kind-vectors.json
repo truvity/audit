@@ -20,6 +20,7 @@
   {"code": "unavailable", "reason": "keys", "kind": "all_rows_wait"},
   {"code": "failed_precondition", "reason": "call", "kind": "row_waits"},
   {"code": "permission_denied", "reason": "rule", "kind": "row_waits"},
+  {"code": "permission_denied", "reason": "erased", "kind": "row_wrong"},
   {"code": "unauthenticated", "reason": "token", "kind": "all_rows_wait"},
   {"code": "permission_denied", "reason": "caller", "kind": "all_rows_wait"},
   {"code": "unavailable", "reason": "upstream", "kind": "no_answer"},

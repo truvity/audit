@@ -34,11 +34,14 @@
 //   failed_precondition   call         a best-effort call carries a usage part (path usage), or BuildMessage carries caller_lost (path
 //                                       caller_lost)
 //   failed_precondition   keys         the event names a subject by its value, and the process serving the contract has no pseudonym
-//                                       key host
+//                                       key host; audit-receiver (record 0052; planned) also when its key host will not make the
+//                                       pseudonym, for a cause that is neither rule nor erased
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call; or, with many callers, the action's row names another component
 //                                       than the caller's (path action), or the payload of SendMessage is of another component, product or
 //                                       scope (the path names the member of the record, or usage.source)
+//   permission_denied     erased       audit-receiver only (record 0052; planned): the tenant's pseudonym key is erased (record 0048),
+//                                       so the event can never be recorded with that subject (path subject)
 //   unauthenticated       token        audit-receiver only (record 0052; planned): the caller's token is not valid
 //   permission_denied     caller       a serving process of many callers has no emitter for this one: the caller is not listed
 //   canceled              canceled     the caller went away

@@ -4,12 +4,21 @@ audit writes down, after the work, what happened and what was used. This page fo
 
 **How to read the pictures.** A solid line is released. A dashed line is planned. Green is audit, yellow is [quota](https://github.com/truvity/quota), pink is an [atoom](https://atoom.id) driver, white is everything else. The numbers are the steps under the picture. Dimmed parts take no part in that case. The [glossary](reference/glossary.md) explains the terms.
 
+## Two kinds of record
+
+The two kinds fail in different ways.
+
+- **A security record** says what happened: a sign-in, a grant, a change, a refusal. It is an [OCSF](https://schema.ocsf.io/) event. A best-effort record may be lost when the queue is full, but the loss is counted. audit never blocks an action that does not need its record.
+- **A usage record** says what was used: a meter (a thing that you count), a unit and an amount, for a customer and a product, and for an organisation when the product knows it. It is a [CloudEvents](https://cloudevents.io/) event. A usage record is never dropped. The action fails when the record is not accepted.
+
+Each kind has its own log. A log is a [`tlog-tiles`](https://c2sp.org/tlog-tiles) log in your storage: written once, signed for each batch of records, and encrypted with a separate key for each customer. audit reaches queues, storage and keys through [atoom](https://atoom.id).
+
 ## The parts
 
 | Part | Where it runs | Its job | State |
 | --- | --- | --- | --- |
 | The audit library (the emitter) | Inside a product in Go or Rust, or in a Go process that serves the [emitter service](reference/emitter-block.md) | Builds one message from one call and sends it to the queue | Released |
-| Queue | A server that you run, such as NATS | Keeps each message until the writer has stored it | audit has a driver for NATS |
+| Queue | A server that you run, such as NATS | Keeps each message until the writer has stored it | Released: the driver for NATS |
 | `audit-writer` | One for each product | Checks, drops repeats, writes the logs. It cannot decrypt what it wrote | Released |
 | `audit-seal` | One for each installation | Holds the keys. Encrypts ("seals") records, signs the logs, makes pseudonyms. It decrypts a record for nobody yet | Released |
 | `audit-writer verify` | On the auditor's own computer | Checks a copy of a log against its signatures | Released |

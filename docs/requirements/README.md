@@ -87,7 +87,7 @@ REQ-AUDIT-354 is new in audit ([0040](../decisions/0040-the-emitter-is-a-block.m
 
 REQ-AUDIT-320 to 329, 341 and 342 are new in audit ([0045](../decisions/0045-every-data-key-has-a-recovery-key.md)): the recovery keys of the seal host, their refusals at the start, the start without one only when a flag says so, its warning, and the command that prints the wrapping public key. The metric, a recovery key before the first production record and the tried restore are planned.
 
-REQ-AUDIT-355 to 376 and 398 are new in audit, planned except 357 and 369 (partial), 365 and 372 ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): every program reports through `EmitterService`, what `audit-receiver` refuses and keeps secret, and what a product that calls it does. REQ-AUDIT-355 replaces REQ-AUDIT-277, which is withdrawn. REQ-AUDIT-413 ([0055](../decisions/0055-a-short-cut-of-the-queue-is-up-to-half-the-callers-limit.md)) replaces REQ-AUDIT-398, which is withdrawn; 413 is partial.
+REQ-AUDIT-355 to 376 and 398 are new in audit, planned except 357, 361, 362 and 369 (partial), 365 and 372 ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): every program reports through `EmitterService`, what `audit-receiver` refuses and keeps secret, and what a product that calls it does. REQ-AUDIT-355 replaces REQ-AUDIT-277, which is withdrawn. REQ-AUDIT-413 ([0055](../decisions/0055-a-short-cut-of-the-queue-is-up-to-half-the-callers-limit.md)) replaces REQ-AUDIT-398, which is withdrawn; 413 is partial.
 
 REQ-AUDIT-399 is new in audit: no schema needs to name `lost` ([0005](../decisions/0005-the-security-class.md)).
 
@@ -95,7 +95,7 @@ REQ-AUDIT-377 to 388 and 390 to 397 are new in audit and planned ([0051](../deci
 
 REQ-AUDIT-389 is new in audit and planned ([0053](../decisions/0053-a-signature-that-leaves-the-product-waits-for-its-record.md)): a signature that leaves the product waits for its record.
 
-REQ-AUDIT-400 to 407 are new in audit, planned only 405 and 407 ([0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): a caller may send a ready pseudonym in place of a person's identifier, what the server refuses of it, the public way to make one, and the scope that the receiver shows.
+REQ-AUDIT-400 to 407 are new in audit, planned only 405, and 407 is partial ([0054](../decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): a caller may send a ready pseudonym in place of a person's identifier, what the server refuses of it, the public way to make one, and the scope that the receiver shows.
 
 REQ-AUDIT-408 to 411 are new in audit: what `audit-writer verify` refuses, what it needs and prints, and that a copy taken while the writer writes verifies ([`audit verify`](../reference/audit-verify.md)).
 

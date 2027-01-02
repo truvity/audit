@@ -3559,21 +3559,21 @@ requirements:
   statement: '`audit-receiver` MUST NOT be ready until its table is loaded and agrees with the project''s catalogue.'
   rationale: The receiver and the writer must judge an action alike (record 0052).
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
-    ref: 'planned with audit-receiver: a table that disagrees with the catalogue leaves the receiver not ready'
+    ref: 'built in receiver/internal/catalogue and receiver/internal/health, where readiness waits for the table and the catalogue to agree once (TestCompare, TestFollowFromNoDocumentToAgreement, TestADisagreeingCatalogueIsNotReady, TestReadiness); the program audit-receiver is planned'
 - id: REQ-AUDIT-362
   area: AUDIT
   statement: '`audit-receiver` MUST show its version, its product, its scope and its list of actions.'
   rationale: A person must see what a running copy accepts before a product is rolled out (record 0052).
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
-    ref: 'planned with audit-receiver: the health port and the start line'
+    ref: 'built in receiver/internal/health, where the health port shows them (TestTheAnswers); the start line and the program audit-receiver are planned'
 - id: REQ-AUDIT-363
   area: AUDIT
   statement: '`audit-receiver` MUST refuse an event that names no release.'
@@ -4020,11 +4020,11 @@ requirements:
   statement: '`audit-receiver` MUST show its scope on its health port.'
   rationale: The scope is part of the input of the keyed hash, and the caller's scope must be the receiver's (record 0054).
   level: MUST
-  status: planned
+  status: partial
   owner: audit
   verification:
   - kind: integration-test
-    ref: planned with audit-receiver, the health port names the scope
+    ref: 'built in receiver/internal/health, where the health port names the scope (TestTheAnswers, TestServe); the program audit-receiver is planned'
 - id: REQ-AUDIT-408
   area: AUDIT
   statement: '`audit-writer verify` MUST refuse a log with a closed reason and the path of the file at fault when a checkpoint, a hash tile or an entry bundle is missing or does not agree with the verifier key and the others.'

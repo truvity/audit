@@ -2,19 +2,19 @@
 
 ## Purpose
 
-Bring the write path back after the writer, the transport, the blob store or a witness was down, and know what was and was not lost.
+Bring the write path back after the writer, the queue or the object storage was down, and know what was and was not lost. Witnesses are planned; the parts about a witness describe how it is meant to work.
 
 ## Preconditions
 
-- You know the transport driver of the installation: the spool, SQS or NATS JetStream, and whether the emitters use direct mode with a spool as fallback.
-- Access to the writer's log and to the metrics ([telemetry](../reference/telemetry-and-alerts.md)).
+- You know the transport driver of the installation: the released writer reads NATS JetStream itself, or a driver beside it over a socket, such as a spool. Know whether the emitters publish straight to the queue or keep a spool.
+- Access to the writer's log, and to the metrics of your queue ([alerts](../reference/telemetry-and-alerts.md)). audit publishes no metrics of its own yet.
 
 ## Before you start
 
 - **Nothing the transport answered was lost.** A transport answers an emit only when the message is durable. A message waits until the writer seals it and acknowledges it.
 - **What fails depends on the class.**
   - An operation that produces a **usage** record, or that issues a credential, **fails** while the transport cannot accept the record. The operator sees an error, and nothing is silently missing.
-  - A **best-effort** security fact is lost if the transport refuses it (a full or absent spool). The loss is counted and reported in the tenant's next record.
+  - A **best-effort** security fact is lost if the transport refuses it (a full or absent spool). The emitter counts the loss and reports it in the tenant's next record.
   - A **tightening change**, such as a revocation, never waits.
 - **The writer may be down while the spool is healthy.** Then emits are accepted and nothing is lost.
 - **A rollout is a pause with a spool, and a backlog with a queue.** The writer resumes from the oldest message not yet acknowledged, and its state removes the repeats of a batch in flight.
@@ -33,7 +33,7 @@ A product that builds a message, stores it and sends it later ([emitters](../ref
 
 - **Why.** "Sent" means that the queue has the message, not that the log has it. If the queue loses it, the stored row is the only copy.
 - **Sending a row again is safe.** The writer takes a message id once. A message older than 14 days is quarantined as `stale`, and is never counted twice.
-- **A row older than 13 days is not sent.** `SendMessage` refuses it with `too_old` ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)), also when it was sent before and is sent again. An unsent row then waits for a person, who [repairs it](../reference/emitters.md#a-repair-names-the-message-it-stands-for) with a new message that names its id. So put lost rows back within 13 days. The alert on the oldest unsent row comes after an hour, not after days.
+- **A row older than 13 days is not sent.** `SendMessage` refuses it with `too_old`, also when it was sent before and is sent again. An unsent row then waits for a person, who [repairs it](../reference/emitters.md#a-repair-names-the-message-it-stands-for) with a new message that names its id. So put lost rows back within 13 days. The alert on the oldest unsent row comes after an hour, not after days.
 - **A relay stops a little before 13 days.** It checks the age before it sends, and a message needs some time on its way. So its limit is 13 days less the time for which it holds a row it has taken to send.
 - **After a wrong clock, correct the clock first** and then put the refused rows back as unsent. In the other order they are refused again at once.
 - **The name must be the same on both sides.** The writer compares the component and scope in the record with the emitter that the transport names (`--emitter` of the transport's driver), and refuses a difference as `emitter`. Nothing before the writer checks it.
@@ -44,18 +44,18 @@ A product that builds a message, stores it and sends it later ([emitters](../ref
 
 | Signal | Means |
 |---|---|
-| Spool depth rises and checkpoint age grows | The writer is down or stopped |
-| Spool depth is zero and checkpoint age grows | The log is idle: not a fault |
-| `audit.emit.lost` increases | Best-effort facts failed to deliver: the spool was full or absent |
+| Messages wait in the queue and none is acknowledged, and no new checkpoint appears | The writer is down or stopped |
+| No messages wait and no new checkpoint appears | The log is idle: not a fault |
+| A record of a product carries a count of lost facts, or the emitter's `Lost()` grows | Best-effort facts failed to deliver: the queue or spool was full or absent |
 | Usage operations fail | The transport does not accept records |
-| Cosignature age grows | A witness or its link is down |
+| Cosignature age grows (planned) | A witness or its link is down |
 | The writer exited with an error that names a segment, or `ErrStateTooLarge`, or a fence conflict | See below |
 
-Verify: you know whether `audit.emit.lost` moved, and since when. Roll back: none.
+Verify: you know whether facts were lost, and since when. Roll back: none.
 
 ### 2. Restore the part
 
-**The writer is down.** Start it. It reads its state and the newest checkpoint, adopts the entries of a crashed batch, and resumes the transport from the oldest message not yet acknowledged. After a failure it opens the stream again after 1 second, then 2, doubling to 30 seconds. Verify: the checkpoint age falls and the spool depth falls.
+**The writer is down.** Start it. It reads its state and the newest checkpoint, adopts the entries of a crashed batch, and resumes the transport from the oldest message not yet acknowledged. After a failure it opens the stream again after 1 second, then 2, doubling to 30 seconds. Verify: a new checkpoint appears and the number of waiting messages falls.
 
 **The queue lost messages** because the writer was down for longer than the queue keeps them. Send the rows of the products' outboxes again, from the time when the writer stopped. The writer drops those it has. For a product without an outbox the messages are gone: tell its owner the hours.
 
@@ -63,7 +63,7 @@ Verify: you know whether `audit.emit.lost` moved, and since when. Roll back: non
 
 **The NATS stream is filling or full** (`AuditStreamFilling`, `AuditStreamNearlyFull`). Raise the stream's byte limit (`max_bytes`), in the configuration that made the stream. Do not wait: acknowledged messages stay in the stream until they age out, so a working writer makes no room, and a full stream that discards new messages refuses every one. Verify: the fill ratio falls below 0.7 and emits succeed. Roll back: none needed, a higher limit loses nothing.
 
-**The seal host refuses the writer a new key.** The writer's log shows `permission_denied`, reason `create`, and the same batch comes again. Each caller of a seal host may make `--caller-new-keys-per-hour` new keys in an hour, 1000 by default ([the limits of a caller](../../seal/README.md#the-limits-of-a-caller)). When one batch asks for more new tenants' keys than the writer's share allows, the whole batch is delivered again until the share refills, records under existing keys included. It ends by itself: the keys made before a refusal stay, and the share fills again steadily, at the default one key in 3.6 seconds. To end it sooner, raise the flag on the seal host and restart it. First check that the tenants are real: a product that names tenants which do not exist fills the store of wraps. Other projects are not held up. Verify: the checkpoint age falls. Roll back: set the flag back.
+**The seal host refuses the writer a new key.** The writer's log shows `permission_denied`, reason `create`, and the same batch comes again. Each caller of a seal host may make `--caller-new-keys-per-hour` new keys in an hour, 1000 by default ([the limits of a caller](../../seal/README.md#the-limits-of-a-caller)). When one batch asks for more new tenants' keys than the writer's share allows, the whole batch is delivered again until the share refills, records under existing keys included. It ends by itself: the keys made before a refusal stay, and the share fills again steadily, at the default one key in 3.6 seconds. To end it sooner, raise the flag on the seal host and restart it. First check that the tenants are real: a product that names tenants which do not exist fills the store of wraps. Other projects are not held up. Verify: a new checkpoint appears. Roll back: set the flag back.
 
 **The blob store is unreachable.** The writer cannot make anything durable, so it acknowledges nothing. Emits wait in the transport. Restore the store. Credentials that were refused with 401 or 403 are read again once without a cache, so a rotated credential recovers by itself.
 
@@ -83,11 +83,13 @@ The writer trusts its clock only when the kernel answers and does not say it is 
 
 ### The witness is down
 
+Witnesses are planned. This is how the writer is meant to behave.
+
 The log keeps sealing. Only the window in which the writer alone vouches for the log grows. Restore the witness. The writer asks again for the latest checkpoint every 5 minutes while the log is idle, and every new checkpoint at most every 5 seconds. Older checkpoints that no witness cosigned stay uncosigned: a later cosigned checkpoint shows that the log grew consistently. A restore must not bring a witness back to an older state: re-register the node with its peers. Verify: the cosignature age falls.
 
 ## Afterwards
 
-- Run `audit verify` over the window ([Verify a log](verify-a-log.md)).
-- If `audit.emit.lost` moved, the records it counts are in the tenants' next records as the note of lost facts, and in the callers' journals, and nowhere else. Tell the owners of the emitting products.
+- Run `audit-writer verify` over the log ([Verify a log](verify-a-log.md)).
+- If facts were lost, the records that were counted are in the tenants' next records as the note of lost facts, and in the callers' journals, and nowhere else. Tell the owners of the emitting products.
 - If usage operations failed, tell the product: its operations failed and did not happen.
 - After a long outage, check [quarantine](handle-quarantine.md): messages older than 14 days are quarantined as `stale`.

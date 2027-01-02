@@ -1,6 +1,6 @@
 # Configure
 
-Write the configuration documents, check them with `audit-config`, and put them where the programs read them. A document that is refused never replaces the one in force.
+Write the configuration documents, check them with `audit-config`, and put them where the programs read them. This page also says what makes a document refused.
 
 ## The documents
 
@@ -79,10 +79,12 @@ Run this form in the review of every change of an `AuditErasure`.
 
 Put the documents where the programs read them:
 
-- `--config-dir DIR`: a directory with the files above. The programs look at a file again every 200 milliseconds.
+- `--config-dir DIR`: a directory with the files above.
 - `--source-appconfig APP/ENV`: AWS AppConfig, with one configuration profile for each kind, named as the file without `.json`.
 
 Each program takes exactly one of the two flags.
+
+**The writer reads its documents once, when it starts.** Restart it after you publish a new `AuditLog`, `AuditCatalogue` or `Meter`. Publish an action before the products send it, and restart the writer in between. **The seal host follows its `AuditErasure` while it runs.** No restart is needed.
 
 ## What makes a document refused
 
@@ -98,9 +100,9 @@ An error names the kind, the item, the field and the rule, and never a value of 
 | A `seq` that is 0 or 2^53 or more, or a document with a fourth member | |
 | A catalogue whose schemas do not compile, or an action name that is not two or more lower-case words joined by dots | |
 
-The programs also refuse a document with the same `seq` as the one in force but another payload.
+A running seal host also refuses a document with the same `seq` as the one in force but another payload.
 
-**When a running program reads a refused document,** it logs an error and keeps the set that it has. **A program that starts with a missing or refused document does not start.** `audit-writer check` with the writer's flags finds this before a start.
+**When a running seal host reads a refused document,** it logs an error and keeps the one that it has. **A program that starts with a missing or refused document does not start.** `audit-writer check` with the writer's flags finds this before a start.
 
 ## What was tested
 

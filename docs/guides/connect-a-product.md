@@ -9,7 +9,7 @@ You need a running writer ([Install](install.md)) and its configuration: your pr
 - **An action has a row in your action table** and is listed in the `AuditCatalogue` document. The emitter refuses an action that has no row. The writer refuses an action that the catalogue does not list.
 - **The sender name** is `<component>@<scope>`, here `billing@dev`. Your transport driver must send under this name, or the writer refuses every record. Get the name from `SenderName` (Go) or `sender_name` (Rust). Do not type it.
 - **The product name** of your configuration must be the writer's project, and your scope its scope.
-- **Programs in other languages** are not supported yet. A service for them is planned.
+- **Programs in other languages** have no library. A Go process that you write can serve the [emitter service](../reference/emitter-block.md) on a socket beside them. A ready service is planned.
 
 Choose a version on the [releases page](https://github.com/truvity/audit/releases) and use it for the library and the programs:
 

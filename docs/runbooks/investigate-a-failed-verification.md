@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Work out what a failing `audit verify` found, and what to record and fix.
+Work out what a failing `audit-writer verify` found, and what to record and fix.
 
 ## Preconditions
 
-- The report of the run and the log it checked.
+- The line of the failed run, and the copy of the log that it checked ([Verify a log](verify-a-log.md)).
 - Read access to the project's bucket and, for versions, the right to list object versions.
 
 ## Before you start
@@ -18,28 +18,33 @@ Work out what a failing `audit verify` found, and what to record and fix.
 
 ## Steps
 
-1. **Read each finding.** The closed reason is the suffix of the file's path.
+1. **Read the finding.** A failed check prints one line and ends with the exit status 1:
+
+   ```text
+   audit-writer verify: refused: tile/entries/000.p/2.entry
+   ```
+
+   The line names one file and a reason, the last part of the path. The check stops at the first finding. Run it again on the same copy to see the same line, and keep the copy.
 
    | Reason | What to look for |
    |---|---|
-   | `.name` | A file under `checkpoints/` that is not a size, or a directory. Something other than the writer put it there. |
-   | `.length` | A checkpoint over 1 MiB. The same. |
-   | `.signature` | A note that the log key did not sign, or a key that rotated. Check whether the log key changed on a declared compromise, and which checkpoint size starts the new key. If it did not, this is the most serious finding: only the key can sign. |
-   | `.format` | A text that is not a checkpoint |
-   | `.size` | The size in the text is not the size in the name |
-   | `.origin` | A checkpoint for another log, copied in |
+   | `.missing` | The file is not in the copy. First copy the log again: checkpoints first, then the tiles. The same file missing a second time: it is not in the bucket. |
+   | `.name`, `.type`, `.length`, `.format`, `.size` | A file is not what the log's layout says: cut, too long, a wrong name or not a file. Something other than the writer may have put it there. Copy again once. |
+   | `.signature` | The checkpoint does not open with your key. Check first that the key is the one of this log. With the right key this is the most serious finding: only the signing key can sign. If the log key changed, check which checkpoint size starts the new key. |
+   | `.origin` | A checkpoint for another log, or the wrong `--origin` |
    | `.fork` | Two checkpoints of one size with different roots. A writer, or someone with its key, signed two histories. Treat as a compromise. |
-   | `.inconsistent` | The root of a checkpoint is not the hash of the entries below it: a tile was changed, removed or added. With a compliance lock this means a version was written under the same key when the lock was off or in governance mode. List the versions of the object. |
-   | A cosignature finding (planned) | A witness did not cosign, or cosigned a different root. A different root is a split view: ask the witness for the checkpoints it holds. |
+   | `.entry`, `.hash`, `.inconsistent` | An entry, a tile or a checkpoint does not fit what the others commit to: something was changed, removed or added. With a compliance lock this means a version was written under the same key when the lock was off or in governance mode. List the versions of the object. |
 
-   Verify: you can say which rule failed on which object. Roll back: none. This reads.
+   The full list is in [`audit verify`](../reference/audit-verify.md#closed-reasons). Witnesses and their cosignatures are planned, so there is no cosignature finding yet.
 
-2. **Find who could have changed it.** Read the bucket's access log and the version history of the object. Compare the credentials that reach the bucket with the ones [0013](../decisions/0013-access.md) says there should be: the project's writer, the witness for its cosignatures, and the sweeper for expired objects.
+   Verify: you can say which rule failed on which file. Roll back: none. This only reads.
 
-3. **Compare with another copy.** If a witness, a replica or another auditor holds a checkpoint of the same log, compare its root with yours at the same size. A mismatch is a split view or a rewrite.
+2. **Find who could have changed it.** Read the bucket's access log and the version history of the object. Compare the credentials that reach the bucket with the ones that should: the project's writer, and whatever your lifecycle rules use to delete expired objects.
+
+3. **Compare with another copy.** If a replica or another auditor holds a checkpoint of the same log, or you [kept one](verify-a-log.md#keep-a-checkpoint-for-the-next-run), compare its root with yours at the same size. A witness that does this for you is planned. A mismatch is a split view or a rewrite.
 
 4. **Fix what let it happen.** A role with a delete right, a bucket without the guard, a credential that was not scoped, a lock that was off. Rotate the log key if it may be compromised: the verifier then needs both keys with their sizes.
 
 ## Afterwards
 
-Run `audit verify` again over the log and record the incident where your installation keeps incidents. Tell the owners of the tenants whose records the finding covers. Nothing in the log is edited. A later checkpoint cosigned by a witness shows that the log grew consistently from a size you trust.
+Run `audit-writer verify` again over a new copy of the log, and record the incident where your installation keeps incidents. Tell the owners of the tenants whose records the finding covers. Nothing in the log is edited.

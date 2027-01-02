@@ -1,5 +1,7 @@
 # Wrap data keys again
 
+Wrap the data keys again with `audit-seal rewrap`, after a recovery key was added or retired. The command comes with the next release.
+
 ## Purpose
 
 Give the data keys that exist the recipients of the reviewed settings: after a recovery key was added, or to take a retired one out.

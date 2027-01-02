@@ -53,45 +53,9 @@ Runs the writer: it takes the messages of one project from the queue, adds the r
 
 ### audit-writer check
 
-Reads what a start of `serve` reads, and writes nothing. It takes the flags of `serve`.
+Reads what a start of `serve` reads, and writes nothing.
 
-| Flag | What it does |
-|---|---|
-| `--blob-s3 string` | the project's bucket, written through atoom's blob/s3 in the process |
-| `--blob-s3-path-style` | address the bucket in the path (a server of S3's protocol on one host) |
-| `--blob-s3-prefix string` | the key prefix in the bucket: empty, or path segments ending in / |
-| `--blob-socket string` | the socket of a blob driver beside the process, such as blob/fs on a board |
-| `--config-dir string` | the directory of the plain configuration documents, \<kind>.json (source/file) |
-| `--instance string` | the name of this writer in the entries it stamps: the replica's name; the host name by default |
-| `--lease-duration duration` | how long the lease lasts after a renewal (default 30s) |
-| `--lease-dynamodb-table string` | the DynamoDB table of the lease (with --lease-store dynamodb) |
-| `--lease-postgres-dsn-file string` | a file holding the libpq connection string of the lease's PostgreSQL, read at the start; it must say sslmode=verify-full, and PG\* environment variables are ignored (with --lease-store postgres) |
-| `--lease-postgres-password-file string` | a file holding the password, read at each new connection; it replaces the connection string's (with --lease-store postgres) |
-| `--lease-postgres-schema string` | the PostgreSQL schema of the store's tables, which the deployment made (with --lease-store postgres) (default "atoom_store") |
-| `--lease-renew duration` | how often the holder renews the lease: at most a third of it (default 10s) |
-| `--lease-skew duration` | the margin a standby waits past the lease on its own clock before it takes the lease over; more than zero (default 5s) |
-| `--lease-store string` | run under a lease in this store: dynamodb or postgres (linked) or socket (a driver beside the process); none writes alone |
-| `--lease-store-socket string` | the socket of the lease's store driver (with --lease-store socket) |
-| `--nats-ca string` | a PEM file of the CAs that sign the server's certificate |
-| `--nats-consumer string` | the writer's durable consumer, which the deployment made (with --transport-nats) |
-| `--nats-creds string` | a NATS credentials file (user JWT and seed) |
-| `--nats-stream string` | the JetStream stream of the project (with --transport-nats) |
-| `--nats-tls-server-name string` | the name the server's certificate must hold, when it is not the host of the URL (with TLS only) |
-| `--nats-token-file string` | a file holding the token to present, read at every connect |
-| `--project string` | the project this writer serves (required); its AuditLog must name it |
-| `--scope string` | the scope this writer serves (required); its AuditLog must name it |
-| `--seal-ca string` | a PEM file of the CAs that sign the seal host's certificate, read again when it changes (with --seal-url) |
-| `--seal-socket string` | the socket of the writer's seal host beside the process (this or --seal-url) |
-| `--seal-tls-server-name string` | the name the seal host's certificate must hold, when it is not the host of --seal-url |
-| `--seal-token-file string` | the file of the projected ServiceAccount token sent to the seal host, read at every call (with --seal-url) |
-| `--seal-url string` | the https URL of the project's seal host on the network, https://HOST:PORT (this or --seal-socket) |
-| `--source-appconfig string` | the AppConfig application and environment of the configuration documents, as APP/ENV (source/appconfig) |
-| `--transport-nats string` | the NATS server or servers, comma separated: read the project's JetStream consumer in the process |
-| `--transport-socket string` | the receive socket of a transport driver beside the process, such as the spool |
-| `--usage-nats-stream string` | the JetStream stream of the consumption stream, which the deployment made (with --transport-nats and --usage-nats-subject); off when no consumption stream is named |
-| `--usage-nats-subject string` | the subject the usage events are published to, \<ns>.usage.\<product> (with --usage-nats-stream) |
-| `--usage-socket string` | the emit socket of a transport driver beside the process, such as the spool, for the consumption stream (this or --usage-nats-stream) |
-| `--workload-emitters value` | the emitters allowed to write a verified workload caller (actor type 4) as the actor of a record, and a gate's refusal (actor unknown, type 0, on class 6003 with the status Failure), comma separated, each \<component>@\<scope> with this writer's scope: the gate of the scope; none by default, which refuses every such record |
+The flags are those of [`serve`](#audit-writer-serve).
 
 ### audit-writer try
 

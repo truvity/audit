@@ -6,7 +6,7 @@ The writer is the program that adds records to the log. The catalogue is the lis
 
 ## What you need
 
-- `audit-writer` 0.36.0 ([how to install](../guides/install.md), or the files of the [releases](https://github.com/truvity/audit/releases));
+- `audit-writer` 0.36.0 or newer ([how to install](../guides/install.md), or the files of the [releases](https://github.com/truvity/audit/releases));
 - `jq` and `bash`, on Linux (the commands use the GNU forms of `date` and `base64`);
 - an empty folder.
 

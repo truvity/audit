@@ -2,6 +2,7 @@ package writerd
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"io/fs"
 	"os"
@@ -59,7 +60,7 @@ func TestWriteTheExampleLog(t *testing.T) {
 		e.push(newMessage(t, em, m.action, m.tenant))
 	}
 	wait(t, "the second batch", func() bool { return e.tr.ackedCount() == 5 })
-	if err := r.stop(t); err != nil && r.err != context.Canceled {
+	if err := r.stop(t); err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	vkey := e.key.verifier(t, exampleLogOrigin)

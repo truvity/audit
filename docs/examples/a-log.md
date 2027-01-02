@@ -6,7 +6,7 @@ The check needs the folder and the public key of the log. It needs no network, n
 
 ## The example log
 
-The folder [log](log/log.vkey) beside this page holds it:
+The folder [`docs/examples/log`](https://github.com/truvity/audit/tree/master/docs/examples/log) of the repository holds it:
 
 - `log.vkey`, the public key of the log (also called the verifier key);
 - `audit/main/`, the files of the log: the entries, the hash tiles and the signed checkpoints ([log layout](../reference/log-layout.md)). A checkpoint is a signed statement of how many entries the log has and of one hash over all of them.

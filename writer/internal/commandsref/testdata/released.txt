@@ -1,0 +1,140 @@
+# The commands and flags of the released programs, as their own -h of version 0.36.0 names them. docs/reference/commands.md
+# marks what is not listed here with "comes with the next release". At a release, add what the release brings.
+audit-writer serve
+audit-writer serve --blob-s3
+audit-writer serve --blob-s3-path-style
+audit-writer serve --blob-s3-prefix
+audit-writer serve --blob-socket
+audit-writer serve --config-dir
+audit-writer serve --instance
+audit-writer serve --lease-duration
+audit-writer serve --lease-dynamodb-table
+audit-writer serve --lease-postgres-dsn-file
+audit-writer serve --lease-postgres-password-file
+audit-writer serve --lease-postgres-schema
+audit-writer serve --lease-renew
+audit-writer serve --lease-skew
+audit-writer serve --lease-store
+audit-writer serve --lease-store-socket
+audit-writer serve --nats-ca
+audit-writer serve --nats-consumer
+audit-writer serve --nats-creds
+audit-writer serve --nats-stream
+audit-writer serve --nats-tls-server-name
+audit-writer serve --nats-token-file
+audit-writer serve --project
+audit-writer serve --scope
+audit-writer serve --seal-ca
+audit-writer serve --seal-socket
+audit-writer serve --seal-tls-server-name
+audit-writer serve --seal-token-file
+audit-writer serve --seal-url
+audit-writer serve --source-appconfig
+audit-writer serve --transport-nats
+audit-writer serve --transport-socket
+audit-writer serve --usage-nats-stream
+audit-writer serve --usage-nats-subject
+audit-writer serve --usage-socket
+audit-writer serve --workload-emitters
+audit-writer check
+audit-writer check --blob-s3
+audit-writer check --blob-s3-path-style
+audit-writer check --blob-s3-prefix
+audit-writer check --blob-socket
+audit-writer check --config-dir
+audit-writer check --instance
+audit-writer check --lease-duration
+audit-writer check --lease-dynamodb-table
+audit-writer check --lease-postgres-dsn-file
+audit-writer check --lease-postgres-password-file
+audit-writer check --lease-postgres-schema
+audit-writer check --lease-renew
+audit-writer check --lease-skew
+audit-writer check --lease-store
+audit-writer check --lease-store-socket
+audit-writer check --nats-ca
+audit-writer check --nats-consumer
+audit-writer check --nats-creds
+audit-writer check --nats-stream
+audit-writer check --nats-tls-server-name
+audit-writer check --nats-token-file
+audit-writer check --project
+audit-writer check --scope
+audit-writer check --seal-ca
+audit-writer check --seal-socket
+audit-writer check --seal-tls-server-name
+audit-writer check --seal-token-file
+audit-writer check --seal-url
+audit-writer check --source-appconfig
+audit-writer check --transport-nats
+audit-writer check --transport-socket
+audit-writer check --usage-nats-stream
+audit-writer check --usage-nats-subject
+audit-writer check --usage-socket
+audit-writer check --workload-emitters
+audit-writer try
+audit-writer try --config-dir
+audit-writer try --input
+audit-writer try --output
+audit-writer try --project
+audit-writer try --scope
+audit-writer try --workload-emitters
+audit-writer verify
+audit-writer verify --key
+audit-writer verify --key-file
+audit-writer verify --origin
+audit-writer version
+audit-seal serve
+audit-seal serve --caller
+audit-seal serve --caller-calls-per-second
+audit-seal serve --caller-new-keys-per-hour
+audit-seal serve --config-dir
+audit-seal serve --dynamodb-table
+audit-seal serve --health-listen
+audit-seal serve --installation
+audit-seal serve --issuer
+audit-seal serve --issuer-subject
+audit-seal serve --key-dir
+audit-seal serve --key-driver
+audit-seal serve --kms-alias-prefix
+audit-seal serve --kms-key
+audit-seal serve --listen
+audit-seal serve --no-recovery-key
+audit-seal serve --pseudonym-label
+audit-seal serve --recovery-key
+audit-seal serve --scope
+audit-seal serve --self
+audit-seal serve --socket
+audit-seal serve --socket-gid
+audit-seal serve --socket-mode
+audit-seal serve --source-appconfig
+audit-seal serve --spiffe-bundle
+audit-seal serve --spiffe-cluster
+audit-seal serve --spiffe-trust-domain
+audit-seal serve --store-driver
+audit-seal serve --store-socket
+audit-seal serve --tls-cert
+audit-seal serve --tls-key
+audit-seal serve --token-audience
+audit-seal serve --token-issuer
+audit-seal serve --token-jwks-bearer-file
+audit-seal serve --token-jwks-ca
+audit-seal serve --token-jwks-url
+audit-seal serve --token-max-lifetime
+audit-seal key-purposes
+audit-seal wrapping-key
+audit-seal wrapping-key --key-dir
+audit-seal wrapping-key --key-driver
+audit-seal wrapping-key --kms-alias-prefix
+audit-seal wrapping-key --kms-key
+audit-seal version
+audit-config render
+audit-config render --document
+audit-config render --in
+audit-config render --kind
+audit-config render --out
+audit-config render --previous
+audit-config render --project
+audit-config render --scope
+audit-config render --seq
+audit-config version

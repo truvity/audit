@@ -187,7 +187,7 @@ READ = dict(
         aread=arrow("M210 270H240V170H266", "ask", (208, 188), dashed=True),
         find=arrow("M460 120H496", dashed=True),
         fill=arrow("M710 120H674", dashed=True),
-        toix=arrow("M800 290V204", "new entries", (805, 264), dashed=True),
+        toix=arrow("M800 290V204", "entries", (805, 264), dashed=True),
         fetch=arrow("M710 320H680V250H440V204", "read the records", (520, 240), dashed=True),
         open=arrow("M340 200V296", "open", (352, 262), dashed=True),
         seal=arrow("M490 355H454", both=True),

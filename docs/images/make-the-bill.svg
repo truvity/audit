@@ -33,7 +33,7 @@
 <g class="dg-dim"><path class="dg-e dg-dash" d="M210 270H240V170H266"/><path class="dg-head dg-dash" d="M266 170L255 164L255 176Z"/><text x="208" y="188" class="dg-l">ask</text></g>
 <g class="dg-dim"><path class="dg-e dg-dash" d="M460 120H496"/><path class="dg-head dg-dash" d="M496 120L485 114L485 126Z"/></g>
 <g class="dg-dim"><path class="dg-e dg-dash" d="M710 120H674"/><path class="dg-head dg-dash" d="M674 120L685 126L685 114Z"/></g>
-<g class="dg-dim"><path class="dg-e dg-dash" d="M800 290V204"/><path class="dg-head dg-dash" d="M800 204L806 215L794 215Z"/><text x="805" y="264" class="dg-l">new entries</text></g>
+<g class="dg-dim"><path class="dg-e dg-dash" d="M800 290V204"/><path class="dg-head dg-dash" d="M800 204L806 215L794 215Z"/><text x="805" y="264" class="dg-l">entries</text></g>
 <g class="dg-dim"><path class="dg-e" d="M490 355H454"/><path class="dg-head" d="M454 355L465 361L465 349Z"/><path class="dg-head" d="M490 355L479 349L479 361Z"/></g>
 <g class="dg-dim"><path class="dg-e" d="M650 380H706"/><path class="dg-head" d="M706 380L695 374L695 386Z"/><text x="660" y="402" class="dg-l">write</text></g>
 <g class="dg-dim"><path class="dg-e" d="M800 440V492"/><path class="dg-head" d="M800 492L794 481L806 481Z"/><text x="812" y="472" class="dg-l">check</text></g>

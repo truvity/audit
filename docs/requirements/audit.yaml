@@ -4034,7 +4034,7 @@ requirements:
   owner: audit
   verification:
   - kind: integration-test
-    ref: "a log the writer wrote verifies, and each kind of damage is refused with its reason (writer/internal/writerd/logverify_test.go, writer/internal/logverify)"
+    ref: "a log the writer wrote verifies, and each kind of damage is refused with its reason (writer/internal/writerd/logverify_test.go, writer/internal/logverify); a rewritten or cut-back log is refused with a kept checkpoint put into the copy (TestAKeptCheckpointShowsARewrittenLog)"
 - id: REQ-AUDIT-409
   area: AUDIT
   statement: '`audit-writer verify` MUST check a log from a copy of its files and the verifier key alone, opening no record and calling no service.'

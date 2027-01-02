@@ -124,14 +124,41 @@ The key ID is the first four octets of the SHA-256 of the DER `SubjectPublicKeyI
 
    To investigate: stop and follow [Investigate a failed verification](investigate-a-failed-verification.md). Do not repair anything. A line without `refused:` and with exit status 1 is a failure to read, such as a directory that is not there.
 
+## Keep a checkpoint for the next run
+
+A log verifies against itself, so whoever holds the log key can write another history that verifies. A checkpoint that you kept from an earlier run shows that. Keep it where the people who can write the bucket cannot change it.
+
+1. **After a good run, keep one file.** `<n>` is the number of entries in the `ok` line. Keep `./audit-LOG/checkpoints/<n>` under the same name, in a directory of that log only:
+
+   ```sh
+   mkdir -p ./kept-LOG
+   cp ./audit-LOG/checkpoints/<n> ./kept-LOG/<n>
+   ```
+
+2. **In the next run, put it into the new copy** after step 1 and before step 2, in place of a file of the same name if the copy has one:
+
+   ```sh
+   cp ./kept-LOG/<n> ./audit-LOG/checkpoints/<n>
+   ```
+
+3. **Check the copy** as in step 2, with the same key. `ok` means that the first `<n>` entries are still the ones the kept checkpoint signed, and the line shows at least `<n>` entries. Otherwise:
+
+| What you see | What it means |
+|---|---|
+| `refused: checkpoints/<n>.fork` or `checkpoints/<n>.inconsistent` | The log has another history than the one you saw. Investigate |
+| `refused: <file>.missing: …` | Copy again, and put the kept file in again. The same file missing a second time: the log no longer holds what you saw. Investigate |
+| `refused: checkpoints/<n>.signature` | The kept file does not open with this key: the key of another log, or a log key that rotated |
+
+Entries after the first `<n>` are not covered by that file: keep the newest one after each good run.
+
 ## What `ok` does not tell
 
-- **That the copy is the newest state.** A log that was cut back to an older checkpoint verifies, because that state was signed too. Compare the number of entries with the line of an earlier run, and with the records you expect. Witnesses are the planned answer.
+- **That the copy is the newest state.** A log that was cut back to an older checkpoint verifies, because that state was signed too. [A kept checkpoint](#keep-a-checkpoint-for-the-next-run) shows it, as far as you saw the log. Compare also with the records you expect. Witnesses are the planned answer.
 - **That every older file is there and unchanged.** The command reads the tiles and bundles that the newest checkpoint needs. Smaller partial ones of earlier batches are not read, and a `checkpoints/<size>` that was removed only makes the number of checkpoints smaller.
 - **That a record can be opened.** Nothing is opened here.
 
 ## Afterwards
 
-- Keep the line of a good run with the date. A later run of the same log must show at least as many entries.
+- Keep the line of a good run with the date, and [its checkpoint](#keep-a-checkpoint-for-the-next-run). A later run of the same log must show at least as many entries.
 - Planned: a scheduled run that checks each log and records the result as a security record, and the check of the cosignatures.
 - What each check is: [`audit verify`](../reference/audit-verify.md) and [log layout](../reference/log-layout.md).

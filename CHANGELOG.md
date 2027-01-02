@@ -11,6 +11,7 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - **A host may require a message id for a use:** `Options.RequireMessageID` refuses a call with a usage part and no `message_id`, `BuildMessage` included.
 - **Cases of many callers in the conformance kit** (`Target.Callers`, `CallerConfig`); the kit's table has a second component's action, `kit.other`.
 - **The refusal reason `erased`** (record 0052): the pseudonym keys of the subject's tenant are erased, so `RefusalKindOf` (Go) and `refusal_kind` (Rust) give `row_wrong`. Only the planned `audit-receiver` refuses with it; a client without this version takes it as `row_waits`.
+- Runbook [verify a log](docs/runbooks/verify-a-log.md#keep-a-checkpoint-for-the-next-run): keep the checkpoint of a good run and put it into the next copy, so that `audit-writer verify` refuses a log that was rewritten or cut back.
 
 ## v0.36.0 - 2027-01-02
 

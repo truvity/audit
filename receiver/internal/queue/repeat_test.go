@@ -50,7 +50,11 @@ func send(ctx context.Context, t *testing.T, f *fake, renewal func() <-chan stru
 		never := make(chan struct{})
 		renewal = func() <-chan struct{} { return never }
 	}
-	_, err := (&repeater{TransportServiceClient: f, renewal: renewal}).Emit(ctx, connect.NewRequest(&transportv1alpha1.EmitRequest{
+	return emitThrough(ctx, &repeater{TransportServiceClient: f, renewal: renewal, up: func() bool { return true }})
+}
+
+func emitThrough(ctx context.Context, r *repeater) error {
+	_, err := r.Emit(ctx, connect.NewRequest(&transportv1alpha1.EmitRequest{
 		Message: &transportv1alpha1.Message{Id: "id-1", Payload: []byte("{}")},
 	}))
 	return err
@@ -85,6 +89,26 @@ func TestEveryRepeatIsTheSameBytesAndBlocking(t *testing.T) {
 	}
 	if !sent.GetBlocking() || sent.GetMessage().GetId() != "id-1" {
 		t.Errorf("%v", sent)
+	}
+}
+
+// While the connection is down nothing is sent, and the call is sent once it is up.
+func TestNothingIsSentWhileTheConnectionIsDown(t *testing.T) {
+	never := make(chan struct{})
+	renewal := func() <-chan struct{} { return never }
+	f := &fake{steps: []func(context.Context) error{succeeds}}
+	down := &repeater{TransportServiceClient: f, renewal: renewal, up: func() bool { return false }}
+	wants(t, emitThrough(within(t, 300*time.Millisecond), down), connect.CodeUnavailable, "upstream")
+	if len(f.sent) != 0 {
+		t.Fatalf("%d sends while down", len(f.sent))
+	}
+	asked := 0
+	back := &repeater{TransportServiceClient: f, renewal: renewal, up: func() bool { asked++; return asked > 2 }}
+	if err := emitThrough(within(t, patience), back); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sent) != 1 {
+		t.Errorf("%d sends", len(f.sent))
 	}
 }
 

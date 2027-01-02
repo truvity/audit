@@ -107,7 +107,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 	}
-	if err := h.server.Run(ctx); err != nil {
+	if err := h.run(ctx); err != nil {
 		_, _ = fmt.Fprintln(stderr, "audit-writer:", err)
 		return exitFailure
 	}

@@ -8,9 +8,9 @@
 }
 </style>
 <style>
-#dg-main-way text{fill:var(--dg-text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-main-way text{fill:var(--dg-text);font:16.2px system-ui,-apple-system,"Segoe UI",sans-serif}
 #dg-main-way .dg-h{font-weight:800;font-size:17px}
-#dg-main-way .dg-l{font-size:14px}
+#dg-main-way .dg-l{font-size:16.2px}
 #dg-main-way .dg-bg{fill:var(--dg-page)}
 #dg-main-way .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
 #dg-main-way .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
@@ -27,7 +27,7 @@
 #dg-main-way .dg-hot .dg-e{stroke-width:4.5}
 #dg-main-way .dg-dim{opacity:0.7}
 #dg-main-way .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
-#dg-main-way .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:14px;text-anchor:middle}
+#dg-main-way .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:16.2px;text-anchor:middle}
 </style>
 <rect class="dg-bg" y="0" width="990" height="330"/>
 <g class="dg-plain"><path class="dg-e" d="M180 95H216"/><path class="dg-head" d="M216 95L205 89L205 101Z"/></g>

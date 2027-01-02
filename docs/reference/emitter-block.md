@@ -27,7 +27,7 @@ The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md). The emit
 | `BuildMessage` | `Message` | nothing: builds the payload and the id, sends nothing | | allowed |
 | `SendMessage` | `SendMessage` | the transport to hold the bytes durably | not counted | in the payload |
 
-The wait of a blocking call is the transport's, bounded by the deadline of the caller. A call that is repeated is a new message unless the event carries `message_id` ([0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md)).
+A fact that is counted as lost [may still be stored](emitters.md#the-three-calls). The wait of a blocking call is the transport's, bounded by the deadline of the caller. A call that is repeated is a new message unless the event carries `message_id` ([when a call ends without an answer](emitters.md#when-a-call-ends-without-an-answer)).
 
 ## The event
 
@@ -105,6 +105,8 @@ A product that stores rows and sends them later decides by the reason of a refus
 | `no_answer` | `upstream`, `deadline`, `canceled`, `internal`, `schema` with the code `internal`; without a reason, `unavailable`, `deadline_exceeded`, `unknown`, `canceled` and `internal` | sends the same row again, soon, and raises an alert when that goes on |
 
 An error without a reason is not an answer of the service. `unknown` may be a broken connection, an HTTP 500 or a wrong address, so the row is repeated and an alert is raised when it goes on. `canceled` and `internal` are among them because a client can give them for a broken connection: connect-go gives `canceled` for a connection that was reset, and `internal` for an HTTP/2 stream that was reset.
+
+After `no_answer` the product does not know whether the record is stored: [when a call ends without an answer](emitters.md#when-a-call-ends-without-an-answer) says what that means, for a required call too.
 
 A client reads its token again and repeats once after `unauthenticated` before it acts on the kind. A required call has no row: any refusal fails its action.
 

@@ -51,6 +51,8 @@
 //
 // What a product with stored rows does after a refusal (the row is wrong, this row waits, all rows wait, there was no answer) is
 // one line for each reason in emitter/vectors/refusal-kind-vectors.json (record 0052). A new reason is not added without its line.
+// After an answer of the kind no_answer the caller does not know whether the record is stored. What it does then is in
+// docs/reference/emitters.md, "When a call ends without an answer".
 //
 // A failure of the transport behind the emitter (the port the emitter hands the message to), or of the host of the pseudonym key, keeps
 // the code that it gave, unavailable among them, and keeps its detail when it has one; when it has none the reason is upstream, and
@@ -114,7 +116,8 @@ const (
 // EmitterServiceClient is a client for the audit.emitter.v1alpha1.EmitterService service.
 type EmitterServiceClient interface {
 	// Emit hands the event to the transport and returns once the transport has accepted it. For a fact that is lost when this fails: the
-	// emitter counts the loss and carries it on the next record of the tenant.
+	// emitter counts the loss and carries it on the next record of the tenant. A fact that is counted as lost may still be stored
+	// (docs/reference/emitters.md, "The three calls").
 	Emit(context.Context, *connect.Request[v1alpha1.EmitRequest]) (*connect.Response[v1alpha1.EmitResponse], error)
 	// EmitRequired is Emit for a caller that fails its operation when the call fails: the fact is not lost, so a failure is not counted.
 	// It is the call that may carry a usage part.
@@ -225,7 +228,8 @@ func (c *emitterServiceClient) SendMessage(ctx context.Context, req *connect.Req
 // EmitterServiceHandler is an implementation of the audit.emitter.v1alpha1.EmitterService service.
 type EmitterServiceHandler interface {
 	// Emit hands the event to the transport and returns once the transport has accepted it. For a fact that is lost when this fails: the
-	// emitter counts the loss and carries it on the next record of the tenant.
+	// emitter counts the loss and carries it on the next record of the tenant. A fact that is counted as lost may still be stored
+	// (docs/reference/emitters.md, "The three calls").
 	Emit(context.Context, *connect.Request[v1alpha1.EmitRequest]) (*connect.Response[v1alpha1.EmitResponse], error)
 	// EmitRequired is Emit for a caller that fails its operation when the call fails: the fact is not lost, so a failure is not counted.
 	// It is the call that may carry a usage part.

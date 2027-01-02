@@ -105,6 +105,8 @@ export function checkDist({ dist, base, origin }) {
 
   for (const file of files.filter((f) => f.endsWith('.css'))) css(file, read(dist, file), new URL(base + file, origin));
 
+  // A check with nothing to check is not a pass.
+  if (!indexed.length) errors.push('the site has no page that a search engine may show: nothing was built');
   if (!files.includes('404.html')) errors.push('there is no 404.html');
   if (!files.includes('sitemap.xml')) {
     errors.push('there is no sitemap.xml');

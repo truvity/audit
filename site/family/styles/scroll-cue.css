@@ -1,0 +1,17 @@
+/* The side of a scrolling box where more is hidden fades out (scripts/scroll-cue.client.js). The box with the keyboard is shown
+   whole, so that its ring is not cut. --cue-gutter is the room at the end that does not scroll (the copy button's). */
+[data-more-start] { --cue-start: transparent; }
+[data-more-end] { --cue-end: transparent; }
+:is([data-more-start], [data-more-end]):not(:focus-visible) {
+  mask-image: linear-gradient(
+    to right,
+    var(--cue-start, black) 0,
+    black 40px,
+    black calc(100% - var(--cue-gutter, 0px) - 40px),
+    var(--cue-end, black) calc(100% - var(--cue-gutter, 0px)),
+    black calc(100% - var(--cue-gutter, 0px))
+  );
+}
+@media print {
+  [data-more-start], [data-more-end] { mask-image: none !important; }
+}

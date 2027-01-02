@@ -78,6 +78,7 @@ export function prepare({ project, repoRoot, siteDir }) {
   } else {
     errors.push(`${changelog} does not exist`);
   }
+  if (![...pages].some((page) => page !== changelogPage)) errors.push(`${source} has no page: there is nothing to build`);
   const sourceOf = (page) => (page === changelogPage ? changelog : `${source}/${page}`);
   const pictures = new Set();
 

@@ -91,10 +91,20 @@ nav.sidebar a[aria-current='page']:focus-visible { outline-offset: 2px; }
 .starlight-aside--note code,
 .starlight-aside--tip code { background: var(--ui-color-canvas); }
 
+/* The copy button has a room of its own at the end of a code block: the text scrolls up to it, never under it. */
+.expressive-code .frame pre {
+  --cue-gutter: 3rem;
+  border-inline-end: var(--cue-gutter) solid var(--code-background);
+  box-shadow: 1px 0 0 var(--ec-brdCol);
+}
+
 /* A table scrolls in its own box, never the page. */
 .sl-markdown-content table { font-size: var(--ui-text-sm); }
 /* A word in a cell does not break in the middle: the table gets wider and its box scrolls instead. */
 .sl-markdown-content table, .sl-markdown-content table * { overflow-wrap: normal; word-break: normal; }
+
+.fam-licences { margin-top: var(--ui-space-5); font-size: var(--ui-text-sm); }
+.fam-licences a { display: inline-flex; align-items: center; min-height: var(--ui-size-target); color: var(--ui-color-text-muted); }
 
 /* the key hint is not part of the search button's name */
 site-search button kbd { display: none !important; }

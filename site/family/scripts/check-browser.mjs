@@ -1,16 +1,20 @@
-// The browser check of the built site: every page at 390 and 1440 px, light and dark.
+// The browser check of the built site: every page at 390 and 1440 px, light and dark; the front page and the pages with a
+// drawing or a diagram at 700 and 1000 px too.
 //   - axe finds no violation of WCAG 2 A and AA
 //   - nothing scrolls sideways but code and tables in their own box
+//   - no copy button stands over the text of its code block
 //   - no request goes to another host, and the console has no error
 //   - the text of a drawing stays inside its box, is readable (4.5:1) and is 12 px or more
 //   - the first Tab is the skip link and every stop shows a ring of 2 px or more
 //   - the menu button (390 px) and the search work by keyboard
 // Chrome: CHROME_PATH, else /usr/bin/google-chrome. SITE_DIST names another built site. JOBS sets the pages at a time.
+import { readFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import AxeBuilder from '@axe-core/playwright';
 import project from '../../project.mjs';
-import { chrome, pages, serve } from './serve.mjs';
+import { chrome, dist, pages, serve } from './serve.mjs';
 
 const widths = [390, 1440];
 const schemes = ['light', 'dark'];
@@ -23,6 +27,7 @@ const failures = [];
 const started = Date.now();
 const all = await pages();
 if (!all.includes('')) failures.push('the site has no front page');
+if (all.filter((p) => p !== '404.html').length < 2) failures.push('the site has no page but its front page: nothing was built to check');
 
 // The text of the drawings: axe does not judge it.
 const drawingText = () => {
@@ -32,11 +37,15 @@ const drawingText = () => {
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const bad = [];
   const page = getComputedStyle(document.body).backgroundColor;
-  for (const svg of document.querySelectorAll('figure svg[role="img"]')) {
+  // The front page's drawing, and the drawings of docs/images/ inside a page (the form that is shown).
+  for (const svg of document.querySelectorAll('figure svg[role="img"], .dg[role="img"] > svg')) {
     const frame = svg.getBoundingClientRect();
     if (!frame.width || !svg.viewBox.baseVal) continue;
     const scale = frame.width / svg.viewBox.baseVal.width;
-    const rects = [...svg.querySelectorAll('rect')].map((r) => ({ box: r.getBoundingClientRect(), fill: getComputedStyle(r).fill }));
+    // in the order they are painted; a circle is what stands behind the number of a step
+    const shapes = [...svg.querySelectorAll('rect, circle, ellipse')].map((r) => ({
+      box: r.getBoundingClientRect(), fill: getComputedStyle(r).fill, rect: r.tagName === 'rect',
+    }));
     for (const text of svg.querySelectorAll('text')) {
       const a = text.getBoundingClientRect();
       // the glyph box has air above and below: judge the sides, and the middle part for the height
@@ -44,12 +53,17 @@ const drawingText = () => {
       const name = `"${text.textContent}"`;
       if (a.left < frame.left - 0.5 || a.right > frame.right + 0.5) bad.push(`${name} leaves the drawing`);
       let behind = page;
-      for (const { box, fill } of rects) {
+      let crosses = false;
+      for (const { box, fill, rect } of shapes) {
         const touches = a.left < box.right && a.right > box.left && top < box.bottom && bottom > box.top;
         const inside = a.left >= box.left + 1 && a.right <= box.right - 1 && top >= box.top && bottom <= box.bottom;
-        if (touches && !inside && !text.getAttribute('transform')) bad.push(`${name} crosses the edge of a box`);
-        if (inside && fill !== 'none') behind = fill;
+        if (rect && touches && !inside) crosses = true;
+        if (inside && fill !== 'none') {
+          behind = fill;
+          crosses = false; // a filled shape above the edge covers it
+        }
       }
+      if (crosses && !text.getAttribute('transform')) bad.push(`${name} crosses the edge of a box`);
       const contrast = ratio(getComputedStyle(text).fill, behind);
       if (contrast < 4.5) bad.push(`${name} contrast ${contrast.toFixed(2)}:1`);
       const size = parseFloat(getComputedStyle(text).fontSize) * scale;
@@ -77,11 +91,27 @@ const sideways = () => {
   // a scroll box other than code, a table or a diagram
   for (const e of document.querySelectorAll('main *')) {
     if (e.scrollWidth > e.clientWidth + 1 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowX)
-      && !e.matches('pre, table, [class*="diagram"], [class*="mermaid"]') && !e.querySelector(':scope > table, :scope > pre')) {
+      && !e.matches('pre, table, .dg, [class*="diagram"], [class*="mermaid"]') && !e.querySelector(':scope > table, :scope > pre')) {
       out.push(`${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''} scrolls sideways`);
     }
   }
   return out.slice(0, 4);
+};
+
+// The copy button stands beside the text of a code block, not over it: the block's scrolling part ends before the button.
+const covered = () => {
+  const out = [];
+  for (const figure of document.querySelectorAll('.expressive-code figure')) {
+    const pre = figure.querySelector('pre');
+    const button = figure.querySelector('.copy button');
+    if (!pre || !button) continue;
+    const a = pre.getBoundingClientRect(), b = button.getBoundingClientRect();
+    const textEnd = a.left + pre.clientLeft + pre.clientWidth;
+    if (b.width && b.left < textEnd - 1 && b.bottom > a.top && b.top < a.bottom) {
+      out.push(`the copy button covers ${Math.round(textEnd - b.left)}px of "${pre.textContent.trim().slice(0, 40)}"`);
+    }
+  }
+  return out.slice(0, 3);
 };
 
 async function tab(page, fail) {
@@ -157,6 +187,7 @@ async function check(path, width, scheme) {
     const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     for (const v of axe.violations) fail(`axe ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')} ${v.nodes[0].any[0]?.message ?? ''}`);
     for (const m of await page.evaluate(sideways)) fail(`sideways: ${m}`);
+    for (const m of await page.evaluate(covered)) fail(m);
     for (const m of (await page.evaluate(drawingText)).slice(0, 8)) fail(`drawing: ${m}`);
     await tab(page, fail);
     if (behaviour.has(path)) {
@@ -169,7 +200,16 @@ async function check(path, width, scheme) {
   await context.close();
 }
 
-const queue = all.flatMap((path) => widths.flatMap((width) => schemes.map((scheme) => [path, width, scheme])));
+// The front page and every page with a drawing or a diagram are seen at the widths between a phone and a desk too.
+const between = [700, 1000];
+const drawn = new Set(['']);
+for (const path of all) {
+  const file = path === '' || path.endsWith('/') ? `${path}index.html` : path;
+  if (/class="(dg[" ]|diagram-source)/.test(await readFile(join(dist, file), 'utf8'))) drawn.add(path);
+}
+const queue = all.flatMap((path) =>
+  (drawn.has(path) ? [...widths, ...between] : widths).flatMap((width) => schemes.map((scheme) => [path, width, scheme])),
+);
 const total = queue.length;
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (queue.length) await check(...queue.shift());

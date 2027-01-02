@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { passthroughImageService } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { family } from './family.mjs';
+import { licences } from './licences.mjs';
 import { signSvg } from './sign.mjs';
 
 // src/generated/ is written by scripts/prepare.mjs before the build.
@@ -86,8 +87,10 @@ export function familyConfig(project, root) {
         description: project.sentence,
         sidebar,
         head: socialHead(project),
+        routeMiddleware: './family/route.mjs',
         social: [{ icon: 'github', label: 'Source on GitHub', href: project.repository }],
         components: {
+          Footer: './family/components/Footer.astro',
           Header: './family/components/Header.astro',
           Hero: './family/components/Hero.astro',
           MarkdownContent: './family/components/MarkdownContent.astro',
@@ -106,7 +109,11 @@ export function familyConfig(project, root) {
         ],
       }),
       pictures(project),
+      licences(root),
     ],
-    vite: { plugins: [familyModules(project, { ...site, project })] },
+    vite: {
+      plugins: [familyModules(project, { ...site, project })],
+      resolve: { alias: { 'elkjs/lib/elk.bundled.js': fileURLToPath(new URL('./family/elk-absent.mjs', root)) } },
+    },
   };
 }

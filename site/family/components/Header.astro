@@ -11,6 +11,10 @@ const first = (item: (typeof sidebar)[number]): { href: string; current: boolean
   item.type === 'link' ? { href: item.href, current: item.isCurrent } : first(item.entries[0]);
 const menu = front ? sidebar.map((item) => ({ label: item.label, ...first(item)! })) : [];
 ---
+<script>
+  import '../scripts/scroll-cue.client.js';
+</script>
+
 {front ? (
   <div class="fam-front-header">
     <div class="fam-front-top"><Default /></div>

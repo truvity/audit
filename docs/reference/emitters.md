@@ -1,8 +1,10 @@
 # Emitters
 
+This page describes the libraries for Go and Rust with which a product sends records to audit: the calls, the checks and the limits.
+
 The decisions are in [0005](../decisions/0005-the-security-class.md), [0006](../decisions/0006-the-usage-class.md), [0034](../decisions/0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0004](../decisions/0004-the-record-format.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md) and [0022](../decisions/0022-the-usage-envelope.md). The emitter is a library. There is one in Go and one in Rust. Both write the same bytes, and the shared vectors keep them so ([action table and catalogue](action-table-and-catalogue.md#conformance-vectors)).
 
-**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the library becomes the inside of `audit-receiver`, and a product holds a thin client of the [emitter block](emitter-block.md)'s contract instead. A program that calls the library today may do so until it moves. This page describes what is built.
+**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): the library becomes the inside of `audit-receiver`, and a product holds a thin client of the [emitter block](emitter-block.md)'s contract instead. A program that calls the library today may do so until it moves. This page describes what is released.
 
 ## What one call does
 
@@ -25,7 +27,7 @@ A browser emitter does not validate. The writer is authoritative.
 The transport port's message is an id and an opaque payload, `Message { id, payload }` (atoom 0.9.0 and later). What the payload holds is audit's.
 
 - **The id** is the message id (`metadata.uid`).
-- **A message without usage events** has the security record's canonical bytes alone as its payload, a bare record. A bare record is RFC 8785 JSON and begins with `{`. It is byte for byte the payload of a message emitted before the usage part was built.
+- **A message without usage events** has the security record's canonical bytes alone as its payload, a bare record. A bare record is RFC 8785 JSON and begins with `{`. It is byte for byte the payload of a message emitted before there was a usage part.
 - **A message with usage events** has a payload in a versioned envelope ([0022](../decisions/0022-the-usage-envelope.md)), which a writer tells apart from a bare record by its first byte without guessing:
 
 | Bytes | Holds |
@@ -263,12 +265,12 @@ The emitter cannot know what the writer knows: the published catalogue and meter
 
 It does not check repeats, the sealing, the queue or the settings of your deployed driver.
 
-## Built and planned
+## Released and planned
 
-Built: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Built in both, in step 2 of [the plan](../plan.md): the usage part, the envelope and the meters of a row. The writer's side of the usage part is built too ([usage event](usage-event.md#what-the-writer-checks)).
+Released: the Go and Rust emitters in this repository ([`emitter/`](../../emitter/README.md)), with the three calls, the checks, the note and the shared vectors, configured by each product with its name, scope, component, action table and `Mac`; the product object is `unmapped.<product>` for every product. Released in both: the usage part, the envelope and the meters of a row. The writer's side of the usage part is released too ([usage event](usage-event.md#what-the-writer-checks)).
 
-Built in both, and in the emitter block: [an event that says when it occurred](#an-event-that-says-when-it-occurred). The writer and the formats did not change for it.
+Released in both, and in the emitter block: [an event that says when it occurred](#an-event-that-says-when-it-occurred). The writer and the formats did not change for it.
 
-Built in both, and in the emitter block: the refusal of a message more than 13 days old and [`original_id`](#a-repair-names-the-message-it-stands-for); the writer takes the member ([record format](record-format.md#the-emitters-fields)).
+Released in both, and in the emitter block: the refusal of a message more than 13 days old and [`original_id`](#a-repair-names-the-message-it-stands-for); the writer takes the member ([record format](record-format.md#the-emitters-fields)).
 
-Built in both, and in the emitter block: [the release of an event and a caller's count](#the-release-of-an-event-and-a-callers-count-of-lost-facts), and the [kinds of a refusal](emitter-block.md#what-a-stored-row-does-after-a-refusal); the writer takes `caller_lost`. Planned: the `audit-receiver` of record 0052.
+Released in both, and in the emitter block: [the release of an event and a caller's count](#the-release-of-an-event-and-a-callers-count-of-lost-facts), and the [kinds of a refusal](emitter-block.md#what-a-stored-row-does-after-a-refusal); the writer takes `caller_lost`. Planned: the `audit-receiver` of record 0052.

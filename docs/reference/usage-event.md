@@ -1,5 +1,7 @@
 # Usage event
 
+This page lists the attributes of a usage record and the rules of its time.
+
 The decisions are in [0006](../decisions/0006-the-usage-class.md), [0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md), [0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md), [0021](../decisions/0021-the-identifiers-of-a-usage-event-are-customer-id-product-id-and-organization-id.md), [0022](../decisions/0022-the-usage-envelope.md) and [0007](../decisions/0007-meters.md). A usage event is a [CloudEvents](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) 1.0 event (1.0.2) in structured mode, as JSON in RFC 8785 form. Its shape follows OpenMeter's usage events: the `type` selects a meter, the `subject` is the aggregation key, and `data` holds the unit, an amount and the request id.
 
 ## Attributes
@@ -43,7 +45,7 @@ The forms are those of [0049](../decisions/0049-the-names-in-a-usage-event-have-
 | `organization_id` is missing | Accepts the event |
 | `organization_id` is present and empty | Refuses the event |
 
-An emitter that has no organisation leaves the member out. It sends no empty value and no placeholder. sluis has none to send ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)).
+An emitter that has no organisation leaves the member out. It sends no empty value and no placeholder. The member is optional ([0017](../decisions/0017-the-organisation-of-a-usage-record-is-optional.md)).
 
 **A consumer expects the customer and the product on every event, and the organisation on some.** A report by organisation covers the events that carry one. It does not count the others as an organisation of their own, and a total per customer and product still includes them.
 
@@ -130,6 +132,6 @@ When the writer is given a consumption stream, it republishes each usage event o
 
 The writer's flags are in [writer/](../../writer/README.md); the ids that owe a publication are in [the writer's state](writer-state.md#the-state).
 
-## Built and planned
+## Released and planned
 
-Built: the consumption stream of the writer, off by default; the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3), and the reader's rule for a repair: it does not count one whose `original_id` is already in the log ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)).
+Released: the consumption stream of the writer, off by default; the usage part of the Go and Rust emitters, which build these events from one call and pass the shared [usage vectors](../../emitter/README.md#the-vectors) ([emitters](emitters.md)); the writer's checks of a usage part, the usage log, and the registration of both kinds in one write of its state ([writer/](../../writer/README.md)). Planned: the readers' period rule ([plan](../plan.md) step 3), and the reader's rule for a repair: it does not count one whose `original_id` is already in the log ([0050](../decisions/0050-when-a-product-may-use-an-outbox.md)).

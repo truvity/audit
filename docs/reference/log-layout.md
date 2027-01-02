@@ -1,5 +1,7 @@
 # Log layout and checkpoints
 
+This page describes the files of a log and the signed checkpoints, for a reader who wants to check a log with a program of their own.
+
 The decisions are in [0008](../decisions/0008-the-log.md) and [0009](../decisions/0009-witnesses-and-verification.md). A log is a C2SP [`tlog-tiles`](https://c2sp.org/tlog-tiles) log. Its entry bundles, its hash tiles and its `checkpoint` object are the standard ones, written and read by libraries. Three parts are audit's own: the layout of the prefix, `checkpoints/<size>`, and the pointers `state/writer-state` and `quarantine/<sha384>`.
 
 ## The bucket of a project
@@ -100,6 +102,6 @@ The memory of a verification grows with the number of checkpoints (8 octets each
 - **Fuzz targets** for the checkpoint text, the name and a directory with one file of any name and content. Each asserts that nothing panics and that what is accepted is well formed.
 - **A test for each refusal reason,** for the unbounded count (a history that needs more than two reads of the directory), for the order of refusals, and for the repeated signature line.
 
-## Built and planned
+## Released and planned
 
-Built: the layout of both log kinds, the checkpoint history and the writer's reader of it, and the epoch line of a writer under a lease, in the writer, which moved here from sluis with its tests ([writer/](../../writer/README.md)). The writer writes the usage log under `usage/<log>/` with the same objects, an origin of its own and the same log key, and only for a batch that took a usage event or voids held ones ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)) ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)); the test of the earlier writer's bytes reads checkpoints that sluis's writer made. sluis's `sluis audit verify` reads the same layout. The layout on S3 is built too (`audit-writer --blob-s3`). Planned: the cosignature lines, and audit's own `audit verify` ([plan](../plan.md) step 4), in whose place `audit-writer verify` stands until then ([`audit verify`](audit-verify.md)).
+Released: the layout of both log kinds, the checkpoint history and the writer's reader of it, and the epoch line of a writer under a lease ([writer/](../../writer/README.md)). The writer writes the usage log under `usage/<log>/` with the same objects, an origin of its own and the same log key, and only for a batch that took a usage event or voids held ones ([0030](../decisions/0030-a-held-usage-event-whose-message-is-refused-is-voided.md)) ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)). A test reads checkpoints that an earlier writer made. The layout on S3 is released too (`audit-writer --blob-s3`). Planned: the cosignature lines, and audit's own `audit verify`, in whose place `audit-writer verify` stands until then ([`audit verify`](audit-verify.md)).

@@ -1,8 +1,10 @@
 # `audit verify`
 
+This page says how the check of a log works: the command, what it checks and the reasons for which it refuses a log.
+
 The decisions are in [0009](../decisions/0009-witnesses-and-verification.md) and [0014](../decisions/0014-the-front-the-console-page-and-audit-verify.md). `audit verify` checks a log from the log store alone, with no front, reader or sign-in, and with read-only credentials. It needs no key to read: it needs the keys that the auditor pins.
 
-**What is built.** The check of a log in a local directory with one log key, as `audit-writer verify`, a command of the [audit writer](../../writer/README.md)'s binary. The program `audit` with `audit verify` stays the plan, and this is the form it has until then. The check is in a package of its own (`writer/internal/logverify`) that shares no code with the writer. The rest of this page is the target. A row marked *planned* is not built yet. A [runbook](../runbooks/verify-a-log.md) gives the whole recipe.
+**What is released.** The check of a log in a local directory with one log key, as `audit-writer verify`, a command of the [audit writer](../../writer/README.md)'s binary. The program `audit` with `audit verify` stays the plan, and this is the form it has until then. The check is in a package of its own (`writer/internal/logverify`) that shares no code with the writer. The rest of this page is the target. A row marked *planned* is not released yet. A [runbook](../runbooks/verify-a-log.md) gives the whole recipe.
 
 ## Use
 

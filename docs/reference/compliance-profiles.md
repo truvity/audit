@@ -1,5 +1,7 @@
 # Compliance profiles
 
+This page lists the retention floors that the profile files state, one file for each standard. The check of the floors is planned, and the files are not legal advice.
+
 The decision is in [0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md). A profile is a floor, and not a copy of the records. It is a data file in [`profiles/`](../../profiles/), one for each standard. Each value carries the clause it comes from and the date it was last checked.
 
 **These files are an engineering reading of the cited clauses, and not legal advice.** A deployer confirms applicability, numbers and scope with its own assessor, auditor or counsel. They were carried over from the presets of audit-v1, version 2026.09, and **the clauses are not rechecked in this rewrite.** Releases have been made without that recheck.
@@ -42,7 +44,7 @@ For each log kind it covers (`audit` or `usage`):
 | [`evidence-etsi`](../../profiles/evidence-etsi.yaml) | ETSI EN 319 401, 319 411-1 and 411-2, TS 119 461, and eIDAS Art. 24(2)(h) | `audit` | 7 years after the last credential that relies on the record ceases to be valid, with a fallback of 3,653 days | `compliance` | quarterly |
 
 - **`billing-nl` is for the usage log.** It names no person: a usage event carries none ([0006](../decisions/0006-the-usage-class.md)).
-- **`evidence-etsi` recommends time-stamp anchoring** of checkpoints. That is planned and not built.
+- **`evidence-etsi` recommends time-stamp anchoring** of checkpoints. That is planned.
 - **A weaker lock is not allowed for four of the five,** whatever the witness. audit-v1 read the clauses as asking for a store nobody can delete from.
 
 ## What changed from audit-v1

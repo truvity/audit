@@ -1,8 +1,10 @@
 # Emitter block
 
+This page describes the emitter service, with which a process that is not in Go sends records through a Go process that serves it.
+
 The decision is in [0040](../decisions/0040-the-emitter-is-a-block.md). The emitter ([emitters](emitters.md)) is a Go library. The block is the same emitter behind a Connect service, so that a process that is not in Go emits through a Go process that serves it on a UNIX socket. The service adds no meaning to the library's calls.
 
-**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): `audit-receiver`, built in this repository, serves this contract over TLS with a workload token. It is then the normal way for every product, Go included, and what this page says about a UNIX socket is the form that is built today. A product that reports through a helper in its pod may do so until it moves.
+**Planned** ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)): `audit-receiver`, built in this repository, serves this contract over TLS with a workload token. It is then the normal way for every product, Go included, and what this page says about a UNIX socket is the released form. A product that reports through a helper in its pod may do so until it moves.
 
 | Part | Where |
 |---|---|
@@ -49,6 +51,8 @@ The message `Event` is `emitter.Event`, field for field. A field that is unset i
 Nothing in a request names the caller, the product, the scope or the component. The caller is the one atoom's socket guard admitted, by its uid, or, where the host [serves many callers](#many-callers), the one its interceptor put into the context. The product, the scope and the component are the configuration of the process that serves the service, and the action table is the one it loaded. The release is that configuration's too, unless the event names its own; a process that is configured with none (`Config.NoRelease`) refuses an event without one.
 
 ## Many callers
+
+**This section comes with the next release,** and so does everything on this page that names many callers, `RequireMessageID` or the reason `erased`.
 
 A host may give, instead of one `Options.Emitter`, the function `Options.EmitterFor`, which returns the emitter of the caller from the context of the call ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md), "Who calls"). Exactly one of the two is given. The host knows its caller (by a token or a peer), builds one emitter for each component at its start and returns the same one each time, because an emitter holds the counts of lost facts. `Rules` is asked first, then the function, on each of the six calls. An error of the function, or no emitter, refuses the call (`permission_denied`, reason `caller`), and the error's text reaches nobody.
 
@@ -162,6 +166,6 @@ A server of [many callers](#many-callers) is started a second time for `Target.C
 
 A generated client cannot send an unknown field in every form: it never writes a JSON name that its message does not have. So for that refusal the target may also give the HTTP client and the base URL that reach the block (`Target.HTTP`, `Target.URL`), and the kit writes the bodies itself: each call, with the field at the top of the request, in the event and deeper, in the binary form and in JSON under both names of its content type. Without them the case sends the binary form through the client, when the client speaks it, and writes a line `note` that says what it did not check. The repository runs the kit with them, through the handler in-process and through a UNIX socket.
 
-## Built and planned
+## Released and planned
 
-Built: the contract, the generated code, the handler, the loader and the kit. The process that serves it today is quota's sidecar, which is in quota's repository. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, a tool of this repository that writes the table file from a Go table, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The crate is a library today; the service over the Rust emitter, for a program in Rust that runs the server inside its own process, is planned with the first program that needs it ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).
+Released: the contract, the generated code, the handler, the loader and the kit. audit releases no program that serves the service: a Go process of yours does. Comes with the next release: many callers. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, a tool of this repository that writes the table file from a Go table, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The crate is a library; the service over the Rust emitter, for a program in Rust that runs the server inside its own process, is planned with the first program that needs it ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).

@@ -1,10 +1,12 @@
 # Threat model
 
-What audit is designed against. Each threat names the asset, the attacker's position, the control that stops it, what is left after the control, and the requirement rows that prove the control. The page describes. The [records](../decisions/README.md) decide, and each control links the record that holds it.
+This page lists the threats that audit is designed against, the control for each, and what is left after the control.
+
+Each threat names the asset, the attacker's position, the control that stops it, what is left after the control, and the requirement rows that prove the control. The page describes. The [records](../decisions/README.md) decide, and each control links the record that holds it.
 
 The scope is one audit of one scope: its pieces, its logs and its index. The identity product, the key host and the blob store are neighbours, and their own threats are theirs.
 
-**Planned** marks a control, or a part of one, that this repository does not have yet ([plan](../plan.md)). The indexer and the reader run inside [sluis](https://github.com/truvity/sluis) today, and the witness and the front are not moved or built here.
+**Planned** marks a control, or a part of one, that is not released yet ([plan](../plan.md)). The indexer, the reader, the witness and the front (the part that takes the reader's requests) are planned.
 
 ## Assets
 
@@ -57,6 +59,6 @@ The scope is one audit of one scope: its pieces, its logs and its index. The ide
 
 ## Accepted risks
 
-- **No witness.** A single-node installation can run without one. No witness is built yet, so today every installation runs without one. **Planned:** the configuration check warns.
+- **No witness.** A single-node installation can run without one. No witness is released yet, so every installation runs without one. **Planned:** the configuration check warns.
 - **A compromised operator who holds both the key host and the store.** The design does not claim to detect this. A witness outside the operator's control (planned) is the answer.
 - **The envelope.** What kind of thing happened, to which tenant, what type of actor did it, when, and with what outcome is in clear by design. It is what lets the operator run the system without reading a tenant's records.

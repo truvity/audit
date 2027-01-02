@@ -1,5 +1,7 @@
 # Writer state
 
+This page explains how the writer drops repeats, judges the time of a message and runs under a lease.
+
 The decision is in [0008](../decisions/0008-the-log.md), and the order of the two logs in [0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md). The writer keeps one object, `state/writer-state`, in the project's bucket. A conditional put replaces it. It registers the sealed batches of both log kinds and the ids the writer has sealed, so that a message the transport delivers again is dropped.
 
 ## The problem
@@ -84,6 +86,6 @@ Requests: a segment is one create and, when it is not in memory, one read. At th
 
 The state size is measured with the real JSON of the writer at that bound, and the bound on the references of an hour by a run of the real merges at a hundredth of the scale. The bytes put in segments come from a simulation of one hour at this rate and are **estimates** until an installation runs at it.
 
-## Built
+## Released
 
-All of this is built in the writer, which moved here from sluis with these rules unchanged ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md)); sluis's frozen copy runs the same rules until sluis switches, and writes no usage log. The usage log's position, the held usage events and the order of the two logs are built in audit's writer ([0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)). The lease and its epoch are built in the writer's package and are audit's alone: sluis's writer has none. The segment-rebuild tool is planned.
+The writer does all of this ([writer/](../../writer/README.md), [0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md), [0029](../decisions/0029-the-writer-writes-the-usage-log-first-and-holds-what-a-crash-split.md)). The segment-rebuild tool is planned.

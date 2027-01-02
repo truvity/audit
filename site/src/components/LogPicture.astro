@@ -26,8 +26,8 @@ const kinds: Record<number, string> = { 6003: 'API activity' };
 const outcomes: Record<number, string> = { 1: 'success', 2: 'failure' };
 const rows = entries.map((e, number) => ({ number, ...e })).reverse();
 ---
-<section class="fam-wrap log">
-  <h2 class="fam-title">What anyone can read, and what stays encrypted</h2>
+<section class="log">
+  <h2>What anyone can read, and what stays encrypted</h2>
   <div class="log-signature">
     <b>Signed checkpoint</b>
     <span>{size} entries</span>
@@ -43,7 +43,7 @@ const rows = entries.map((e, number) => ({ number, ...e })).reverse();
         <tr>
           <th scope="row" class="log-number">{row.number}</th>
           <td>
-            <b>{row.metadata.tenant_uid}</b> · {kinds[row.class_uid] ?? 'class'} ({row.class_uid})<br />
+            <b>{row.metadata.tenant_uid}</b> · {kinds[row.class_uid] ?? 'class'} ({row.class_uid}){' · '}
             {clock(row.time)} · {outcomes[row.status_id] ?? row.status_id}
           </td>
           <td class="log-closed"><code>{row.sealed.slice(0, 8)}…</code></td>
@@ -58,13 +58,13 @@ const rows = entries.map((e, number) => ({ number, ...e })).reverse();
     </tbody>
   </table>
   <p class="log-note">
-    A made-up example log from the repository, written in a test on {day}. Times are UTC. One signature covers all entries: change or
-    remove one without the signing key, and the check refuses the log. <a href={href}>Check this log yourself</a>.
+    A made-up example log from the repository, written in a test on {day}. Times are UTC. One signature covers all entries. <a href={href}>Check this log yourself</a>.
   </p>
 </section>
 
 <style>
-  .log { padding-block-start: var(--ui-space-4); }
+  .log { margin-top: var(--ui-space-6); }
+  h2 { margin-bottom: var(--ui-space-3); font-size: var(--ui-text-xl); }
   .log-signature {
     display: flex;
     flex-wrap: wrap;
@@ -82,7 +82,13 @@ const rows = entries.map((e, number) => ({ number, ...e })).reverse();
   td.log-closed, th.log-closed { width: 34%; background: var(--ui-color-side); color: var(--ui-color-on-side); border-bottom-color: var(--ui-color-on-side); overflow-wrap: anywhere; }
   .log-writer td, .log-writer th { font-size: var(--ui-text-sm); color: var(--ui-color-text-muted); }
   .log-writer td.log-closed { color: var(--ui-color-on-side); }
-  .log-note { margin-top: var(--ui-space-3); color: var(--ui-color-text-muted); max-width: var(--ui-width-text); }
+  .log-note { margin-top: var(--ui-space-3); color: var(--ui-color-text-muted); }
+
+  @media (min-width: 100rem) {
+    .log { margin-top: var(--ui-space-5); }
+    th, td { padding-block: var(--ui-space-2); }
+    .log-note { max-width: none; }
+  }
 
   @media (max-width: 40rem) {
     th, td { padding-inline: var(--ui-space-2); font-size: var(--ui-text-sm); }

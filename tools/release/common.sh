@@ -8,10 +8,10 @@ valid_version() {
     [[ "$1" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 }
 
-# The directories of the Go libraries, one per line: every tracked go.mod below the root, except the tooling (tools/). The root of
-# the repository is not a module.
+# The directories of the Go libraries, one per line: every tracked go.mod below the root, except the tooling (tools/) and the website
+# (site/, whose go.mod only keeps the Go tools out). The root of the repository is not a module.
 go_libraries() {
-    git ls-files -- '*/go.mod' | sed 's#/go.mod$##' | grep -v -E '^tools(/|$)' | sort || true
+    git ls-files -- '*/go.mod' | sed 's#/go.mod$##' | grep -v -E '^(tools|site)(/|$)' | sort || true
 }
 
 # The newest root release tag, or nothing.

@@ -115,11 +115,12 @@ const proofs = [
     <ul slot="yes">
       <li>You want to try a record of security actions or of usage that can be checked for changes.</li>
       <li>Your products are in Go or Rust.</li>
-      <li>You run a queue, object storage, a table and a key service. audit has drivers for NATS, Amazon S3, Amazon DynamoDB and AWS KMS. There is no Helm chart, and the writer has no health port and no metrics yet.</li>
+      <li>You run a queue, object storage, a table and a key service. audit has drivers for NATS, Amazon S3, Amazon DynamoDB and AWS KMS.</li>
     </ul>
     <ul slot="no">
       <li>You need to keep production records.</li>
       <li>You need to search or read them.</li>
+      <li>You need a Helm chart, or a health port and metrics of the writer. There are none yet.</li>
       <li>You need to convince somebody who does not trust the person who runs the system.</li>
     </ul>
     <Fragment slot="after">

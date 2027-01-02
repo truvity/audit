@@ -22,7 +22,7 @@ A browser emitter does not validate. The writer is authoritative.
 
 ## The message
 
-The transport port's message is an id and an opaque payload, `Message { id, payload }` (atoom 0.9.0, [atoom record 0025](https://github.com/truvity/atoom/blob/v0.9.0/docs/decisions/0025-generic-blob-transport-and-index.md)). What the payload holds is audit's.
+The transport port's message is an id and an opaque payload, `Message { id, payload }` (atoom 0.9.0 and later). What the payload holds is audit's.
 
 - **The id** is the message id (`metadata.uid`).
 - **A message without usage events** has the security record's canonical bytes alone as its payload, a bare record. A bare record is RFC 8785 JSON and begins with `{`. It is byte for byte the payload of a message emitted before the usage part was built.
@@ -234,7 +234,7 @@ The refusals of the last six rows are `invalid_argument` (the table's is an erro
 
 ## The transport it uses
 
-The emitter talks to atoom's [transport port](https://github.com/truvity/atoom/blob/master/transport/docs/transport-port.md) as the emitter side: it sends `Emit`, and the driver names the emitter from the platform identity and never from a field of the message.
+The emitter talks to atoom's [transport port](https://atoom.id/transport) as the emitter side: it sends `Emit`, and the driver names the emitter from the platform identity and never from a field of the message.
 
 ## The sender name
 

@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Writes the pictures of docs/how-it-works.md, one SVG for each use case, into docs/images/.
+"""Writes the pictures of docs/how-it-works.md, one SVG for each use case, and the drawing of the main way,
+into docs/images/.
 
 Run:  just diagrams
 
 Python standard library only, no network. The output is deterministic: the same input gives the same bytes.
 The numbers in a picture are the numbers of the steps of that case in docs/how-it-works.md:
 change both together. A place of a step is the name of a box or of an arrow of the layout.
+A solid line is released. A dashed line is planned.
+
+Each picture paints its own background and follows the colour scheme of its reader (prefers-color-scheme),
+so it reads on a light page and on a dark one.
 """
 import html
 import pathlib
@@ -13,6 +18,7 @@ import pathlib
 OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "images"
 
 STYLE = """
+svg{color-scheme:light dark}
 text{fill:#0b0f0d;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
 .h{font-weight:800;font-size:17px}.on{fill:#04140d}.l{font-size:14px}
 .bg{fill:#fff}.box{fill:#fff;stroke:#0b0f0d;stroke-width:2}
@@ -36,8 +42,8 @@ def box(x, y, w, h, title, *rows, fill="", dashed=False):
     return dict(x=x, y=y, w=w, h=h, title=title, rows=rows, fill=fill, dashed=dashed)
 
 
-def arrow(d, label="", at=(0, 0), both=False):
-    return dict(d=d, label=label, at=at, both=both)
+def arrow(d, label="", at=(0, 0), both=False, dashed=False):
+    return dict(d=d, label=label, at=at, both=both, dashed=dashed)
 
 
 QUEUE_ROWS = ("NATS", "", "keeps each", "message", "until the", "writer says", "done")
@@ -81,8 +87,8 @@ WRITE = dict(
     ),
     arrows=dict(
         gosend=arrow("M230 80H536", "send", (352, 70)),
-        report=arrow("M230 270H306", "report", (265, 260)),
-        send=arrow("M490 270H536", "send", (496, 260)),
+        report=arrow("M230 270H306", "report", (265, 260), dashed=True),
+        send=arrow("M490 270H536", "send", (496, 260), dashed=True),
         take=arrow("M650 100H706", "take", (660, 90)),
         write=arrow("M800 184V226", "write", (813, 212)),
         seal=arrow("M710 170H680V450H654", both=True),
@@ -109,16 +115,16 @@ READ = dict(
         writer=box(490, 300, 160, 110, "audit-writer", "writes the log", fill="audit"),
         bucket=box(710, 290, 180, 150, "Log (bucket)", "usage log", "audit log", "signed points", "quarantine"),
         kms=box(270, 470, 180, 80, "Keys", "AWS KMS"),
-        verify=box(710, 496, 180, 80, "audit verify", "as audit-writer verify", fill="audit"),
+        verify=box(710, 496, 180, 80, "audit-writer verify", "checks a log", fill="audit"),
     ),
     arrows=dict(
-        bread=arrow("M210 110H266", "totals", (218, 100)),
-        aread=arrow("M210 270H240V170H266", "ask", (208, 188)),
-        find=arrow("M460 120H496"),
-        fill=arrow("M710 120H674"),
-        toix=arrow("M800 290V204", "new entries", (812, 250)),
-        fetch=arrow("M710 320H680V250H440V204", "read the records", (520, 240)),
-        open=arrow("M340 200V296", "open", (352, 252)),
+        bread=arrow("M210 110H266", "totals", (218, 100), dashed=True),
+        aread=arrow("M210 270H240V170H266", "ask", (208, 188), dashed=True),
+        find=arrow("M460 120H496", dashed=True),
+        fill=arrow("M710 120H674", dashed=True),
+        toix=arrow("M800 290V204", "new entries", (812, 250), dashed=True),
+        fetch=arrow("M710 320H680V250H440V204", "read the records", (520, 240), dashed=True),
+        open=arrow("M340 200V296", "open", (352, 252), dashed=True),
         seal=arrow("M490 355H454", both=True),
         write=arrow("M650 380H706", "write", (660, 402)),
         keys=arrow("M360 410V466", both=True),
@@ -129,6 +135,68 @@ READ = dict(
         fetch=(480, 250, 30, 0), open=(340, 228, 0, 30), seal=(472, 380, 0, 30), write=(678, 356, 0, -30), keys=(360, 438, 30, 0),
         check=(775, 466, -30, 0),
     ),
+)
+
+# The drawing of the main way (the front page). No steps.
+MAIN = dict(
+    size=(990, 330),
+    boxes=dict(
+        product=box(10, 40, 170, 110, "Your product", ("audit", "audit library")),
+        queue=box(220, 40, 100, 110, "Queue"),
+        writer=box(360, 40, 180, 110, "audit-writer", "checks, drops", "repeats, writes", fill="audit"),
+        log=box(580, 40, 160, 110, "Your storage", "the log"),
+        auditor=box(780, 40, 200, 110, "Your auditor", "audit-writer verify"),
+        seal=box(360, 210, 180, 100, "audit-seal", "holds the keys,", "encrypts and", "signs", fill="audit"),
+        witness=box(580, 210, 160, 100, "Witness", "planned: signs", "the log too", dashed=True),
+    ),
+    arrows=dict(
+        a=arrow("M180 95H216"),
+        b=arrow("M320 95H356"),
+        c=arrow("M540 95H576"),
+        d=arrow("M740 95H776"),
+        s=arrow("M450 150V206", both=True),
+        w=arrow("M660 206V154", dashed=True),
+    ),
+    badges={},
+)
+
+PROVE = dict(
+    size=(900, 390),
+    boxes=dict(
+        writer=box(10, 40, 180, 100, "audit-writer", "writes the log", fill="audit"),
+        seal=box(10, 220, 180, 100, "audit-seal", "signs the log", fill="audit"),
+        log=box(260, 40, 180, 150, "Log (bucket)", "usage log", "audit log", "signed points"),
+        copy=box(520, 40, 150, 100, "A copy", "the files of", "one log"),
+        verify=box(700, 40, 190, 100, "Your computer", "audit-writer", "verify", fill="audit"),
+        key=box(700, 220, 190, 100, "Public key", "of the log, from", "a second way"),
+        witness=box(260, 260, 180, 100, "Witness", "planned: signs", "the same points", dashed=True),
+    ),
+    arrows=dict(
+        write=arrow("M190 90H256", "write", (200, 80)),
+        sign=arrow("M100 220V144", "sign", (110, 185)),
+        take=arrow("M440 90H516", "copy", (460, 80)),
+        check=arrow("M670 90H696"),
+        key=arrow("M795 220V144"),
+        cosign=arrow("M350 260V194", dashed=True),
+    ),
+    badges=dict(take=(478, 112, 0, 30), check=(683, 112, 0, 30), key=(795, 182, 0, 30), cosign=(350, 228, 0, 30)),
+)
+
+LEAVE = dict(
+    size=(900, 330),
+    boxes=dict(
+        lst=box(10, 40, 200, 100, "Reviewed list", "names the customer", "who left"),
+        seal=box(300, 40, 220, 100, "audit-seal", "refuses that", "customer's keys", fill="audit"),
+        store=box(660, 40, 230, 100, "Store of keys", "planned: the keys", "are deleted", dashed=True),
+        writer=box(300, 200, 220, 100, "audit-writer", "writes the log", fill="audit"),
+        log=box(660, 200, 230, 100, "Log (bucket)", "stays whole and", "can be checked"),
+    ),
+    arrows=dict(
+        read=arrow("M210 90H296", "read", (235, 80)),
+        delete=arrow("M520 90H656", "delete", (565, 80), dashed=True),
+        write=arrow("M520 250H656", "write", (570, 240)),
+    ),
+    badges=dict(read=(253, 112, 0, 30), delete=(588, 112, 0, 30), write=(588, 272, 30, 0)),
 )
 
 # slug, layout, title, what the picture shows, lit boxes, the place of each step, lit arrows beyond those
@@ -144,31 +212,32 @@ CASES = [
      "go queue writer seal kms bucket", "go gohide gosend take write", "seal keys"),
     ("same-twice", WRITE, "The same message comes twice",
      "A product sends a use again with the same id, and audit-writer keeps it once.",
-     "prod recv queue writer bucket", "report send writer bucket", "take write"),
+     "go queue writer bucket", "go gosend writer bucket", "take write"),
     ("wrong-message", WRITE, "A message is wrong",
      "audit-writer takes a faulty message from the queue and puts it into quarantine in the bucket.",
      "queue writer seal bucket", "take write queue bucket", "seal"),
     ("late-use", WRITE, "A use is reported late",
      "A product sends a use that it kept in its database, or a person repairs one that is too old.",
      "go bill queue writer bucket", "go gosend writer bill bucket", "take write"),
-    ("receiver-down", WRITE, "audit-receiver is down",
-     "A product cannot reach the receiver. It either keeps the use in its database or refuses the action.",
-     "prod recv", "prod report", ""),
     ("writer-or-queue-down", WRITE, "The writer or the queue is down",
      "The queue keeps messages while audit-writer is down. When the queue is down, products cannot send.",
-     "go prod recv queue writer", "queue take gosend prod", ""),
+     "go queue writer", "queue take gosend go", ""),
     ("make-the-bill", READ, "Make the bill",
      "Billing asks the reader for totals. The reader reads the usage log and has audit-seal open the records.",
      "bill reader bucket seal kms", "bread fetch open reader bill", "keys"),
     ("auditor-searches", READ, "An auditor searches",
      "An indexer fills a search index from the log. The auditor asks the reader, which searches the index and opens the record.",
      "person reader index indexer bucket seal kms", "toix fill aread find fetch open", "keys"),
-    ("prove-the-log", READ, "Prove that the log is honest",
-     "audit verify reads the log in the bucket and checks its signed points.",
-     "bucket verify", "check bucket verify", ""),
-    ("customer-leaves", READ, "A customer leaves",
-     "A reviewed list tells audit-seal to refuse the customer's keys. The log in the bucket stays whole.",
-     "seal writer bucket", "seal seal bucket", "write"),
+    ("prove-the-log", PROVE, "Prove that the log was not changed",
+     "audit-writer verify checks a copy of the log with its public key. A witness, which is planned, would sign the same points.",
+     "writer seal log copy verify key witness", "take check key witness", "write sign cosign"),
+    ("customer-leaves", LEAVE, "A customer leaves",
+     "A reviewed list tells audit-seal to refuse the customer's keys. Deleting the keys is planned. The log stays whole.",
+     "lst seal store writer log", "read delete write", ""),
+    ("main-way", MAIN, "The main way of a record",
+     "Your product, with the audit library inside, hands a record to a queue. audit-writer checks it, has audit-seal encrypt and sign, "
+     "and writes it to the log in your storage. Your auditor checks the log with audit-writer verify. A witness that also signs the log is planned.",
+     "product queue writer log auditor seal witness", "", ""),
 ]
 
 
@@ -231,7 +300,9 @@ def points(d):
 
 def draw_arrow(a, hot):
     pts = points(a["d"])
-    out = [f'<g class="{"hot" if hot else "dim"}">', f'<path class="e" d="{a["d"]}"/>', head(pts[-1], pts[-2])]
+    dash = " dash" if a["dashed"] else ""
+    state = "" if hot is None else ("hot" if hot else "dim")
+    out = [f'<g class="{state}">', f'<path class="e{dash}" d="{a["d"]}"/>', head(pts[-1], pts[-2])]
     if a["both"]:
         out.append(head(pts[0], pts[1]))
     out.append(text(a["at"][0], a["at"][1], a["label"], "l"))
@@ -245,7 +316,7 @@ def picture(layout, title, desc, lit, places, more):
     body = []
     # Dimmed arrows first, so that a hot arrow is on top of a dimmed one that shares its way.
     for name, a in sorted(layout["arrows"].items(), key=lambda kv: kv[0] in hot):
-        body.append(draw_arrow(a, name in hot))
+        body.append(draw_arrow(a, name in hot if places else None))
     for name, b in layout["boxes"].items():
         body.append(draw_box(b, name not in lit))
     seen = {}

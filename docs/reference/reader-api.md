@@ -1,5 +1,7 @@
 # Reader API
 
+This page is the specification of the reader, the planned API with which people and programs search and open records. Nothing of it is released.
+
 The decision is in [0012](../decisions/0012-search-and-the-reader-api.md). The reader is the audit API. Its contract is Connect, with unary calls only, and a TypeScript client from connect-es. This page fixes the contract that the proto must express. **The proto is written with the reader's build,** and this page is its specification. The filter grammar is carried over from the search contract of [audit-v1](https://github.com/truvity/audit-v1/blob/master/docs/decisions/0006-search-contract.md), re-based on OCSF paths.
 
 Every call:
@@ -101,6 +103,6 @@ Down-mapping to another consumer's version (a security data lake that reads an o
 
 Every refusal is a Connect error with a reason from a closed list and the path of the field at fault, and never a value, as in atoom's [refusal detail](https://github.com/truvity/atoom/blob/master/common/docs/refusal.md).
 
-## Built and planned
+## Released and planned
 
-Built: the first reader that asks for a grant for every call and applies it (in sluis), and the index port's `Search` (atoom). Planned: everything else on this page.
+The index port's `Search` is released in atoom. Planned: everything else on this page.

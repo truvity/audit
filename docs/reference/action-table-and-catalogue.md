@@ -1,8 +1,10 @@
 # Action table and catalogue
 
-The decision is in [0004](../decisions/0004-the-record-format.md). A product writes a table of its actions. CI generates the JSON Schemas of its records from the table. The pipeline publishes the table with the schemas as the catalogue. This page describes the formats.
+This page describes the two formats in which a product declares what it records: the table of its actions, and the catalogue that is published from it.
 
-The table of sluis is the working example. It is one YAML file in [sluis](https://github.com/truvity/sluis/blob/main/docs/architecture/audit-actions.yaml), with a generator that makes the schemas, example records and the code of the emitters. The format below is the format of that file. The generator moves to this repository, and the format is fixed then. **Open: the exact generator options** are written when it moves.
+The decision is in [0004](../decisions/0004-the-record-format.md). A product writes a table of its actions. CI generates the JSON Schemas of its records from the table. The pipeline publishes the table with the schemas as the catalogue.
+
+A table is one YAML file. A generator makes the schemas, example records and the code of the emitters from it. The generator in this repository is planned, and the format is fixed then. **Open: the exact generator options** are written then.
 
 ## The table
 
@@ -16,7 +18,7 @@ A table file has:
 | `types` | The named value types ([below](#value-types)) |
 | `actions` | One row for each action |
 
-A row of `actions`, with the keys that sluis's table has today:
+A row of `actions`:
 
 | Key | Holds |
 |---|---|
@@ -36,8 +38,8 @@ The decisions ask for more keys, which are **planned**:
 
 | Key | Holds |
 |---|---|
-| `emit` | The call an action uses: best effort, required, or wait without failing ([0005](../decisions/0005-the-security-class.md)). In sluis the component's code chooses it today. A table is the place where a reviewer sees it. |
-| `meters` | The meters an action may carry, with the outcomes they record ([0007](../decisions/0007-meters.md)). The emitters take them in a row (`Row.Meters` in Go, `Row::meters` in Rust): name, unit, kind, the combination of a gauge, the outcomes and whether retired, as a `Meter` document declares them. The key of the table file is planned with the generator's move. Until then the signed catalogue names each action's meters in `action_meters` ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)). |
+| `emit` | The call an action uses: best effort, required, or wait without failing ([0005](../decisions/0005-the-security-class.md)). Now the component's code chooses it. A table is the place where a reviewer sees it. |
+| `meters` | The meters an action may carry, with the outcomes they record ([0007](../decisions/0007-meters.md)). The emitters take them in a row (`Row.Meters` in Go, `Row::meters` in Rust): name, unit, kind, the combination of a gauge, the outcomes and whether retired, as a `Meter` document declares them. The key of the table file is planned with the generator. Until then the catalogue names each action's meters in `action_meters` ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)). |
 | `subject_path`, `target_path`, `request_id_path` | The paths that the index reads |
 | `filterable`, `facetable`, `searchable` | The fields the index may filter, count and search |
 
@@ -51,7 +53,7 @@ A field that is not in a row is refused: the object is closed. `lost` is in no r
 
 ## The class mapping
 
-Each product maps its actions to OCSF classes. These are the rules that sluis applies, checked against OCSF 1.9.0. They show how a product chooses a class.
+Each product maps its actions to OCSF classes. These rules are checked against OCSF 1.9.0. They show how a product chooses a class.
 
 | Kind of action | OCSF class and activity |
 |---|---|
@@ -101,13 +103,13 @@ A product may add types for its own needs, such as a certificate serial. The dom
 
 ## The catalogue
 
-The catalogue is the table with its generated schemas, signed as one item of the `AuditCatalogue` kind ([config kinds](config-kinds.md)).
+The catalogue is the table with its generated schemas, published as one item of the `AuditCatalogue` kind ([config kinds](config-kinds.md)).
 
 | Part | Holds |
 |---|---|
 | `release` | The release the table came from. It decides nothing ([0043](../decisions/0043-the-writer-does-not-compare-releases.md)). |
 | `policy` | The version of the schema policy it was made to (1 today) |
-| `table` | The action table (planned; [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md) signs the action names, `actions`, until its generator moves) |
+| `table` | The action table (planned; [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md) names the actions, `actions`, until there is a generator) |
 | `action_meters` | The meters of each metered action, by name ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)). The writer refuses a usage event whose meter its action does not name. |
 | `schemas` | One shared definitions document, and a slim schema for each action |
 
@@ -129,8 +131,8 @@ One set of vectors runs through the Go, Rust and TypeScript validators, and the 
 | Merkle vectors | RFC 6962 trees, for the Go, Rust and Python implementations |
 | Semver vectors | The releases a record and a catalogue may name |
 
-The corpus files are Anders Rundgren's `testdata` of the JSON Canonicalization Scheme, kept as copies with their licence. The sets that hold for every product (the record, JCS, schema-policy and semver vectors and the corpus) are in [`emitter/vectors/`](../../emitter/README.md#the-vectors), with the example product `example`. The sets of one product's table (its action, domain and schema vectors) stay with the product: sluis's are in sluis. The Merkle vectors moved here with the writer, into the same directory.
+The corpus files are Anders Rundgren's `testdata` of the JSON Canonicalization Scheme, kept as copies with their licence. The sets that hold for every product (the record, JCS, schema-policy and semver vectors and the corpus) are in [`emitter/vectors/`](../../emitter/README.md#the-vectors), with the example product `example`. The sets of one product's table (its action, domain and schema vectors) stay with the product. The Merkle vectors are in the same directory.
 
-## Built and planned
+## Released and planned
 
-Built: the format, the generator, the schemas and the vectors, for sluis's table. Planned: the move to this repository and a table for each further product.
+Released: the format of the catalogue and the vectors that hold for every product. Planned: the generator in this repository, and a table for each product.

@@ -1,5 +1,7 @@
 # Glossary
 
+This page explains the words that the other pages use.
+
 The terms of the model ([0003](../decisions/0003-the-neutral-model.md)), and the other terms that the records use. The other pages use no others.
 
 | Term | Meaning |

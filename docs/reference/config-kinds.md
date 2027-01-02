@@ -1,12 +1,14 @@
 # Configuration kinds
 
+This page lists the documents that configure audit, and every field of each.
+
 The decision is in [0015](../decisions/0015-configuration-kinds.md), and the fields are in [0023](../decisions/0023-the-fields-of-the-configuration-kinds.md). audit declares five kinds to atoom's `state` registry. A document is reviewed in git before it is published, and a piece checks its form and its content before it uses it. The pieces write none of them.
 
-**Built:** [0041](../decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md) removed the signing. The documents are plain, trusted by who may write their source and by review in git.
+The documents are plain and not signed. They are trusted by who may write their source and by review in git ([0041](../decisions/0041-configuration-is-trusted-by-who-may-write-it-not-by-a-signature.md)).
 
 Until a host runs atoom's `state` block, audit's pieces read the same documents through the source port ([0020](../decisions/0020-the-writer-moves-here-first-and-reads-nats-jetstream.md#the-configuration-before-b7)).
 
-**Built:** the five kinds as `audit.config.v1alpha1` (`config/proto/audit/config/v1alpha1/config.proto`), and their loader, the Go module `github.com/truvity/audit/config` ([config/](../../config/README.md)). **Planned:** the declaration of the kinds to atoom's `state` registry (B7), the `table` of `AuditCatalogue`, and the configuration check of the floors, the bucket guard and the tiers ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md), [0019](../decisions/0019-floors-are-a-declared-switch.md)).
+**Released:** the five kinds as `audit.config.v1alpha1` (`config/proto/audit/config/v1alpha1/config.proto`), and their loader, the Go module `github.com/truvity/audit/config` ([config/](../../config/README.md)). **Planned:** the declaration of the kinds to atoom's `state` registry, the `table` of `AuditCatalogue`, and the configuration check of the floors, the bucket guard and the tiers ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md), [0019](../decisions/0019-floors-are-a-declared-switch.md)).
 
 ## The document
 
@@ -86,7 +88,7 @@ One item for each log, whose id is `<kind>/<log id>` of a log of the project's `
 
 ## AuditCatalogue
 
-One document for each project, with one item, `default` (a singleton). The fields and numbers are those of the catalogue that sluis signs.
+One document for each project, with one item, `default` (a singleton).
 
 | Field | Holds | Rule |
 |---|---|---|
@@ -96,7 +98,7 @@ One document for each project, with one item, `default` (a singleton). The field
 | `schemas` | The shared definitions, `defs.schema.json`, and `<action>.schema.json` for each action, each a `name` and its `json` | One for each action and the definitions, and nothing else. Each is a JSON object. Whether they compile is the writer's check. |
 | `action_meters` | The meters each metered action may carry ([0028](../decisions/0028-the-catalogue-names-the-meters-of-each-action.md)): a list of `{action, meters}`, `meters` being the names of `Meter` items | Optional. Each `action` one of `actions` and listed once; at least one meter, each once. An action with no entry carries no usage. Whether a `Meter` document declares each meter is the writer's check of a message. |
 
-**Planned:** `table`, the action table itself, when its generator moves here ([0023](../decisions/0023-the-fields-of-the-configuration-kinds.md)). The generator then writes `action_meters` from it.
+**Planned:** `table`, the action table itself, when its generator is part of audit ([0023](../decisions/0023-the-fields-of-the-configuration-kinds.md)). The generator then writes `action_meters` from it.
 
 ## Meter
 

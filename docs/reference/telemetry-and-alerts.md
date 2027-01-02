@@ -1,6 +1,8 @@
 # Telemetry and alerts
 
-What the pieces publish, and what to alert on. **This page is a proposal**, but for the [rule files](#alerts-that-need-no-code-of-audits) that are built. The metric names and thresholds of audit's own are fixed when each piece moves here and is built. The rules below are decided.
+This page says what to alert on before the first message is sent, and which metrics are planned.
+
+What the pieces publish, and what to alert on. **This page is a proposal**, but for the [rule files](#alerts-that-need-no-code-of-audits) that are released. The metric names and thresholds of audit's own are fixed when the metrics of each program are released. The rules below are decided.
 
 ## Rules
 
@@ -48,7 +50,7 @@ What the pieces publish, and what to alert on. **This page is a proposal**, but 
 
 ### Alerts that need no code of audit's
 
-The metrics above are not built. The alerts of this section work without them, so an installation has them before it depends on the log. Those on the writer's log are set **before the first message is sent**, in a trial as well: a wrong setting makes every call succeed and every message land in quarantine, and nothing else shows it.
+The metrics above are planned. The alerts of this section work without them, so an installation has them before it depends on the log. Those on the writer's log are set **before the first message is sent**, in a trial as well: a wrong setting makes every call succeed and every message land in quarantine, and nothing else shows it.
 
 The rules are files in [deploy/alerts](../../deploy/alerts/):
 
@@ -86,7 +88,7 @@ A scheduled verification is the check that the log is intact. It is a job of the
 
 ## Log lines of audit-seal
 
-Built: what `audit-seal` says of its recovery keys at every start ([recovery keys](../../seal/README.md#recovery-keys)). The words of `msg` are fixed, so that a rule can match them.
+Released: what `audit-seal` says of its recovery keys at every start ([recovery keys](../../seal/README.md#recovery-keys)). The words of `msg` are fixed, so that a rule can match them.
 
 | Level | `msg` | Other members | When |
 |---|---|---|---|
@@ -95,8 +97,8 @@ Built: what `audit-seal` says of its recovery keys at every start ([recovery key
 
 A start that is refused for its recovery keys says why on standard error and exits with a failure. Planned: the metric `audit.seal.recovery.keys`.
 
-## Built and planned
+## Released and planned
 
-Built: the rule files in [deploy/alerts](../../deploy/alerts/), on the logs of the writer and of the seal host and on the metrics of the queue and of the workload.
+Released: the rule files in [deploy/alerts](../../deploy/alerts/), on the logs of the writer and of the seal host and on the metrics of the queue and of the workload.
 
-Not built as a set: the metrics of audit's own and the alerts on them. The emitter's total and the writer's warnings exist in sluis. The rest are proposed.
+Planned: the metrics of audit's own and the alerts on them. What this page says about them is a proposal.

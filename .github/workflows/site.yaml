@@ -1,0 +1,89 @@
+# The website, https://truvity.github.io/audit/, built from docs/ (site/).
+#
+# A pull request builds it and publishes nothing: every pull request, because moving a source file can break a link of a page. A
+# push to master that changes the site, or a manual start on master, builds it and puts it online.
+#
+# It needs GitHub Pages with the source "GitHub Actions" in the repository's settings. While that is not set, `build` says so on
+# the run's summary, `deploy` is skipped and the run is green.
+name: site
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+    paths:
+      - docs/**
+      - CHANGELOG.md
+      - site/**
+      - Justfile
+      - devbox.json
+      - devbox.lock
+      - .github/workflows/site.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time, and a newer push does not cancel one that runs. A newer push to a pull request does.
+concurrency:
+  group: site-${{ github.ref == 'refs/heads/master' && 'pages' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read # is GitHub Pages on?
+    outputs:
+      deploy: ${{ steps.pages.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@82e404675ef3f826755e2939d1072cddcd07ed26 # v3.9.0
+      - run: devbox run -- just site
+      # Chrome is the one of the runner's image.
+      - run: devbox run -- just site-browser-check
+      # 404 is Pages switched off. Any other failure of the call fails the job.
+      - name: Is GitHub Pages on?
+        id: pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if answer=$(gh api "repos/$GITHUB_REPOSITORY/pages" 2>"$RUNNER_TEMP/pages.err"); then
+            source=$(jq -r '.build_type' <<<"$answer")
+          elif grep -q 'HTTP 404' "$RUNNER_TEMP/pages.err"; then
+            source=off
+          else
+            cat "$RUNNER_TEMP/pages.err" >&2
+            exit 1
+          fi
+          if [ "$source" = workflow ]; then
+            echo "deploy=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "Not deployed: GitHub Pages is \`$source\`, and this workflow needs the source \"GitHub Actions\"." >>"$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.pages.outputs.deploy == 'true'
+        with:
+          path: dist/site
+
+  deploy:
+    name: put it online
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write # the deployment
+      id-token: write # deploy-pages proves to Pages which workflow run it is
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

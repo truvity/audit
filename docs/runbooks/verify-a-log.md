@@ -43,7 +43,7 @@ The verifier key is public: `name+hex(key ID)+base64(0x02 || SubjectPublicKeyInf
 **For a first check by the person who installs,** the writer's log is enough. At each start the writer logs one line for each log, with the message `the log key` and the fields `log`, `origin` and `verifier_key`:
 
 ```text
-INFO the log key log=main origin=audit.example.com/dev/example/audit/main verifier_key="audit.example.com/dev/example/audit/main+1a2b3c4d+AjBZ..."
+INFO the log key log=audit/main origin=audit.example.com/dev/example/audit/main verifier_key="audit.example.com/dev/example/audit/main+1a2b3c4d+AjBZ..."
 ```
 
 Take the value of `verifier_key` of the log you check, without the quotes, into the file `log.vkey`.

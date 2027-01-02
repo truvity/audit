@@ -5,15 +5,15 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	atoom.id/blocks/seal v0.46.0
-	atoom.id/common v0.46.0
-	atoom.id/key v0.46.0
-	atoom.id/key/software v0.46.0
-	atoom.id/socket v0.46.0
-	atoom.id/store v0.46.0
-	atoom.id/store/memory v0.46.0
-	atoom.id/transport v0.46.0
-	atoom.id/transport/nats v0.46.0
+	atoom.id/blocks/seal v0.47.0
+	atoom.id/common v0.47.0
+	atoom.id/key v0.47.0
+	atoom.id/key/software v0.47.0
+	atoom.id/socket v0.47.0
+	atoom.id/store v0.47.0
+	atoom.id/store/memory v0.47.0
+	atoom.id/transport v0.47.0
+	atoom.id/transport/nats v0.47.0
 	connectrpc.com/connect v1.21.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/appconfigdata v1.32.11
@@ -27,10 +27,10 @@ require (
 )
 
 require (
-	atoom.id/driver v0.46.0 // indirect
-	atoom.id/source v0.46.0 // indirect
-	atoom.id/source/appconfig v0.46.0 // indirect
-	atoom.id/strictjson v0.46.0 // indirect
+	atoom.id/driver v0.47.0 // indirect
+	atoom.id/source v0.47.0 // indirect
+	atoom.id/source/appconfig v0.47.0 // indirect
+	atoom.id/strictjson v0.47.0 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aws/aws-sdk-go-v2 v1.48.2 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.2 // indirect

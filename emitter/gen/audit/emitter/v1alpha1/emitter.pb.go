@@ -20,7 +20,7 @@
 //   invalid_argument      bound        a string, an object, a list or a number is longer, deeper or larger than the bound
 //   invalid_argument      meter        a use names a meter that the action's row does not declare, or one that is retired
 //   invalid_argument      envelope     the payload of SendMessage is not a record or the versioned envelope of a record and its usage events
-//   invalid_argument      unknown_field  the request holds, at any depth, a field (in JSON also an enum's word) that the serving process
+//   invalid_argument      unknown_field  the request holds, at any depth, a field, or a word or number of an enum, that the serving process
 //                                       does not know; the path names the nearest declared parent (empty at the top), with "*" for what is
 //                                       in a map's value, and never the unknown name or number. Nothing is sent or counted
 //   failed_precondition   message_id   the message id is not a UUIDv7 in the canonical form, or is too far from the clock, or does not match the payload; or,

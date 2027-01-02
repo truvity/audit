@@ -39,7 +39,7 @@ var programs = []program{
 	{"audit-writer", "../..", "The writer adds the records of one project to its log. The [writer's page](../../writer/README.md) says how it works.",
 		map[string]string{
 			"serve":   "Runs the writer: it takes the messages of one project from the queue, adds the records to the log and has each checkpoint of the log signed.",
-			"check":   "Reads what a start of `serve` reads, and writes nothing. It takes the flags of `serve`.",
+			"check":   "Reads what a start of `serve` reads, and writes nothing.",
 			"try":     "Checks messages by the rules of the writer, and stores nothing ([example](../examples/a-record.md)).",
 			"verify":  "Checks a log from a copy of its files ([example](../examples/a-log.md)).",
 			"version": "Prints the version. `--version` does the same.",
@@ -147,6 +147,7 @@ func TestTheCommandsPageSaysWhatTheProgramsSay(t *testing.T) {
 			t.Fatalf("%s: no usage line", p.name)
 		}
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", p.name, p.about)
+		tables := map[string]string{} // a table of flags to the first command that has it
 		for _, c := range strings.Split(m[1], "|") {
 			about, ok := p.commands[c]
 			if !ok {
@@ -169,7 +170,7 @@ func TestTheCommandsPageSaysWhatTheProgramsSay(t *testing.T) {
 			if len(flags) == 0 {
 				t.Fatalf("%s %s: no flags in its help", p.name, c)
 			}
-			b.WriteString("\n| Flag | What it does |\n|---|---|\n")
+			table := "\n| Flag | What it does |\n|---|---|\n"
 			for _, f := range flags {
 				name := strings.TrimSpace("--" + f.name + " " + f.value)
 				text := cell(f.text)
@@ -177,8 +178,14 @@ func TestTheCommandsPageSaysWhatTheProgramsSay(t *testing.T) {
 				if isReleased && !released[p.name+" "+c+" --"+f.name] {
 					text += " **" + nextRelease + "**"
 				}
-				fmt.Fprintf(&b, "| `%s` | %s |\n", name, text)
+				table += fmt.Sprintf("| `%s` | %s |\n", name, text)
 			}
+			if first, ok := tables[table]; ok {
+				fmt.Fprintf(&b, "\nThe flags are those of [`%s`](#%s-%s).\n", first, p.name, first)
+				continue
+			}
+			tables[table] = c
+			b.WriteString(table)
 		}
 	}
 

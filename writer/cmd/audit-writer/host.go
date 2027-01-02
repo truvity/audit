@@ -38,6 +38,9 @@ import (
 // errUsage marks a failure to build the host that is the flags' fault.
 var errUsage = errors.New("usage")
 
+// errNATSClosed is the end of a writer whose NATS connection was closed for ever: it would read nothing again.
+var errNATSClosed = errors.New("the NATS connection is closed for ever")
+
 // The constructors of the clients of the cloud, which a test replaces.
 var (
 	newS3Client = func(ctx context.Context, pathStyle bool) (s3.API, error) {
@@ -79,6 +82,10 @@ var (
 	}
 )
 
+// batchWindow and pullWait are the writer's batch window and how long one pull of the NATS driver waits; zero is the default of each.
+// A test shortens them.
+var batchWindow, pullWait time.Duration
+
 // minAckWait is the bound an ack wait must be longer than: the writer's batch bound of 30 seconds (record 0026). Deployments use 60.
 const minAckWait = writerd.BatchBound
 
@@ -87,12 +94,33 @@ type host struct {
 	server  *writerd.Server
 	closers []func()
 	js      jetstream.JetStream // the connection of --transport-nats, which the consumption stream shares
+	lost    chan error          // told when that connection is closed for ever; nil without one
 }
 
 func (h *host) close() {
 	for i := len(h.closers) - 1; i >= 0; i-- {
 		h.closers[i]()
 	}
+}
+
+// run runs the writer until ctx ends, a failure the writer cannot go on after, or the end of its NATS connection. A closed connection
+// does not come back, while the writer would go on opening the transport's stream on it and, under a lease, hold the lease: so the
+// writer ends with an error, and what runs the process starts it again.
+func (h *host) run(ctx context.Context) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		select {
+		case err := <-h.lost:
+			cancel(err)
+		case <-ctx.Done():
+		}
+	}()
+	err := h.server.Run(ctx)
+	if cause := context.Cause(ctx); errors.Is(cause, errNATSClosed) {
+		return cause
+	}
+	return err
 }
 
 // build makes the four ports of the flags, the lease's store when the flags name one, and the writer on them. It reaches no service
@@ -132,6 +160,7 @@ func build(ctx context.Context, f flags) (*host, error) {
 	s, err := writerd.New(writerd.Config{
 		Scope: f.scope, Project: f.project, Instance: f.instance,
 		Documents: docs, Keys: keys, Blob: blob, Transport: tr, Lease: lease, UsagePublisher: pub, WorkloadEmitters: f.workloadEmitters,
+		BatchWindow: batchWindow,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
@@ -169,12 +198,20 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 		c := transportv1alpha1connect.NewTransportServiceClient(h.dial(f.transportSocket), "http://transport", call.ClientOptions()...)
 		return writerd.TransportClient(c), nil
 	}
-	js, closeNATS, err := dialNATS(f.transportNATS, natsOptions(f)...)
+	lost := make(chan error, 1)
+	closed := natsgo.ClosedHandler(func(nc *natsgo.Conn) {
+		select {
+		case lost <- fmt.Errorf("%w: the last error: %s", errNATSClosed, fmt.Sprint(nc.LastError())):
+		default:
+		}
+	})
+	js, closeNATS, err := dialNATS(f.transportNATS, append(natsOptions(f), closed)...)
 	if err != nil {
 		return nil, fmt.Errorf("the NATS connection: %w", err)
 	}
 	h.closers = append(h.closers, closeNATS)
 	h.js = js
+	h.lost = lost
 	// The deployment made the consumer (Create off); it must be the one record 0020 asks for, or the writer does not start.
 	c, err := js.Consumer(ctx, f.natsStream, f.natsConsumer)
 	if err != nil {
@@ -183,7 +220,7 @@ func (h *host) transport(ctx context.Context, f flags) (writerd.Transport, error
 	if err := checkConsumer(c.CachedInfo()); err != nil {
 		return nil, err
 	}
-	svc, err := nats.New(nats.Options{JetStream: js, Role: nats.RoleReceive, Stream: f.natsStream, Consumer: f.natsConsumer})
+	svc, err := nats.New(nats.Options{JetStream: js, Role: nats.RoleReceive, Stream: f.natsStream, Consumer: f.natsConsumer, WaitTime: pullWait})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -223,9 +260,10 @@ func (h *host) usage(ctx context.Context, f flags) (writerd.UsagePublisher, erro
 }
 
 // natsOptions are the options of the NATS connection of the flags: the credentials, and TLS with the CA file and the name the server's
-// certificate must hold.
+// certificate must hold. The connection is tried again for ever, after a refused login too: nats.go by default closes it at the same
+// authentication error twice in a row, such as while a login that has ended is renewed.
 func natsOptions(f flags) []natsgo.Option {
-	opts := []natsgo.Option{natsgo.Name("audit-writer"), natsgo.MaxReconnects(-1)}
+	opts := []natsgo.Option{natsgo.Name("audit-writer"), natsgo.MaxReconnects(-1), natsgo.IgnoreAuthErrorAbort()}
 	switch {
 	case f.natsCreds != "":
 		opts = append(opts, natsgo.UserCredentials(f.natsCreds))

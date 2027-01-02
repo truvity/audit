@@ -8,7 +8,7 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 ### Upgrade
 
-- **Update the process that serves the emitter service first, then the product.** A serving process older than the field `pseudonym` refuses it as `unknown_field`. The writer needs no update: it takes such a record, which holds the pseudonym in the same place as before. A product that does not use the field needs no change in the service.
+- **Update the process that serves the emitter service first, then the product.** A serving process older than the field `pseudonym` refuses it as `unknown_field`. For this the writer needs no update (it takes such a record, which holds the pseudonym in the same place as before); update it all the same for the repair under Fixed, as the writer of 0.23.0 to 0.35.0 has the fault. A product that does not use the field needs no change in the service.
 - **A subject with neither a value nor a pseudonym is now refused at the path `subject`.** Before, the path was `subject.value`.
 - **Rust:** `Subject` has the new field `pseudonym`. A struct literal of `Subject` needs `..Subject::default()`.
 - **The images have new addresses.** All artifacts of the organisation get one form of address, `<registry>/<owner>/<project>/images/<component>`.
@@ -27,6 +27,10 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - **A caller may send a ready pseudonym in place of a person's identifier** ([record 0054](docs/decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): `Subject.Pseudonym` in Go, `Subject::pseudonym` in Rust, `pseudonym` in the emitter service. It is written into the record as it is, no key host is asked, and an emitter without one serves it. An event carries the value or the pseudonym, never both and never none, and the month of a pseudonym is held to the time of the record.
 - **The way to make a pseudonym is public:** `PseudonymInput` and `FormatPseudonym` in Go, `pseudonym_input` and `format_pseudonym` in Rust, and test values in [`pseudonym-vectors.json`](emitter/vectors/pseudonym-vectors.json).
 - **A case in the conformance kit:** a ready pseudonym.
+
+### Fixed
+
+- **The writer no longer stops reading after a NATS login was refused for a while.** The same authentication error twice in a row, such as while a login that had ended was renewed, closed the writer's connection for ever while the process stayed up and read nothing; now it keeps trying until the login is good, and a connection that is closed for ever all the same ends the writer with an error.
 
 ## v0.35.0 - 2027-01-01
 

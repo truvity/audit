@@ -4064,3 +4064,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: "copies taken beside a running writer verify, and the other order is refused as a missing file (writer/internal/writerd/logverify_test.go, TestLogverifyOfACopyTakenWhileTheWriterWrites)"
+- id: REQ-AUDIT-412
+  area: AUDIT
+  statement: The writer MUST go on trying to connect to NATS after a refused login, and end with an error when its connection is closed for ever.
+  rationale: A login can be refused for a short time, such as while it is renewed, and a writer that stays up on a closed connection reads nothing and is not started again.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: on an embedded NATS server that refuses the login for a while, the writer goes on and each record is in the log once (TestTheWriterGoesOnAfterItsNATSLoginWasRefused); also where an auth callout refuses it (TestTheWriterComesBackAfterItsAuthCalloutRefusedIt); a closed connection ends the writer with an error (TestTheWriterEndsWhenItsNATSConnectionIsClosedForEver)

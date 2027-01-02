@@ -9,12 +9,10 @@ import Code from '../../family/components/Code.astro';
 import Where from '../../family/components/Where.astro';
 import FrontFooter from '../../family/components/FrontFooter.astro';
 import { drawing, inlineSvg } from '../../family/scripts/lib/svg.mjs';
-import '../../family/styles/diagrams.css';
 import LogPicture from '../components/LogPicture.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const release = 'https://github.com/truvity/audit/blob/v0.36.0/';
-const repository = 'https://github.com/truvity/audit';
 
 // The build runs in site/.
 const read = (path: string) => readFileSync(`${process.cwd()}/../${path}`, 'utf8');
@@ -67,31 +65,25 @@ const proofs = [
 <FrontPage>
   <FrontHero
     shapes={[
-      { text: 'Libraries for Go and Rust, with which a product reports', kind: 'released' },
-      { text: 'The program that writes the log, and the one that holds the keys', kind: 'released' },
+      { text: 'Go and Rust libraries that report actions', kind: 'released' },
+      { text: 'The log writer and the key holder', kind: 'released' },
       { text: 'A command that checks a log', kind: 'released' },
       { text: 'One service for products in any language', kind: 'planned' },
       { text: 'Opening one entry, for an operator: comes with the next release', kind: 'test' },
       { text: 'Search', kind: 'planned' },
-      { text: 'An outside witness, which signs the log too', kind: 'planned' },
+      { text: 'An outside witness that signs too', kind: 'planned' },
     ]}
   >
-    <p>You can check it for changes yourself.</p>
     <p>Your product reports an action: a sign-in, a change of rights, a paid use. audit encrypts the details, adds the record to a log in your own storage, and signs the log. Anyone with a copy of the log and its public key can check that no entry was changed without the signing key. They see which kind of action it was, for which customer, when, and how it ended. The rest stays encrypted.</p>
     <Fragment slot="state">
-      <p><strong>Early: keep no production records in it yet.</strong> The keys that encrypt the records cannot be backed up and restored yet, so a lost key store means lost details.</p>
+      <p><strong>Keep no production records in it yet.</strong> The keys that encrypt the records cannot be backed up and restored yet, so a lost key store means lost details.</p>
     </Fragment>
-  </FrontHero>
-
-  <LogPicture href={base + 'examples/a-log/'} />
-
-  <section class="fam-wrap fam-section">
-    <h2 class="fam-title">The main way</h2>
-    <Fragment set:html={mainWay} />
-    <div class="fam-text">
-      <p>The product hands a record to a queue. audit-writer checks it, has it encrypted and signed by audit-seal, and writes it. audit-seal is a process of its own, so that the writer never holds a key. Solid lines are released, dashed lines are planned. <a href={base + 'how-it-works/'}>How it works</a>.</p>
+    <div slot="drawing">
+      <Fragment set:html={mainWay} />
+      <p class="way">The main way: audit-writer checks each record from the queue and writes it. audit-seal encrypts and signs it, in a process of its own, so that the writer never holds a key. Solid lines are released, dashed lines are planned. <a href={base + 'how-it-works/'}>How it works</a>.</p>
+      <LogPicture href={base + 'examples/a-log/'} />
     </div>
-  </section>
+  </FrontHero>
 
   <section class="fam-wrap fam-section">
     <h2 class="fam-title">Three things you can rely on</h2>
@@ -101,7 +93,7 @@ const proofs = [
           <h3>{item.claim}</h3>
           <div>
             <p>{item.words}</p>
-            <p><b>Proof:</b> {item.proof} <a href={release + item.test} aria-label={`The test: ${item.claim}`}>The test</a></p>
+            <p><b>Tested:</b> {item.proof} <a href={release + item.test} aria-label={`The test: ${item.claim}`}>The test</a></p>
           </div>
         </li>
       ))}
@@ -140,7 +132,7 @@ const proofs = [
     <Code slot="out" label="The answer: accepted" text={accepted.answer} />
     <Code slot="out" label="The answer: refused" text={refused.answer} />
     <Fragment slot="after">
-      <p><a href={base + 'examples/a-record/'}>A record, step by step</a>. <a href={repository}>Source code</a>.</p>
+      <p><a href={base + 'examples/a-record/'}>A record, step by step</a>.</p>
     </Fragment>
   </Example>
 
@@ -149,17 +141,16 @@ const proofs = [
   </Where>
 
   <FrontFooter written="written in Go and Rust, under the MIT licence">
-    <p><a href={base + 'changelog/'}>Changelog: what each release holds</a>.</p>
   </FrontFooter>
 </FrontPage>
 
-<script>
-  // Shows the upright drawing as soon as the wide one would have words under 12 px.
-  import '../../family/scripts/drawings.client.js';
-</script>
-
 <style>
-  .fam-proofs p + p { margin-top: var(--ui-space-2); }
+  .way { margin-top: var(--ui-space-3); color: var(--ui-color-text-muted); }
+  @media (min-width: 100rem) {
+    .way { max-width: 52rem; }
+    /* The commands are short and the answers long: the answers get the width. */
+    :global(.fam-front .fam-ex) { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) minmax(0, 6fr); }
+  }
   /* The answers of the example are long lines: they wrap, so that a reader sees each whole. */
   :global(.fam-front .fam-code) { white-space: pre-wrap; }
 </style>

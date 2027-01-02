@@ -10,7 +10,7 @@ This page says who could change or read a log, and who would notice. It is the s
 | Somebody who puts the whole store back to an older state | The log is shorter, and still signed | Only a person who [kept a checkpoint](runbooks/verify-a-log.md#keep-a-checkpoint-for-the-next-run) from an earlier run |
 | Somebody who holds the signing key, or controls the writer that asks for signatures | Have another history signed, and show different people different logs | Only a person with an earlier checkpoint, as far as they saw the log. A witness outside the installation is planned |
 | Somebody who runs both the key host (`audit-seal`) and the store | Rewrite and sign | audit does not claim to detect this. The planned witness is the answer |
-| A product that is taken over | Send false records in its own name | audit cannot know that a record is false. The record stays in the log |
+| A product that is taken over | Send false records | audit cannot know that a record is false. The record stays in the log |
 | Somebody who can delete files in the store | Remove the log or a part of it | A check of a copy finds a missing part. It cannot bring the part back |
 
 The writer never replaces a stored entry, and has no delete call. Protection against others who write to the bucket comes from your storage, for example from an object lock. audit does not check that lock yet.

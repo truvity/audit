@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -441,34 +440,5 @@ func TestTheBuiltProgramTries(t *testing.T) {
 		if code != c.code || !strings.Contains(string(out), c.says) || !strings.Contains(string(out), nothingStored) {
 			t.Fatalf("%s: exit %d:\n%s", c.sender, code, out)
 		}
-	}
-}
-
-// The example of the writer's README runs as it is written.
-func TestTheExampleOfTheReadmeRuns(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the example uses GNU date and base64")
-	}
-	for _, tool := range []string{"bash", "jq", "base64"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skip(tool + " is not there")
-		}
-	}
-	readme, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rest, ok := strings.Cut(string(readme), "<!-- try-example -->\n```sh\n")
-	script, _, ok2 := strings.Cut(rest, "\n```\n")
-	if !ok || !ok2 {
-		t.Fatal("the README has no example")
-	}
-	bin := buildWriter(t)
-	cmd := exec.Command("bash", "-euo", "pipefail", "-c", script) //nolint:gosec // the repository's own README
-	cmd.Dir = t.TempDir()
-	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "line 1: would be accepted") || !strings.Contains(string(out), "result: passed") {
-		t.Fatalf("%v:\n%s", err, out)
 	}
 }

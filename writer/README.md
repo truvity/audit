@@ -102,34 +102,7 @@ The same in `--output json`:
 
 ### An example
 
-This makes the documents and one delivery by hand, to show the command. It proves nothing about a driver: see [the input](#the-input).
-
-<!-- try-example -->
-```sh
-mkdir config
-cat > config/audit-log.json <<'EOF'
-{"kind":"AuditLog","seq":1,"payload":{"default":{"project":"example","scope":"dev",
- "bucket":{"driver":"s3","name":"example-audit","lock_mode":"compliance"},
- "logs":[{"kind":"audit","id":"main","origin":"audit.example.com/dev/example/audit/main","retention_days":400}],
- "products":["example"]}}}
-EOF
-cat > config/audit-catalogue.json <<'EOF'
-{"kind":"AuditCatalogue","seq":1,"payload":{"default":{"release":"1.0.0","policy":1,"actions":["example.thing.create"],
- "schemas":[{"name":"defs.schema.json","json":"{\"$defs\":{}}"},
-            {"name":"example.thing.create.schema.json","json":"{\"type\":\"object\"}"}]}}}
-EOF
-
-# A UUIDv7 and a time of now, and a record in canonical form (jq -cS sorts the members).
-now=$(date +%s%3N)
-id=$(printf '%08x-%04x-7000-8000-000000000000' $((now >> 16)) $((now & 65535)))
-record=$(jq -cSnj --arg id "$id" --argjson now "$now" '{activity_id: 1, class_uid: 6003, status_id: 1, time: $now,
-  actor: {user: {type_id: 3, uid: "key@dev"}},
-  metadata: {uid: $id, event_code: "example.thing.create", log_name: "dev", product: {name: "example", version: "1.0.0"}}}')
-payload=$(printf %s "$record" | base64 -w0)
-
-printf '{"emitter":"key@dev","message":{"id":"%s","payload":"%s"}}\n' "$id" "$payload" |
-  audit-writer try --project example --scope dev --config-dir config
-```
+[A record accepted, a record refused](../docs/examples/a-record.md) makes the documents and one delivery by hand, and shows both answers. It proves nothing about a driver: see [the input](#the-input).
 
 ## audit-writer verify
 

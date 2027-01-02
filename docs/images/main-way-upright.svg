@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="dg-main-way-upright" viewBox="0 0 360 480" width="360" height="480" role="img" aria-labelledby="dg-main-way-upright-title">
+<title id="dg-main-way-upright-title">The main way of a record</title>
+<style data-standalone>
+#dg-main-way-upright{color-scheme:light dark}
+#dg-main-way-upright{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
+@media (prefers-color-scheme:dark){
+#dg-main-way-upright{--dg-page:#19171c;--dg-text:#f3f0f6;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#1a3a94;--dg-strong-text:#ffffff;--dg-neighbour:#e0a800;--dg-neighbour-text:#17141a;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c;}
+}
+</style>
+<style>
+#dg-main-way-upright text{fill:var(--dg-text);font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-main-way-upright .dg-h{font-weight:800;font-size:16px}
+#dg-main-way-upright .dg-l{font-size:13px}
+#dg-main-way-upright .dg-bg{fill:var(--dg-page)}
+#dg-main-way-upright .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
+#dg-main-way-upright .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-main-way-upright .dg-strong{fill:var(--dg-strong)}
+#dg-main-way-upright .dg-neighbour{fill:var(--dg-neighbour)}
+#dg-main-way-upright .dg-driver{fill:var(--dg-driver)}
+#dg-main-way-upright .dg-on-strong{fill:var(--dg-strong-text)}
+#dg-main-way-upright .dg-on-neighbour{fill:var(--dg-neighbour-text)}
+#dg-main-way-upright .dg-on-driver{fill:var(--dg-driver-text)}
+#dg-main-way-upright .dg-e{fill:none;stroke:var(--dg-line);stroke-width:2}
+#dg-main-way-upright .dg-e.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-main-way-upright .dg-head{fill:var(--dg-line)}
+#dg-main-way-upright .dg-head.dg-dash{fill:var(--dg-planned-line)}
+#dg-main-way-upright .dg-hot .dg-e{stroke-width:4.5}
+#dg-main-way-upright .dg-dim{opacity:0.7}
+#dg-main-way-upright .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
+#dg-main-way-upright .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:13px;text-anchor:middle}
+</style>
+<rect class="dg-bg" y="0" width="360" height="480"/>
+<g class="dg-plain"><path class="dg-e" d="M90 80V106"/><path class="dg-head" d="M90 106L84 95L96 95Z"/></g>
+<g class="dg-plain"><path class="dg-e" d="M90 150V176"/><path class="dg-head" d="M90 176L84 165L96 165Z"/></g>
+<g class="dg-plain"><path class="dg-e" d="M90 270V296"/><path class="dg-head" d="M90 296L84 285L96 285Z"/></g>
+<g class="dg-plain"><path class="dg-e" d="M90 370V396"/><path class="dg-head" d="M90 396L84 385L96 385Z"/></g>
+<g class="dg-plain"><path class="dg-e" d="M170 225H196"/><path class="dg-head" d="M196 225L185 219L185 231Z"/><path class="dg-head" d="M170 225L181 231L181 219Z"/></g>
+<g class="dg-plain"><path class="dg-e dg-dash" d="M200 335H174"/><path class="dg-head dg-dash" d="M174 335L185 341L185 329Z"/></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="10" width="220" height="70"/><text x="22" y="37" class="dg-h">Your product</text><rect class="dg-strong" x="20" y="46" width="200" height="26"/><text x="27" y="64" class="dg-l dg-on-strong">audit library</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="110" width="220" height="40"/><text x="22" y="137" class="dg-h">Queue</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="180" width="160" height="90"/><rect class="dg-strong" x="12" y="182" width="156" height="86"/><text x="22" y="207" class="dg-h dg-on-strong">audit-writer</text><text x="22" y="229" class="dg-on-strong">checks, drops</text><text x="22" y="249" class="dg-on-strong">repeats, writes</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="300" width="160" height="70"/><text x="22" y="327" class="dg-h">Your storage</text><text x="22" y="349">the log</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="400" width="220" height="70"/><text x="22" y="427" class="dg-h">Your auditor</text><text x="22" y="449">audit-writer verify</text></g>
+<g class="dg-lit"><rect class="dg-box" x="200" y="180" width="150" height="100"/><rect class="dg-strong" x="202" y="182" width="146" height="96"/><text x="212" y="207" class="dg-h dg-on-strong">audit-seal</text><text x="212" y="229" class="dg-on-strong">holds the keys,</text><text x="212" y="249" class="dg-on-strong">encrypts and</text><text x="212" y="269" class="dg-on-strong">signs</text></g>
+<g class="dg-lit"><rect class="dg-box dg-dash" x="200" y="300" width="150" height="80"/><text x="212" y="327" class="dg-h">Witness</text><text x="212" y="349">planned: signs</text><text x="212" y="369">the log too</text></g>
+</svg>

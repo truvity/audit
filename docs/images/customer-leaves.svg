@@ -1,28 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 330" width="900" height="330" role="img" aria-labelledby="t d">
-<title id="t">A customer leaves</title>
-<desc id="d">A reviewed list tells audit-seal to refuse the customer&#x27;s keys. Deleting the keys is planned. The log stays whole.</desc>
-<style>
-svg{color-scheme:light dark}
-text{font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.l{font-size:14px}
-.box{stroke-width:2}.dash{stroke-dasharray:7 5}.dim{opacity:0.7}
-.e{fill:none;stroke-width:2}.hot .e{stroke-width:4.5}
-.bd circle{stroke-width:2}.bd text{font-weight:800;font-size:15px;text-anchor:middle}
-text{fill:#17141a}.bg{fill:#ffffff}.box{fill:#ffffff;stroke:#17141a}.audit{fill:#1d45ad}.on-audit{fill:#ffffff}.quota{fill:#f2b400}.on-quota{fill:#17141a}.atom{fill:#cdebd9}.on-atom{fill:#17141a}.e{stroke:#17141a}.head{fill:#17141a}.bd circle{fill:#17141a;stroke:#ffffff}.bd text{fill:#ffffff}
+<svg xmlns="http://www.w3.org/2000/svg" id="dg-customer-leaves" viewBox="0 0 900 330" width="900" height="330" role="img" aria-labelledby="dg-customer-leaves-title">
+<title id="dg-customer-leaves-title">A customer leaves</title>
+<style data-standalone>
+#dg-customer-leaves{color-scheme:light dark}
+#dg-customer-leaves{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
 @media (prefers-color-scheme:dark){
-text{fill:#f3f0f6}.bg{fill:#19171c}.box{fill:#19171c;stroke:#f3f0f6}.audit{fill:#1a3a94}.on-audit{fill:#ffffff}.quota{fill:#e0a800}.on-quota{fill:#17141a}.atom{fill:#1f4d3a}.on-atom{fill:#f3f0f6}.e{stroke:#f3f0f6}.head{fill:#f3f0f6}.bd circle{fill:#f3f0f6;stroke:#19171c}.bd text{fill:#19171c}
+#dg-customer-leaves{--dg-page:#19171c;--dg-text:#f3f0f6;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#1a3a94;--dg-strong-text:#ffffff;--dg-neighbour:#e0a800;--dg-neighbour-text:#17141a;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c;}
 }
 </style>
-<rect class="bg" y="0" width="900" height="330"/>
-<g class="hot"><path class="e" d="M210 90H296"/><path class="head" d="M296 90L285 84L285 96Z"/><text x="235" y="80" class="l">read</text></g>
-<g class="hot"><path class="e dash" d="M520 90H656"/><path class="head" d="M656 90L645 84L645 96Z"/><text x="565" y="80" class="l">delete</text></g>
-<g class="hot"><path class="e" d="M520 250H656"/><path class="head" d="M656 250L645 244L645 256Z"/><text x="570" y="240" class="l">write</text></g>
-<g class="lit"><rect class="box" x="10" y="40" width="200" height="100"/><text x="22" y="67" class="h">Reviewed list</text><text x="22" y="89" class="">names the customer</text><text x="22" y="109" class="">who left</text></g>
-<g class="lit"><rect class="box" x="300" y="40" width="220" height="100"/><rect class="audit" x="302" y="42" width="216" height="96"/><text x="312" y="67" class="h on-audit">audit-seal</text><text x="312" y="89" class="on-audit">refuses that</text><text x="312" y="109" class="on-audit">customer&#x27;s keys</text></g>
-<g class="lit"><rect class="box dash" x="660" y="40" width="230" height="100"/><text x="672" y="67" class="h">Store of keys</text><text x="672" y="89" class="">planned: the keys</text><text x="672" y="109" class="">are deleted</text></g>
-<g class="lit"><rect class="box" x="300" y="200" width="220" height="100"/><rect class="audit" x="302" y="202" width="216" height="96"/><text x="312" y="227" class="h on-audit">audit-writer</text><text x="312" y="249" class="on-audit">writes the log</text></g>
-<g class="lit"><rect class="box" x="660" y="200" width="230" height="100"/><text x="672" y="227" class="h">Log (bucket)</text><text x="672" y="249" class="">stays whole and</text><text x="672" y="269" class="">can be checked</text></g>
-<g class="bd" transform="translate(253 112)"><circle r="13"/><text y="5">1</text></g>
-<g class="bd" transform="translate(588 112)"><circle r="13"/><text y="5">2</text></g>
-<g class="bd" transform="translate(588 272)"><circle r="13"/><text y="5">3</text></g>
+<style>
+#dg-customer-leaves text{fill:var(--dg-text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-customer-leaves .dg-h{font-weight:800;font-size:17px}
+#dg-customer-leaves .dg-l{font-size:14px}
+#dg-customer-leaves .dg-bg{fill:var(--dg-page)}
+#dg-customer-leaves .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
+#dg-customer-leaves .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-customer-leaves .dg-strong{fill:var(--dg-strong)}
+#dg-customer-leaves .dg-neighbour{fill:var(--dg-neighbour)}
+#dg-customer-leaves .dg-driver{fill:var(--dg-driver)}
+#dg-customer-leaves .dg-on-strong{fill:var(--dg-strong-text)}
+#dg-customer-leaves .dg-on-neighbour{fill:var(--dg-neighbour-text)}
+#dg-customer-leaves .dg-on-driver{fill:var(--dg-driver-text)}
+#dg-customer-leaves .dg-e{fill:none;stroke:var(--dg-line);stroke-width:2}
+#dg-customer-leaves .dg-e.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-customer-leaves .dg-head{fill:var(--dg-line)}
+#dg-customer-leaves .dg-head.dg-dash{fill:var(--dg-planned-line)}
+#dg-customer-leaves .dg-hot .dg-e{stroke-width:4.5}
+#dg-customer-leaves .dg-dim{opacity:0.7}
+#dg-customer-leaves .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
+#dg-customer-leaves .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:14px;text-anchor:middle}
+</style>
+<rect class="dg-bg" y="0" width="900" height="330"/>
+<g class="dg-hot"><path class="dg-e" d="M210 90H296"/><path class="dg-head" d="M296 90L285 84L285 96Z"/><text x="235" y="80" class="dg-l">read</text></g>
+<g class="dg-hot"><path class="dg-e dg-dash" d="M520 90H656"/><path class="dg-head dg-dash" d="M656 90L645 84L645 96Z"/><text x="565" y="80" class="dg-l">delete</text></g>
+<g class="dg-hot"><path class="dg-e" d="M520 250H656"/><path class="dg-head" d="M656 250L645 244L645 256Z"/><text x="570" y="240" class="dg-l">write</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="40" width="200" height="100"/><text x="22" y="67" class="dg-h">Reviewed list</text><text x="22" y="89">names the customer</text><text x="22" y="109">who left</text></g>
+<g class="dg-lit"><rect class="dg-box" x="300" y="40" width="220" height="100"/><rect class="dg-strong" x="302" y="42" width="216" height="96"/><text x="312" y="67" class="dg-h dg-on-strong">audit-seal</text><text x="312" y="89" class="dg-on-strong">refuses that</text><text x="312" y="109" class="dg-on-strong">customer&#x27;s keys</text></g>
+<g class="dg-lit"><rect class="dg-box dg-dash" x="660" y="40" width="230" height="100"/><text x="672" y="67" class="dg-h">Store of keys</text><text x="672" y="89">planned: the keys</text><text x="672" y="109">are deleted</text></g>
+<g class="dg-lit"><rect class="dg-box" x="300" y="200" width="220" height="100"/><rect class="dg-strong" x="302" y="202" width="216" height="96"/><text x="312" y="227" class="dg-h dg-on-strong">audit-writer</text><text x="312" y="249" class="dg-on-strong">writes the log</text></g>
+<g class="dg-lit"><rect class="dg-box" x="660" y="200" width="230" height="100"/><text x="672" y="227" class="dg-h">Log (bucket)</text><text x="672" y="249">stays whole and</text><text x="672" y="269">can be checked</text></g>
+<g class="dg-bd" transform="translate(253 112)"><circle r="13"/><text y="5">1</text></g>
+<g class="dg-bd" transform="translate(588 112)"><circle r="13"/><text y="5">2</text></g>
+<g class="dg-bd" transform="translate(588 272)"><circle r="13"/><text y="5">3</text></g>
 </svg>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" id="dg-make-the-bill" viewBox="0 50 900 546" width="900" height="546" role="img" aria-labelledby="dg-make-the-bill-title">
 <title id="dg-make-the-bill-title">Make the bill</title>
-<style data-standalone>
+<style data-standalone="">
 #dg-make-the-bill{color-scheme:light dark}
 #dg-make-the-bill{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
 @media (prefers-color-scheme:dark){

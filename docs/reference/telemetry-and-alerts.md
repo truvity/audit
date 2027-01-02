@@ -86,6 +86,16 @@ One hour is a starting value. What matters is that a person has days, and not ho
 
 A scheduled verification is the check that the log is intact. It is a job of the installation, and it records what it checked as a security record.
 
+## Log lines of audit-writer
+
+Built: what the writer says of who it lets in. The words of the message are fixed.
+
+| Level | Message | Values | When |
+|---|---|---|---|
+| `INFO` | `the writer accepted the first record of a sender` | `emitter`: the sender name, `<component>@<scope>`; `project`; `scope`. Nothing of the record | The first time a running writer has stored a record of the sender: once for each sender and process. A process remembers 1,000 senders, and logs no further one |
+
+An installer reads these lines to see whose records are accepted. A refused message has a line of its own (`AuditMessageRefused`, above). No alert selects this line.
+
 ## Log lines of audit-seal
 
 Released: what `audit-seal` says of its recovery keys at every start ([recovery keys](../../seal/README.md#recovery-keys)). The words of `msg` are fixed, so that a rule can match them.

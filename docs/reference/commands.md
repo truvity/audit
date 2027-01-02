@@ -42,7 +42,7 @@ Runs the writer: it takes the messages of one project from the queue, adds the r
 | `--seal-socket string` | the socket of the writer's seal host beside the process (this or --seal-url) |
 | `--seal-tls-server-name string` | the name the seal host's certificate must hold, when it is not the host of --seal-url |
 | `--seal-token-file string` | the file of the projected ServiceAccount token sent to the seal host, read at every call (with --seal-url) |
-| `--seal-url string` | the https URL of the project's seal host on the network, https://HOST:PORT (this or --seal-socket) |
+| `--seal-url string` | the https URL of the project's seal host on the network, `https://HOST:PORT` (this or --seal-socket) |
 | `--source-appconfig string` | the AppConfig application and environment of the configuration documents, as APP/ENV (source/appconfig) |
 | `--transport-nats string` | the NATS server or servers, comma separated: read the project's JetStream consumer in the process |
 | `--transport-socket string` | the receive socket of a transport driver beside the process, such as the spool |

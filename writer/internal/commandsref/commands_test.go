@@ -113,7 +113,9 @@ func parseHelp(t *testing.T, help string) (before string, flags []flagHelp) {
 func cell(s string) string {
 	s = record.ReplaceAllString(s, "")
 	s = strings.ReplaceAll(s, `(default "`+buildVersion+`")`, "(default: the version of the program)")
-	return strings.NewReplacer(`<`, `\<`, `|`, `\|`, `*`, `\*`).Replace(s)
+	s = strings.NewReplacer(`<`, `\<`, `|`, `\|`, `*`, `\*`).Replace(s)
+	// A form of an address is no address: without code marks a reader of Markdown makes a link of it.
+	return strings.ReplaceAll(s, "https://HOST:PORT", "`https://HOST:PORT`")
 }
 
 func TestTheCommandsPageSaysWhatTheProgramsSay(t *testing.T) {

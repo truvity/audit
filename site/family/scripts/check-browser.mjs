@@ -1,5 +1,5 @@
 // The browser check of the built site: every page at 390 and 1440 px, light and dark; the front page and the pages with a
-// drawing or a diagram at 700 and 1000 px too.
+// drawing or a diagram at 700 and 1000 px too; the front page once more with a wide system font, as another machine may have.
 //   - axe finds no violation of WCAG 2 A and AA
 //   - nothing scrolls sideways but code and tables in their own box
 //   - no copy button stands over the text of its code block
@@ -18,6 +18,9 @@ import { chrome, dist, pages, serve } from './serve.mjs';
 
 const widths = [390, 1440];
 const schemes = ['light', 'dark'];
+// The system fonts of the drawings differ between machines: these are about the widest in use, and a little air between the
+// letters stands for a wider one still.
+const wideFont = ':root { --ui-font-sans: "DejaVu Sans", Verdana, sans-serif !important; } figure svg[role="img"] { letter-spacing: 0.02em; }';
 const jobs = Number(process.env.JOBS) || Math.min(8, Math.max(2, Math.floor(availableParallelism() / 2)));
 const tabStops = 40; // on each page; long pages have hundreds of links
 
@@ -170,8 +173,8 @@ async function keyboard(page, width, fail) {
 // the search and the menu are the same parts on every page: two pages stand for all
 const behaviour = new Set(['', all.find((p) => p && p !== '404.html')]);
 
-async function check(path, width, scheme) {
-  const where = `/${path} ${width}px ${scheme}`;
+async function check(path, width, scheme, wide = false) {
+  const where = `/${path} ${width}px ${scheme}${wide ? ' wide font' : ''}`;
   const fail = (message) => failures.push(`${where}: ${message}`);
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce' });
   const page = await context.newPage();
@@ -180,6 +183,7 @@ async function check(path, width, scheme) {
   page.on('pageerror', (e) => fail(`error: ${e.message}`));
   try {
     await page.goto(site.url + path, { waitUntil: 'networkidle' });
+    if (wide) await page.addStyleTag({ content: wideFont });
     await page.evaluate(() => document.fonts.ready);
     // A code block gets its keyboard stop from a script that waits a moment after the layout: judge it after that.
     await page.waitForFunction(() => [...document.querySelectorAll('.expressive-code pre')]
@@ -210,6 +214,7 @@ for (const path of all) {
 const queue = all.flatMap((path) =>
   (drawn.has(path) ? [...widths, ...between] : widths).flatMap((width) => schemes.map((scheme) => [path, width, scheme])),
 );
+queue.push(...widths.map((width) => ['', width, 'light', true]));
 const total = queue.length;
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (queue.length) await check(...queue.shift());

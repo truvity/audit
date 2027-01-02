@@ -3929,7 +3929,8 @@ requirements:
   statement: '`audit-receiver` MUST keep trying to reach its queue for ever, also after its login has ended and been renewed, so that a cut shorter than the caller''s time limit fails no call.'
   rationale: A short cut of the queue or a renewed login must not reach the products (record 0052).
   level: MUST
-  status: planned
+  status: withdrawn
+  superseded_by: REQ-AUDIT-413
   owner: audit
   verification:
   - kind: integration-test
@@ -4074,3 +4075,13 @@ requirements:
   verification:
   - kind: integration-test
     ref: on an embedded NATS server that refuses the login for a while, the writer goes on and each record is in the log once (TestTheWriterGoesOnAfterItsNATSLoginWasRefused); also where an auth callout refuses it (TestTheWriterComesBackAfterItsAuthCalloutRefusedIt); a closed connection ends the writer with an error (TestTheWriterEndsWhenItsNATSConnectionIsClosedForEver)
+- id: REQ-AUDIT-413
+  area: AUDIT
+  statement: '`audit-receiver` MUST keep trying to reach its queue for ever, also after its login has ended and been renewed, so that a cut of up to half the caller''s time limit fails no call.'
+  rationale: A short cut of the queue or a renewed login must not reach the products, and the receiver needs a part of the limit to connect and send again (records 0052, 0055).
+  level: MUST
+  status: planned
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: 'planned with audit-receiver: a cut of the queue of half the limit, and an ended and renewed login, fail no call'

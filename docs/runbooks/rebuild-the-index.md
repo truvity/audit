@@ -1,12 +1,14 @@
 # Rebuild the index
 
+There is no search index yet, so nothing on this page can be run. The indexer, the search and `audit reindex` are planned, and this page describes how a rebuild is meant to work.
+
 ## Purpose
 
 Bring the search index back in step with the log when the indexer is behind, the index is wrong, or it is gone.
 
 ## Preconditions
 
-- The log is intact: `audit verify` passes ([Verify a log](verify-a-log.md)). The index is only a projection.
+- The log is intact: `audit-writer verify` passes ([Verify a log](verify-a-log.md)). The index is only a projection.
 - The credentials of the indexer and the reader, and for a `postgres` index the owner role of the migration.
 
 ## Before you start
@@ -23,7 +25,7 @@ Bring the search index back in step with the log when the indexer is behind, the
 
 ### 1. Tell whether the index is behind
 
-Read `audit.index.lag` and `audit.index.deferred` ([telemetry](../reference/telemetry-and-alerts.md)). Look at the indexer's log first. It names the reason:
+Read `audit.index.lag` and `audit.index.deferred` (planned) ([telemetry](../reference/telemetry-and-alerts.md)). Look at the indexer's log first. It names the reason:
 
 - `retry`: the log could not be read, the database refused a write, or a record names a catalogue that is not published. The log's cursor stays where it was. Fix the cause (the credential, the database, the missing catalogue) and the next pass resumes from the cursor.
 - `unreadable`: an entry that does not open or decode. It is skipped, because it will not read later either. It is the thing to look at: an entry that nothing can read is a finding. The log names its path.
@@ -55,5 +57,5 @@ Run a rebuild after: a restore, a schema or tokenizer change, a catalogue change
 
 ## Afterwards
 
-- `audit verify` reads the log only, so the log can be checked while the index is rebuilt.
+- `audit-writer verify` reads the log only, so the log can be checked while the index is rebuilt.
 - **Open: `audit reindex`.** The command is planned. Until it exists, the indexer's start with cleared cursors is the way.

@@ -7,15 +7,15 @@ Keep objects of a log undeletable for as long as a matter lasts, whatever their 
 ## Preconditions
 
 - The store has a hold flag. AWS S3 with Object Lock does (`s3:PutObjectLegalHold`). A store with no hold flag, and a local file system, do not ([Without a hold flag](#without-a-hold-flag)).
-- An operator role that may place a hold. Releasing needs the break-glass role. The bucket policy refuses `s3:PutObjectLegalHold` with `OFF` to everyone else ([0010](../decisions/0010-lock-modes-retention-and-compliance-floors.md)).
+- An operator role that may place a hold. Releasing needs the break-glass role. Write the bucket policy so that it refuses `s3:PutObjectLegalHold` with `OFF` to everyone else. audit does not write or check that policy.
 
 ## Before you start
 
 - **audit places no hold and lifts none.** A hold is placed with the store's own means, under cloud IAM or a break-glass role.
 - **A reason is required.** A hold nobody can account for cannot be released safely, because whoever finds it later cannot know whether the matter is over.
 - **A hold covers objects, not prefixes.** S3 holds a version of an object. New objects that the writer creates after you place the hold are not held. Repeat the sweep (step 2) until the matter ends, or until the logs involved are sealed and the range you care about is complete.
-- **List holds before you delete a tenant's `evidence` wrap.** The deletion checks for a standing hold on the logs that hold the tenant's entries ([0011](../decisions/0011-evidence-encryption-and-pseudonyms.md)). This is the reason the hold exists in the model.
-- **The record of the hold is yours to make,** under your own name. **Open:** the emit command for it. Until it exists, record the hold in the incident or matter record, with its time and reason, and emit the fact through the product's own emitter.
+- **List holds before you delete a tenant's wrapped `evidence` keys by hand.** audit deletes none today; deleting them is planned.
+- **The record of the hold is yours to make,** under your own name. audit has no command for it. Record the hold in the incident or matter record, with its time and reason, and record the fact through the product's own emitter.
 
 ## Steps
 
@@ -46,7 +46,7 @@ Keep objects of a log undeletable for as long as a matter lasts, whatever their 
 
 ## Without a hold flag
 
-On a store with no hold flag, such as a local file system or a store with only a bucket lock rule, suspend the expiry for the held range by hand: stop the sweeper or lifecycle rule for the log's prefix, and write down the range and the reason. A removable lock can be removed by an account administrator, so on such a store the witnesses and a copy outside the store are the protection.
+On a store with no hold flag, such as a local file system or a store with only a bucket lock rule, suspend the expiry for the held range by hand: stop the sweeper or lifecycle rule for the log's prefix, and write down the range and the reason. A removable lock can be removed by an account administrator, so on such a store a copy outside the store is the protection.
 
 ## Afterwards
 

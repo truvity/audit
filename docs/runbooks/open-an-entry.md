@@ -1,5 +1,7 @@
 # Open one entry
 
+Open the sealed content of one log entry with `audit-seal open`, and leave a record of who did it and why. The command comes with the next release.
+
 ## Purpose
 
 Read the sealed content of one entry of a log, and leave a record of who did it and why.
@@ -39,7 +41,7 @@ Read the sealed content of one entry of a log, and leave a record of who did it 
    | What it says | What it means |
    |---|---|
    | `does NOT agree with the readable part` | The content was written, and it says something else than the clear part of the entry. Treat the log as suspect: [investigate](investigate-a-failed-verification.md) |
-   | `the keys of the entry's tenant are erased` | The tenant left; the entry is not opened ([0048](../decisions/0048-an-installation-keeps-a-list-of-the-tenants-whose-keys-are-erased.md)) |
+   | `the keys of the entry's tenant are erased` | The tenant left; the entry is not opened ([a customer leaves](../guides/a-customer-leaves.md)) |
    | `the entry ends a batch` | A seal entry: it is in clear and has no content |
    | `the entry does not open` | Another scope, another log, changed bytes, or no wrap this key opens |
    | `the record of the outcome could not be stored` | The content may be open. Report it: a first record with no second one is read as `opened` |

@@ -2,7 +2,7 @@
 
 Move to a newer version: in which order to update the programs and libraries, where to read what changes, and what never to run side by side.
 
-All programs and libraries of one release have the same version. While the version starts with `0`, a release may break compatibility.
+All programs and libraries of one release have the same version number. While the version starts with `0`, a release may break compatibility.
 
 ## 1. Read the changes
 

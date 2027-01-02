@@ -219,7 +219,7 @@ audit-writer check \
   --seal-socket /run/audit-seal/seal.sock
 ```
 
-Expected: exit status 0 and one line with the message `the log key`. The exit status is 3 when a writer could not start, and 2 when a flag is wrong. The message says what is wrong.
+Expected: exit status 0 and one line with the message `the log key`. The exit status is 3 when the writer could not start with these settings, 2 when a flag is wrong, and 1 when another step fails, such as the connection to NATS. The message says what is wrong.
 
 Then start it, with the same flags and `serve` in place of `check`:
 

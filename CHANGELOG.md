@@ -17,6 +17,18 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 - Runbook [verify a log](docs/runbooks/verify-a-log.md#keep-a-checkpoint-for-the-next-run): keep the checkpoint of a good run and put it into the next copy, so that `audit-writer verify` refuses a log that was rewritten or cut back.
 - **Two commands of an operator in `audit-seal`** ([record 0051](docs/decisions/0051-an-operator-opens-one-entry-or-wraps-the-keys-again-with-a-command-of-its-own.md)): `audit-seal open` opens one entry of a log, and `audit-seal rewrap` wraps the data keys again for the recipients of the reviewed settings. Each stores a record of who, what and why before it uses a key. `audit-seal operator-catalogue` prints the catalogue payload of the project that takes those records. The installation makes their two roles, the alert and the daily comparison ([the operator's commands](seal/README.md#the-operators-commands)).
 - **Documentation for users** in [docs/](docs/README.md): guides from install to upgrade, two [examples](docs/examples/a-record.md) whose commands and answers a test runs, a small example log to check, [every command and flag](docs/reference/commands.md), what is protected and what is not, and when not to use audit.
+- **On atoom v0.46.0,** which has a security fix in `blocks/seal`. Every instance that shares a store is updated in one go; an earlier one can still write over a key.
+- **The refusal reason `importing`:** the seal host of the pseudonym key has an unfinished import of wrapped keys, so `RefusalKindOf` (Go) and `refusal_kind` (Rust) give `all_rows_wait`; a client without this version takes it as `row_waits`. The writer tries again and puts nothing into the quarantine. audit itself starts no import.
+
+### Upgrade
+
+Do the steps in this order.
+
+1. **Over DynamoDB, give `dynamodb:ConditionCheckItem` on the table of the wraps to the role of the seal host, before the update,** and to the role of `audit-seal rewrap`. `audit-seal open` writes nothing there and does not need it. The other rights stay.
+2. **Update every instance that shares a store in one go,** every replica of the seal host of an installation: do not roll them one by one. An earlier one can still write over a key.
+3. **Move atoom to v0.46.0 in the same step** if your program uses it too. The transport port has the new call `Capabilities`, so a transport that you wrote yourself needs it.
+4. **Over SQS, a message is at most 196401 octets** by default (it was 196608).
+5. **The SQS and NATS drivers of atoom refuse an emitter name that the queue cannot carry unchanged,** and a driver with a fixed name of that kind does not start. Check the names that you configure.
 
 ## v0.36.0 - 2027-01-02
 

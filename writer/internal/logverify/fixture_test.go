@@ -124,9 +124,18 @@ func (l *fixtureLog) rootAt(t testing.TB, size int64) tlog.Hash {
 // size in history.
 func newFixtureLog(t testing.TB, key *fixtureKey, n int, history ...int64) *fixtureLog {
 	t.Helper()
+	return newFixtureLogOf(t, key, n, fixtureEntry, history...)
+}
+
+// fixtureEntry is the i-th entry of the fixture's log.
+func fixtureEntry(i int) []byte { return fmt.Appendf(nil, "entry %d of the example log", i) }
+
+// newFixtureLogOf is newFixtureLog with the entries the caller gives: another history of the same log.
+func newFixtureLogOf(t testing.TB, key *fixtureKey, n int, entry func(int) []byte, history ...int64) *fixtureLog {
+	t.Helper()
 	l := &fixtureLog{dir: t.TempDir(), key: key}
 	for i := range n {
-		e := fmt.Appendf(nil, "entry %d of the example log", i)
+		e := entry(i)
 		l.entries = append(l.entries, e)
 		hs, err := tlog.StoredHashes(int64(i), e, l)
 		if err != nil {

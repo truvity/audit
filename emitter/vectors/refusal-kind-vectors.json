@@ -18,6 +18,7 @@
   {"code": "invalid_argument", "reason": "meter", "kind": "row_waits"},
   {"code": "failed_precondition", "reason": "keys", "kind": "row_waits"},
   {"code": "unavailable", "reason": "keys", "kind": "all_rows_wait"},
+  {"code": "unavailable", "reason": "importing", "kind": "all_rows_wait"},
   {"code": "failed_precondition", "reason": "call", "kind": "row_waits"},
   {"code": "permission_denied", "reason": "rule", "kind": "row_waits"},
   {"code": "permission_denied", "reason": "erased", "kind": "row_wrong"},

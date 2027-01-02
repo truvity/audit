@@ -4,6 +4,7 @@
 //
 //	the seal host                                      the call is refused with             the row
 //	does not answer, or failed for a while             unavailable, upstream                the same again, soon
+//	says importing (an unfinished import of wraps)     unavailable, keys                    all rows wait
 //	too slow (half of what was left of the call)       deadline_exceeded, deadline          the same again, soon
 //	refuses the receiver (token, caller) or its rate   unavailable, upstream (logged)       the same again, soon
 //	says erased (permission_denied)                    permission_denied, erased            is wrong: it will never succeed
@@ -38,8 +39,10 @@ import (
 	"github.com/truvity/audit/emitter"
 )
 
-// The reasons this package refuses with. The last two are the seal host's own words, which it also reads.
+// The reasons this package refuses with. The last two are the seal host's own words, which it also reads, as it reads importing.
 const (
+	reasonImporting = "importing"
+
 	reasonUpstream = "upstream"
 	reasonDeadline = "deadline"
 	reasonCanceled = "canceled"
@@ -69,7 +72,7 @@ const (
 var loggable = map[string]bool{
 	"token": true, "caller": true, "calls": true, "keys": true, "rule": true, "create": true, "purpose": true, "scope": true,
 	"label": true, "generation": true, "size": true, "store": true, "key": true, "wrap": true, "stale": true, "denied": true,
-	"rotate": true, "root": true, "recipients": true, "compromised": true, "blob": true,
+	"rotate": true, "root": true, "recipients": true, "compromised": true, "blob": true, "importing": true,
 }
 
 // A Mac is the emitter's Mac over the seal host of the receiver's project. It is safe for concurrent use.
@@ -174,6 +177,10 @@ func (m *Mac) refused(ctx context.Context, err error, late bool) error {
 	case code == connect.CodePermissionDenied && reason == reasonRule:
 		m.say(ctx, slog.LevelWarn, msgFailed, word)
 		return refusal.New(connect.CodePermissionDenied, reasonRule, subjectPath)
+	case code == connect.CodeUnavailable && reason == reasonImporting:
+		// keys with unavailable, which a client of any version reads as all rows wait.
+		m.say(ctx, slog.LevelWarn, msgFailed, word)
+		return refusal.New(connect.CodeUnavailable, reasonKeys, subjectPath)
 	case reason == "token", reason == "caller", reason == "calls":
 		m.say(ctx, slog.LevelError, msgRefused, word)
 		return upstream

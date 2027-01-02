@@ -36,6 +36,8 @@
 //   failed_precondition   keys         the event names a subject by its value, and the process serving the contract has no pseudonym
 //                                       key host; audit-receiver (record 0052; planned) also when its key host will not make the
 //                                       pseudonym, for a cause that is neither rule nor erased
+//   unavailable           importing    the seal host of the pseudonym key has an unfinished import of wrapped keys into its store, and makes
+//                                       no pseudonym until it is ended; nothing is wrong with the event
 //   internal              schema       the host of the pseudonym key answered with a MAC that is too short
 //   permission_denied     rule         the host's rules refused the call; or, with many callers, the action's row names another component
 //                                       than the caller's (path action), or the payload of SendMessage is of another component, product or

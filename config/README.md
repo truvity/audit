@@ -16,4 +16,4 @@ Options.Kinds defaults to `AuditLog` and `AuditCatalogue`. A kind in `Options.Op
 
 `audit-seal` reads `AuditErasure` alone, with no project, and follows it.
 
-Dependencies: atoom's `source`, `source/appconfig` and `socket` (v0.45.0), `connectrpc.com/connect` and `google.golang.org/protobuf`.
+Dependencies: atoom's `source`, `source/appconfig` and `socket` (v0.46.0), `connectrpc.com/connect` and `google.golang.org/protobuf`.

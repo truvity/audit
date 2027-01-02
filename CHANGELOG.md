@@ -6,7 +6,11 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 ## Unreleased
 
-- **A new Go module, `receiver`,** which the release tags as `receiver/vX.Y.Z` (record 0052). It is an internal start of `audit-receiver`, its settings and the checks at a start: there is no program and nothing to install.
+- **A new Go module, `receiver`,** which the release tags as `receiver/vX.Y.Z` (record 0052). It is an internal start of `audit-receiver`: its settings and the checks at a start, its connection to the queue with the sending again, and its call of the seal host for a pseudonym. There is no program and nothing to install.
+- **The emitter block serves many callers** (record 0052): `emitterblock.Options.EmitterFor` returns the emitter of the caller, in place of `Options.Emitter`. A call with none is refused (reason `caller`). With it, an action of another component's row and a stored message of another component, product or scope are refused (reason `rule`), through `Emitter.CheckOwnAction` and `Emitter.SendOwnMessage`.
+- **A host may require a message id for a use:** `Options.RequireMessageID` refuses a call with a usage part and no `message_id`, `BuildMessage` included.
+- **Cases of many callers in the conformance kit** (`Target.Callers`, `CallerConfig`); the kit's table has a second component's action, `kit.other`.
+- **The refusal reason `erased`** (record 0052): the pseudonym keys of the subject's tenant are erased, so `RefusalKindOf` (Go) and `refusal_kind` (Rust) give `row_wrong`. Only the planned `audit-receiver` refuses with it; a client without this version takes it as `row_waits`.
 
 ## v0.36.0 - 2027-01-02
 
@@ -39,9 +43,6 @@ Libraries that changed since v0.35.0:
 - **A caller may send a ready pseudonym in place of a person's identifier** ([record 0054](docs/decisions/0054-a-caller-may-replace-a-persons-identifier-itself.md)): `Subject.Pseudonym` in Go, `Subject::pseudonym` in Rust, `pseudonym` in the emitter service. It is written into the record as it is, no key host is asked, and an emitter without one serves it. An event carries the value or the pseudonym, never both and never none, and the month of a pseudonym is held to the time of the record.
 - **The way to make a pseudonym is public:** `PseudonymInput` and `FormatPseudonym` in Go, `pseudonym_input` and `format_pseudonym` in Rust, and test values in [`pseudonym-vectors.json`](emitter/vectors/pseudonym-vectors.json).
 - **A case in the conformance kit:** a ready pseudonym.
-- **The emitter block serves many callers** (record 0052): `emitterblock.Options.EmitterFor` returns the emitter of the caller, in place of `Options.Emitter`. A call with none is refused (reason `caller`). With it, an action of another component's row and a stored message of another component, product or scope are refused (reason `rule`), through `Emitter.CheckOwnAction` and `Emitter.SendOwnMessage`.
-- **A host may require a message id for a use:** `Options.RequireMessageID` refuses a call with a usage part and no `message_id`, `BuildMessage` included.
-- **Cases of many callers in the conformance kit** (`Target.Callers`, `CallerConfig`); the kit's table has a second component's action, `kit.other`.
 
 ### Fixed
 

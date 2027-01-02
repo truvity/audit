@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" id="dg-same-twice" viewBox="0 0 900 526" width="900" height="526" role="img" aria-labelledby="dg-same-twice-title">
 <title id="dg-same-twice-title">The same message comes twice</title>
-<style data-standalone>
+<style data-standalone="">
 #dg-same-twice{color-scheme:light dark}
 #dg-same-twice{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
 @media (prefers-color-scheme:dark){

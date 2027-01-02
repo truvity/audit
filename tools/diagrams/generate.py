@@ -19,6 +19,7 @@ prefers-color-scheme. A page that sets the colours itself removes that element.
 import html
 import pathlib
 import re
+import xml.etree.ElementTree
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "docs" / "images"
 
@@ -495,7 +496,7 @@ def picture(ident, layout, title, lit, places, more):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" id="{ident}" viewBox="0 {top} {w} {h}" width="{w}" height="{h}" '
             f'role="img" aria-labelledby="{ident}-title">\n'
             f'<title id="{ident}-title">{esc(title)}</title>\n'
-            f'<style data-standalone>{colour_rules(root)}</style>\n<style>{shape_rules(root, fonts)}</style>\n'
+            f'<style data-standalone="">{colour_rules(root)}</style>\n<style>{shape_rules(root, fonts)}</style>\n'
             f'<rect class="dg-bg" y="{top}" width="{w}" height="{h}"/>\n' + "\n".join(body) + "\n</svg>\n")
 
 
@@ -534,12 +535,16 @@ def check_file(ident, svg):
     def fail(what):
         raise SystemExit(f"{ident}: {what}")
 
+    try:
+        xml.etree.ElementTree.fromstring(svg)  # as a file of its own it must be well-formed XML
+    except xml.etree.ElementTree.ParseError as e:
+        fail(f"not well-formed XML: {e}")
     ids = re.findall(r'\sid="([^"]*)"', svg)
     if len(ids) != len(set(ids)) or not all(i == ident or i.startswith(ident + "-") for i in ids):
         fail("an id is not of this file alone")
     styles = re.findall(r"<style([^>]*)>(.*?)</style>", svg, re.S)
-    if [attrs for attrs, _ in styles] != [" data-standalone", ""]:
-        fail("the file needs one <style data-standalone> and one other <style>")
+    if [attrs for attrs, _ in styles] != [' data-standalone=""', ""]:
+        fail('the file needs one <style data-standalone=""> and one other <style>')
     for line in filter(None, styles[1][1].split("\n")):
         selectors = line.split("{")[0].split(",")
         if line.startswith("@") or not all(x.startswith(f"#{ident} ") for x in selectors) or "--dg-" in line.replace("var(--dg-", ""):

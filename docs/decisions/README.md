@@ -78,6 +78,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0052](0052-audit-receiver-the-service-every-product-reports-to.md) | `audit-receiver`: the service that every product reports to | One receiver for each product serves the emitter service over TLS with a workload token; the product holds a thin client, and the Go library becomes the inside of the server. Partly supersedes 0002, 0011, 0034, 0040, 0046 and 0050. Nothing of it is built. |
 | [0053](0053-a-signature-that-leaves-the-product-waits-for-its-record.md) | A signature that leaves the product waits for its record | Every signature that somebody outside the product will trust uses the required call. Makes one exception of 0050 precise. |
 | [0054](0054-a-caller-may-replace-a-persons-identifier-itself.md) | A caller may replace a person's identifier itself | A call carries a person's identifier or a ready pseudonym of it, which the server writes as it is, asking no key host. Adds a way to 0052. The field and the way to make a pseudonym are built; the rest comes with the receiver. |
+| [0055](0055-a-short-cut-of-the-queue-is-up-to-half-the-callers-limit.md) | A short cut of the queue is up to half the caller's time limit | The receiver's promise over a cut of the queue, as a length that a test can hold. Partly supersedes 0052. |
 
 ## Records changed by a later record
 
@@ -140,6 +141,7 @@ The successor of a partly superseded record has a Status line that says `Partly 
 | [0040](0040-the-emitter-is-a-block.md) The emitter is a block | [0052](0052-audit-receiver-the-service-every-product-reports-to.md) | For a network caller the serving process is `audit-receiver`, built here: TLS with a token, the component from a reviewed list, the release from the event. The service over the Rust emitter is planned with the first program that needs it. |
 | [0046](0046-an-event-may-say-when-it-occurred.md) An event may say when it occurred | [0052](0052-audit-receiver-the-service-every-product-reports-to.md) | For a caller of the receiver, `metadata.product.version` is the release that did the action. |
 | [0050](0050-when-a-product-may-use-an-outbox.md) When a product may use an outbox | [0052](0052-audit-receiver-the-service-every-product-reports-to.md) | A row refused because of the service waits and is tried again; `original_id` may also name a row whose content a person had to correct. |
+| [0052](0052-audit-receiver-the-service-every-product-reports-to.md) `audit-receiver` | [0055](0055-a-short-cut-of-the-queue-is-up-to-half-the-callers-limit.md) | The cut of the queue that fails no call is one of up to half the caller's time limit, not one that is only shorter than it. |
 
 ## What each record replaces
 

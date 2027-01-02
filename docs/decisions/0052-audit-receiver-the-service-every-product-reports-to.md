@@ -1,6 +1,6 @@
 # 0052. `audit-receiver`: the service that every product reports to
 
-Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it is built. It partly supersedes [0040](0040-the-emitter-is-a-block.md), [0002](0002-pieces-and-holders.md), [0011](0011-evidence-encryption-and-pseudonyms.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0046](0046-an-event-may-say-when-it-occurred.md) and [0050](0050-when-a-product-may-use-an-outbox.md) ([which words](#which-words-it-overtakes)).
+Status: accepted, 2027-01-01 (the owner's decision, 2027-01-01). Nothing of it is built. It partly supersedes [0040](0040-the-emitter-is-a-block.md), [0002](0002-pieces-and-holders.md), [0011](0011-evidence-encryption-and-pseudonyms.md), [0034](0034-a-product-supplies-the-message-id-and-quota-admission-is-not-audits.md), [0046](0046-an-event-may-say-when-it-occurred.md) and [0050](0050-when-a-product-may-use-an-outbox.md) ([which words](#which-words-it-overtakes)). Partly superseded by [0055](0055-a-short-cut-of-the-queue-is-up-to-half-the-callers-limit.md): a cut of the queue of up to half the caller's time limit fails no call.
 
 ## Context
 

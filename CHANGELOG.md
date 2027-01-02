@@ -4,7 +4,15 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
-## Unreleased
+## v0.36.0 - 2027-01-02
+
+One version for the whole repository: every library is tagged 0.36.0, changed or not.
+
+Libraries that changed since v0.35.0:
+- `emitter`
+- `writer`
+
+**A repair of the writer, a command that verifies a log, new addresses of the images, and ready pseudonyms. Update the writer: one of 0.23.0 to 0.35.0 can stop reading after its NATS login was refused twice in a row.** The images are at new addresses, so a deployment changes the address together with the version.
 
 ### Upgrade
 

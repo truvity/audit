@@ -4,7 +4,32 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 <!-- release-prepare: new sections go below this line -->
 
-## Unreleased
+## v0.37.0 - 2027-01-02
+
+One version for the whole repository: every library is tagged 0.37.0, changed or not.
+
+Libraries that changed since v0.36.0:
+- `config`
+- `emitter`
+- `receiver`
+- `seal`
+- `writer`
+
+**A security repair in the key store, two commands for an operator, and images with a signed proof of origin. Update every instance of the seal host that shares a store in one go, not one by one, and read the steps first.**
+
+### Upgrade
+
+Do the steps in this order.
+
+1. **Over DynamoDB, give `dynamodb:ConditionCheckItem` on the table of the wraps to the role of the seal host, before the update,** and to the role of `audit-seal rewrap`. `audit-seal open` writes nothing there and does not need it. The other rights stay.
+2. **Update every instance that shares a store in one go,** every replica of the seal host of an installation: do not roll them one by one. An earlier one can still write over a key.
+3. **Move atoom to v0.48.0 in the same step** if your program uses it too, and read what atoom asks of you in its releases 0.46.0 to 0.48.0. The transport port has the new call `Capabilities`, so a transport that you wrote yourself needs it. An `sqs.API` of your own (a wrapper or a fake) answers `SendMessage` with the message id and the MD5 of the body.
+4. **Over SQS, a message is at most 196401 octets** by default (it was 196608).
+5. **The SQS and NATS drivers of atoom refuse an emitter name that the queue cannot carry unchanged,** and a driver with a fixed name of that kind does not start. Check the names that you configure.
+6. **Update a server before its callers.** A server on atoom v0.47.0 or later refuses a request with a field or an enum value that it does not know (`invalid_argument`, reason `unknown_name`); before, it left it aside. That holds for a transport driver, for example, and not for the seal port. The emitter block refuses such a request as before, as `unknown_field`, and now also a number that an enum of it does not have; `codec.IgnoreUnknown` does not change that. This release adds no field to a request, so the writer, the seal host and the emitters need no order among them for it. A caller of your own that sends a name the server does not have is now refused: look for one before you update the server.
+7. **If your program opens the NATS connection of its emitter itself, add `natsgo.ReconnectBufSize(-1)`** (nats.go) to its options. Without it, a message that was handed over as the connection was lost can still be sent after the reconnect, and the driver logs one warning. With it, what your own code publishes on that connection fails at once while the connection is away, and you try it again. During a cut, a call of the emitter now answers at its deadline and not at once.
+
+### Changes
 
 - **The released images are attested:** `gh attestation verify oci://ghcr.io/truvity/audit/images/<program>:X.Y.Z -R truvity/audit` succeeds for the images of this release and later ones, not for older ones ([verify an image](docs/release.md#verify-an-image)).
 - **The texts say what an unclear answer means** ([when a call ends without an answer](docs/reference/emitters.md#when-a-call-ends-without-an-answer)): the record may be stored, now or later, so the product sends the same event again with the same message id; a fact that is counted in `lost` may be stored too. The comments of the emitter contract say it (`emitter`); nothing changes in the calls.
@@ -23,18 +48,6 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
   - **An earlier notice of atoom, GHSA-2h76-rph4-mrrm,** touches `audit-seal` 0.22.0 to 0.30.1: somebody who can write to the store of the wraps could plant keys that the seal host uses. audit 0.31.0 fixed it. An installation on one of those versions updates.
 - **A message whose sending over NATS had failed is no longer sent after the connection comes back** (atoom v0.48.0). The NATS client kept it and sent it later. The NATS driver now waits for the connection and sends again until the deadline of the call, so a short cut costs time and no message. The writer's own connection, which also carries the consumption stream, keeps nothing either.
 - **The refusal reason `importing`:** the seal host of the pseudonym key has an unfinished import of wrapped keys, so `RefusalKindOf` (Go) and `refusal_kind` (Rust) give `all_rows_wait`; a client without this version takes it as `row_waits`. The writer tries again and puts nothing into the quarantine. audit itself starts no import.
-
-### Upgrade
-
-Do the steps in this order.
-
-1. **Over DynamoDB, give `dynamodb:ConditionCheckItem` on the table of the wraps to the role of the seal host, before the update,** and to the role of `audit-seal rewrap`. `audit-seal open` writes nothing there and does not need it. The other rights stay.
-2. **Update every instance that shares a store in one go,** every replica of the seal host of an installation: do not roll them one by one. An earlier one can still write over a key.
-3. **Move atoom to v0.48.0 in the same step** if your program uses it too, and read what atoom asks of you in its releases 0.46.0 to 0.48.0. The transport port has the new call `Capabilities`, so a transport that you wrote yourself needs it. An `sqs.API` of your own (a wrapper or a fake) answers `SendMessage` with the message id and the MD5 of the body.
-4. **Over SQS, a message is at most 196401 octets** by default (it was 196608).
-5. **The SQS and NATS drivers of atoom refuse an emitter name that the queue cannot carry unchanged,** and a driver with a fixed name of that kind does not start. Check the names that you configure.
-6. **Update a server before its callers.** A server on atoom v0.47.0 or later refuses a request with a field or an enum value that it does not know (`invalid_argument`, reason `unknown_name`); before, it left it aside. That holds for a transport driver, for example, and not for the seal port. The emitter block refuses such a request as before, as `unknown_field`, and now also a number that an enum of it does not have; `codec.IgnoreUnknown` does not change that. This release adds no field to a request, so the writer, the seal host and the emitters need no order among them for it. A caller of your own that sends a name the server does not have is now refused: look for one before you update the server.
-7. **If your program opens the NATS connection of its emitter itself, add `natsgo.ReconnectBufSize(-1)`** (nats.go) to its options. Without it, a message that was handed over as the connection was lost can still be sent after the reconnect, and the driver logs one warning. With it, what your own code publishes on that connection fails at once while the connection is away, and you try it again. During a cut, a call of the emitter now answers at its deadline and not at once.
 
 ## v0.36.0 - 2027-01-02
 

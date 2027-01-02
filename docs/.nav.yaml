@@ -4,8 +4,7 @@
 # Left off the site, on purpose (they stay in the repository):
 #   decisions/ (how-it-works.md links the folder once), requirements/, plan.md, release.md,
 #   reference/reader-api.md (the reader is planned), runbooks/README.md,
-#   runbooks/rebuild-the-index.md (there is no index yet),
-#   runbooks/open-an-entry.md and runbooks/rewrap-data-keys.md (their commands come with the next release).
+#   runbooks/rebuild-the-index.md (there is no index yet).
 nav:
   - Start: README.md
   - Examples:
@@ -19,6 +18,8 @@ nav:
       - Keys and recovery: guides/keys-and-recovery.md
       - Verify a log: runbooks/verify-a-log.md
       - When a check fails: runbooks/investigate-a-failed-verification.md
+      - Open one entry: runbooks/open-an-entry.md
+      - Wrap data keys again: runbooks/rewrap-data-keys.md
       - Refused messages: runbooks/handle-quarantine.md
       - Writer or queue down: runbooks/writer-or-witness-outage.md
       - A customer leaves: guides/a-customer-leaves.md

@@ -150,8 +150,6 @@ Runs the program that holds the keys, for the callers that you name.
 
 ### audit-seal open
 
-**Comes with the next release.**
-
 Opens one entry of a log, after it stored a record of who opens it and why ([the operator's commands](../../seal/README.md#the-operators-commands)).
 
 | Flag | What it does |
@@ -165,8 +163,6 @@ Opens one entry of a log, after it stored a record of who opens it and why ([the
 | `--ticket value` | the id of the ticket (required) |
 
 ### audit-seal rewrap
-
-**Comes with the next release.**
 
 Wraps the data keys again for the recipients of the reviewed settings. Without `--yes` it only shows what would change ([the operator's commands](../../seal/README.md#the-operators-commands)).
 
@@ -196,8 +192,6 @@ Prints the public half of the wrapping key (PEM) to standard output, and its lab
 | `--kms-key value` | the KMS key of a purpose, PURPOSE=KEY (a key ID, key ARN or alias name), over its alias (repeatable) |
 
 ### audit-seal operator-catalogue
-
-**Comes with the next release.**
 
 Prints the catalogue of the project that takes the records of `open` and `rewrap`.
 

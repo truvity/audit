@@ -7,7 +7,7 @@ audit is early. This page says when to take something else, and what.
 | Your case | Take instead |
 |---|---|
 | **You must keep production records now.** The wrapped keys cannot yet be backed up and restored | Your current audit log, or object storage with a retention lock |
-| **You need to search or read records.** There is no search, and no released program opens a sealed (encrypted) record. A command with which an operator opens one entry comes with the next release | A log database or a SIEM |
+| **You need to search or read records.** There is no search. An operator can open a sealed (encrypted) record, one entry at a time, with [a command](runbooks/open-an-entry.md) that leaves a record of who did it and why | A log database or a SIEM |
 | **You need proof against the person who runs the system.** There is no outside witness yet. Whoever controls the signing key can sign a rewritten log. You notice it only from the first checkpoint (a signed state of the log) that you kept | A transparency log with outside witnesses, or a service run by a second party |
 | **You need a SIEM.** audit finds no threats and raises no incidents. Export to a SIEM is planned | A SIEM |
 | **You want application logs, metrics or traces.** | OpenTelemetry and a log store |

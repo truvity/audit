@@ -52,7 +52,7 @@ Nothing in a request names the caller, the product, the scope or the component. 
 
 ## Many callers
 
-**This section comes with the next release,** and so does everything on this page that names many callers, `RequireMessageID` or the reason `erased`.
+**This section is for 0.37.0 and later,** and so is everything on this page that names many callers, `RequireMessageID` or the reason `erased`.
 
 A host may give, instead of one `Options.Emitter`, the function `Options.EmitterFor`, which returns the emitter of the caller from the context of the call ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md), "Who calls"). Exactly one of the two is given. The host knows its caller (by a token or a peer), builds one emitter for each component at its start and returns the same one each time, because an emitter holds the counts of lost facts. `Rules` is asked first, then the function, on each of the six calls. An error of the function, or no emitter, refuses the call (`permission_denied`, reason `caller`), and the error's text reaches nobody.
 
@@ -170,4 +170,4 @@ A generated client cannot send an unknown field in every form: it never writes a
 
 ## Released and planned
 
-Released: the contract, the generated code, the handler, the loader and the kit. audit releases no program that serves the service: a Go process of yours does. Comes with the next release: many callers. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, a tool of this repository that writes the table file from a Go table, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The crate is a library; the service over the Rust emitter, for a program in Rust that runs the server inside its own process, is planned with the first program that needs it ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).
+Released: the contract, the generated code, the handler, the loader, the kit and many callers. audit releases no program that serves the service: a Go process of yours does. Planned: `audit-receiver` ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)), its thin client, a tool of this repository that writes the table file from a Go table, the way a sidecar reaches the host of the pseudonym key, and clients for languages other than Go. The crate is a library; the service over the Rust emitter, for a program in Rust that runs the server inside its own process, is planned with the first program that needs it ([0052](../decisions/0052-audit-receiver-the-service-every-product-reports-to.md)).

@@ -23,8 +23,6 @@ export default {
       'release.md',
       'runbooks/README.md',
       'runbooks/rebuild-the-index.md',
-      'runbooks/open-an-entry.md',
-      'runbooks/rewrap-data-keys.md',
       'reference/reader-api.md',
     ],
     // What a search engine shows, where the first paragraph of a page is longer than 160 characters and would be cut.

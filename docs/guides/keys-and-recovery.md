@@ -85,7 +85,7 @@ Expected: a `PUBLIC KEY` block in the file, and the key's fingerprint on standar
 
 **No released command opens a record with the recovery key.** The key lets a later restore work. Give it now, because you cannot add it to data keys that were made without it.
 
-Comes with the next release: `audit-seal rewrap`, which wraps the existing data keys again for a recovery key that you added or took away ([runbook](../runbooks/rewrap-data-keys.md)), and `audit-seal open`, which opens one record with cloud roles ([runbook](../runbooks/open-an-entry.md)).
+From 0.37.0 on there are two commands for an operator: `audit-seal rewrap` wraps the existing data keys again for a recovery key that you added or took away ([runbook](../runbooks/rewrap-data-keys.md)), and `audit-seal open` opens one record with cloud roles and the running seal host ([runbook](../runbooks/open-an-entry.md)).
 
 A recovery key that you remove from the list stays on the data keys made while it was listed.
 

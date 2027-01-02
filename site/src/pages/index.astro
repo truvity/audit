@@ -12,7 +12,7 @@ import { drawing, inlineSvg } from '../../family/scripts/lib/svg.mjs';
 import LogPicture from '../components/LogPicture.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const release = 'https://github.com/truvity/audit/blob/v0.36.0/';
+const release = 'https://github.com/truvity/audit/blob/v0.37.0/';
 
 // The build runs in site/.
 const read = (path: string) => readFileSync(`${process.cwd()}/../${path}`, 'utf8');
@@ -52,7 +52,7 @@ const proofs = [
     claim: 'A record that arrives twice is stored once.',
     words: 'Queues deliver again after a fault. The writer remembers each record for 14 days and drops a repeat, so a use is not counted twice.',
     proof: 'a test delivers again after a crash, on a real NATS server.',
-    test: 'writer/internal/writerd/redelivery_test.go#L165',
+    test: 'writer/internal/writerd/redelivery_test.go#L166',
   },
   {
     claim: 'The writer cannot read what it wrote.',
@@ -69,7 +69,7 @@ const proofs = [
       { text: 'The log writer and the key holder', kind: 'released' },
       { text: 'A command that checks a log', kind: 'released' },
       { text: 'One service for products in any language', kind: 'planned' },
-      { text: 'Opening one entry, for an operator: comes with the next release', kind: 'test' },
+      { text: 'Opening one entry, for an operator', kind: 'released' },
       { text: 'Search', kind: 'planned' },
       { text: 'An outside witness that signs too', kind: 'planned' },
     ]}

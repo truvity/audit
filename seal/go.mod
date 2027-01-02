@@ -28,8 +28,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.0
 	github.com/aws/aws-sdk-go-v2/service/sqs v1.53.0
 	github.com/aws/aws-sdk-go-v2/service/sts v1.52.0
-	github.com/truvity/audit/config v0.36.0
-	github.com/truvity/audit/emitter v0.36.0
+	github.com/truvity/audit/config v0.37.0
+	github.com/truvity/audit/emitter v0.37.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0

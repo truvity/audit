@@ -18,10 +18,10 @@ The name of the log is `audit.example.com/dev/example/audit/main`. The writer of
 - `audit-writer` 0.36.0 or newer ([how to install](../guides/install.md), or the files of the [releases](https://github.com/truvity/audit/releases));
 - a copy of the repository, and the folder `docs/examples/log` as your current folder.
 
-The folder is on the `master` branch. No release holds it yet: the tag `v0.36.0` does not. So clone the repository and stay on `master`:
+The folder is in the source of 0.37.0 and later. Clone the repository at that version:
 
 ```bash
-git clone https://github.com/truvity/audit
+git clone --branch v0.37.0 https://github.com/truvity/audit
 cd audit/docs/examples/log
 ```
 

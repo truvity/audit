@@ -2,7 +2,8 @@
 # Tests of the candidate scripts on fixtures, with no build and no network (`just release-candidate-test`, part of `just check`):
 # candidate-scope.sh on a throw-away repository (the heading of CHANGELOG.md decides), build.sh, assemble.sh, check-dist.sh and the
 # context of the images on a fixture program and the archive of HEAD, check-table.sh on the tree, the evidence gate with candidate-mutants.sh
-# on a directory of made-up files, and publish.sh against a stand-in for gh. The real candidate runs the same mutants on its own bytes.
+# on a directory of made-up files, publish.sh against a stand-in for gh, and image-subjects.sh on made-up lists of images. The real
+# candidate runs the same mutants on its own bytes.
 # Copied from atoom's tools/release/test-candidate.sh, with the files of this repository.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -130,6 +131,70 @@ if out=$(pub env FAKE_IMMUTABLE=false 2>&1); then no "publish: a release that is
 if out=$(pub env FAKE_DROP=b 2>&1); then no "publish: a draft that lacks an asset passed"; else ok "publish: a draft that lacks an asset is refused"; fi
 if out=$(PATH="$bin:$PATH" GITHUB_REPOSITORY=o/r FAKE_LOG="$tmp/gh.log" FAKE_STATE="$tmp/gh.state" "$here/publish.sh" v0.2.0 "$tmp/notes.md" "$tmp/assets/a" "$tmp/dup/a" 2>&1); then no "publish: two assets of one name passed"; else ok "publish: two assets of one name are refused"; fi
 if out=$(PATH="$bin:$PATH" GITHUB_REPOSITORY=o/r FAKE_LOG="$tmp/gh.log" FAKE_STATE="$tmp/gh.state" "$here/publish.sh" 0.2.0 "$tmp/notes.md" "$tmp/assets/a" 2>&1); then no "publish: a tag without v passed"; else ok "publish: a tag that is not vX.Y.Z is refused"; fi
+
+# image-subjects.sh, on the two files that a published release holds, made as the release job makes them: only a list with the right sum and
+# exactly one image of every program of the table gives subjects to attest.
+im=$tmp/published
+sub=$tmp/subjects.txt
+hx() { printf "$1%.0s" $(seq 64); }
+reg=ghcr.io/truvity/audit/images
+l_config="$reg/audit-config:0.2.0@sha256:$(hx a)"
+l_seal="$reg/audit-seal:0.2.0@sha256:$(hx b)"
+l_writer="$reg/audit-writer:0.2.0@sha256:$(hx c)"
+sums_of_list() { (cd "$im" && echo sbom >x.image.sbom.spdx.json && sha256sum -- release-images.txt x.image.sbom.spdx.json >SHA256SUMS.images); }
+# published LINE...: the directory with these lines in release-images.txt and their true sum.
+published() { rm -rf "$im"; mkdir "$im"; printf '%s\n' "$@" >"$im/release-images.txt"; sums_of_list; }
+subjects() { "$here/image-subjects.sh" "$im" "${1:-0.2.0}" "$sub" 2>&1; }
+# refused WHAT MESSAGE [VERSION]: refused for that reason, and no subjects file left.
+refused() {
+    local out rc=0
+    out=$(subjects "${3:-0.2.0}") || rc=$?
+    if [ "$rc" = 1 ] && [ ! -e "$sub" ] && grep -q -- "$2" <<<"$out"; then ok "image-subjects: $1 is refused"
+    else no "image-subjects: $1 is not refused for '$2' (rc=$rc): $out"; fi
+}
+published "$l_writer" "$l_config" "$l_seal"
+if out=$(subjects); then ok "image-subjects: the list of a release passes"; else no "image-subjects: the list of a release is refused: $out"; fi
+expect "image-subjects: one subject for each program, the name without a tag" \
+    "$(hx a)  $reg/audit-config|$(hx b)  $reg/audit-seal|$(hx c)  $reg/audit-writer|" "$(tr '\n' '|' <"$sub")"
+published "$l_config" "$l_seal" "$l_writer"
+sed -i "s/$(hx c)/$(hx d)/" "$im/release-images.txt"
+refused "a list that was changed after its sum" "does not have the sum"
+published "$l_config" "$l_seal" "$l_writer"
+sed -i '/release-images.txt/d' "$im/SHA256SUMS.images"
+refused "a sums file that does not name the list" "exactly once"
+published "$l_config" "$l_seal" "$l_writer"
+rm "$im/SHA256SUMS.images"
+refused "a missing sums file" "SHA256SUMS.images is missing"
+published "$l_config" "$l_seal"
+refused "a list that lacks a program" "no image of audit-writer"
+published "$l_config" "$l_seal" "$l_writer" "$l_writer"
+refused "a program twice" "a second time"
+published "$l_config" "$l_seal" "$l_writer" "$reg/audit-other:0.2.0@sha256:$(hx d)"
+refused "a program that the release does not have" "names no program"
+published "$l_config" "$l_seal" "${l_writer/ghcr.io\/truvity/ghcr.io\/other}"
+refused "an image of another registry" "is not $reg/"
+published "$l_config" "$l_seal" "${l_writer/audit\/images\//audit\/images\/deeper\/}"
+refused "a name with one more path element" "is not $reg/"
+published "$l_config" "$l_seal" "${l_writer/:0.2.0/:0.1.0}"
+refused "an image of another version" "is not of version 0.2.0"
+published "$l_config" "$l_seal" "${l_writer/:0.2.0/}"
+refused "an image without a tag" "is not $reg/"
+published "$l_config" "$l_seal" "${l_writer%c}"
+refused "a short digest" "is not $reg/"
+published "$l_config" "$l_seal" "${l_writer/sha256:/sha512:}"
+refused "a digest that is not sha256" "is not $reg/"
+published "$l_config" "$l_seal" "$l_writer extra"
+refused "text after a digest" "is not $reg/"
+published "$l_config" "$l_seal" "$l_writer" ""
+refused "an empty line" "is not $reg/"
+published "$l_config" "$l_seal" "$l_writer"$'\r'
+refused "a carriage return" "not printable ASCII"
+published "$l_config" "$l_seal" "$l_writer"
+printf '%s' "$l_writer" >>"$im/release-images.txt"
+sums_of_list
+refused "a last line without a newline" "does not end with a newline"
+published "$l_config" "$l_seal" "$l_writer"
+refused "a version that is not X.Y.Z" "the version is not X.Y.Z" "v0.2.0"
 
 # build.sh, assemble.sh, check-dist.sh and images.sh context on a fixture program: the source archive of HEAD and the archives and packages
 # of the program are exactly the release; the same sources give the same bytes; a file added, a false sum, a missing file, another version

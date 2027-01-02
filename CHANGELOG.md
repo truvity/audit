@@ -6,6 +6,7 @@ One version for the whole repository ([record 0016](docs/decisions/0016-distribu
 
 ## Unreleased
 
+- **The released images are attested:** `gh attestation verify oci://ghcr.io/truvity/audit/images/<program>:X.Y.Z -R truvity/audit` succeeds for the images of this release and later ones, not for older ones ([verify an image](docs/release.md#verify-an-image)).
 - **A new Go module, `receiver`,** which the release tags as `receiver/vX.Y.Z` (record 0052). It is an internal start of `audit-receiver`: its settings and the checks at a start, its connection to the queue with the sending again, its call of the seal host for a pseudonym, the check of its action table against the project's `AuditCatalogue`, and its readiness and health port. There is no program, nothing listens and there is nothing to install.
 - **The emitter block serves many callers** (record 0052): `emitterblock.Options.EmitterFor` returns the emitter of the caller, in place of `Options.Emitter`. A call with none is refused (reason `caller`). With it, an action of another component's row and a stored message of another component, product or scope are refused (reason `rule`), through `Emitter.CheckOwnAction` and `Emitter.SendOwnMessage`.
 - **A host may require a message id for a use:** `Options.RequireMessageID` refuses a call with a usage part and no `message_id`, `BuildMessage` included.

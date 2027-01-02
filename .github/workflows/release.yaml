@@ -5,22 +5,23 @@
 # trigger. Copied from atoom's release.yaml: besides the libraries, the programs of tools/release/binaries.tsv (audit-config, audit-seal,
 # audit-writer) are released as tarballs, .deb and .rpm packages and OCI images (records 0016 and 0020).
 #
-# Five jobs. `gate` refuses a tag that is not a release tag, a commit that is not on master or whose run of check.yaml on master is not
+# Six jobs. `gate` refuses a tag that is not a release tag, a commit that is not on master or whose run of check.yaml on master is not
 # green, and finds the run of the candidate (candidate.yaml) that built and smoked this commit (tools/release/candidate-run.sh). `tag-modules`
 # makes the tag of every Go library on the commit of the root tag, annotated and unsigned, and pushes them together, with an installation token of
 # the release App (the only identity that the tag rulesets let create them, besides the break-glass teams; see the job), and then checks that the set
 # is whole (tools/release/verify-tags.sh). `consume` proves that the libraries can be consumed: `go get` of every Go module through the public proxy
 # and a smoke Rust crate against the git tag. `attest` makes a provenance attestation of the files of the candidate (GitHub artifact attestations,
-# keyless): it is the one job with an id-token for that, and it holds no other write permission. `release` has the only write permission over
+# keyless): it holds an id-token for that, and no write permission over contents or packages. `release` has the only write permission over
 # contents and packages, builds nothing, holds every file to the evidence of the candidate (tools/release/check-dist.sh, evidence.sh verify), pushes
 # the images (the executables of the tarballs, byte for byte, in a distroless base; tools/release/images.sh) to ghcr.io/truvity/audit/images/<program>:X.Y.Z,
 # checks that every image can be pulled with no credential, makes the SBOMs of the images, publishes the GitHub release as a draft first with every
 # asset, makes it public only when its checks pass, and then checks that the published release is immutable (tools/release/publish.sh; fails the job
-# if it is not).
+# if it is not). `attest-images` makes a provenance attestation of every image of the published release, by its digest, with an id-token and no
+# write permission over contents or packages (tools/release/image-subjects.sh checks the digests first).
 #
-# Nothing is signed here (the tags are annotated and unsigned, record 0036; artifact signing waits, as in atoom). What carries trust: the tag
-# rulesets, which let only the release App, and the break-glass teams, create a tag and let nobody update or delete one; the GitHub attestation of
-# the files; SHA256SUMS and a .sha256 beside every archive and package, an SPDX SBOM beside every tarball of a program and for every image, the
+# No key signs anything here: the tags are annotated and unsigned (record 0036), and the only signatures are the keyless ones of GitHub's
+# attestations. What carries trust: the tag rulesets, which let only the release App, and the break-glass teams, create a tag and let nobody
+# update or delete one; the GitHub attestations of the files and of the images; SHA256SUMS and a .sha256 beside every archive and package, an SPDX SBOM beside every tarball of a program and for every image, the
 # BuildKit provenance of every image, and release-images.txt with the digest of every image.
 #
 # Prerequisites (docs/release.md): tag rulesets on `v*` and `*/v*` that let only the release App, and the three teams of the break-glass way,
@@ -279,3 +280,36 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: tools/release/publish.sh "$TAG" notes.md dist/release/* dist/images-release/*
+
+  # The provenance attestation of every image, by its digest, after the release is published: `gh attestation verify oci://<image>:X.Y.Z`
+  # then succeeds (docs/release.md, "Verify an image"). The digests are the ones of the published release-images.txt, held to its sum and to
+  # the exact list of programs (tools/release/image-subjects.sh) before anything is signed. It is a job of its own so that the job that can
+  # write contents and packages gets no id-token: this one holds the id-token and the right to attest, and no write right over either. The
+  # attestation stays at GitHub and is not pushed to the registry. If it fails, the release is out without signed images; run this job again.
+  attest-images:
+    name: attest-images (provenance of the images of the release)
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: The digests of the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern release-images.txt --pattern SHA256SUMS.images --dir dist/published
+          tools/release/image-subjects.sh dist/published "${TAG#v}" dist/image-subjects.txt
+      # One attestation with a subject for each image: the action reads names and digests from a checksums file.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/image-subjects.txt
+          push-to-registry: false

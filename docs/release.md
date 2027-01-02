@@ -66,6 +66,8 @@ gh attestation verify oci://ghcr.io/truvity/audit/images/audit-writer:X.Y.Z -R t
 
 The same holds for `audit-config` and `audit-seal`. The digest is that of the multi-architecture manifest, the one in `release-images.txt` of the release, not that of the manifest of one platform. The attestation is kept by GitHub, not in the registry: a copy of the image in another registry is verified by the same command against the same digest.
 
+**What it says:** the release workflow of this repository published this digest under this tag and commit. It does not say that the same run built the image: a run that is repeated keeps an image that an earlier run of the same release pushed.
+
 The job `attest-images` runs after the release is published. If it fails, **the release is out without signed images**: run that one job again (Actions page, "Re-run failed jobs"). It reads the published release, so nothing is built or pushed again. It runs the workflow and the scripts of the tagged commit; if the fault is in those, the repair is the next patch version.
 
 ## The rehearsals

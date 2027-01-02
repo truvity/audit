@@ -1,6 +1,8 @@
 // Package queue is audit-receiver's side of the queue (record 0052, "The service"): the connection to NATS, which is tried again for
 // ever, and atoom's transport/nats driver on it, behind a wrapper that sends a message again when its answer may be lost. The answer
-// means that the stream holds the message. The package knows nothing of the table, the callers or the pseudonyms.
+// means that the stream holds the message. The client keeps nothing to send later: what is published while the connection is down is
+// refused, so that a call answered as failed then is not sent afterwards. A message already written to the connection when it was lost
+// can still be stored although its call failed. The package knows nothing of the table, the callers or the pseudonyms.
 package queue
 
 import (
@@ -103,6 +105,9 @@ func (q *Queue) options(o Options) []natsgo.Option {
 		natsgo.IgnoreAuthErrorAbort(),
 		natsgo.RetryOnFailedConnect(true),
 		natsgo.CustomReconnectDelay(q.delay),
+		// nats.go by default keeps 8 MB of what is published while the connection is down and sends it at the next connect, also when
+		// the caller was told long ago that the call failed. Any negative size refuses such a publish; the repeater sends again.
+		natsgo.ReconnectBufSize(-1),
 		natsgo.PingInterval(pingInterval),
 		natsgo.MaxPingsOutstanding(pingsOutstanding),
 		natsgo.ConnectHandler(func(*natsgo.Conn) { q.connected() }),
@@ -205,7 +210,7 @@ func (q *Queue) Client(stream, subject, sender string) (transportv1alpha1connect
 	q.stops = append(q.stops, stop)
 	q.mu.Unlock()
 	next := transportv1alpha1connect.NewTransportServiceClient(hc, "http://transport", call.ClientOptions()...)
-	return &repeater{TransportServiceClient: next, renewal: q.renewal}, nil
+	return &repeater{TransportServiceClient: next, renewal: q.renewal, up: q.Connected}, nil
 }
 
 // Close closes the connection, after what is in its buffer was written.

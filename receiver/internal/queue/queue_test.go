@@ -110,6 +110,28 @@ func TestACutLongerThanTheLimitIsNoAnswer(t *testing.T) {
 	}
 }
 
+// A call that was answered as failed while the queue was cut is not sent afterwards by the NATS client.
+func TestACallThatFailedInACutIsNotSentLater(t *testing.T) {
+	srv := plainServer(t)
+	s := makeStream(t, "nats://"+srv.Addr().String())
+	p := newProxy(t, srv.Addr().String())
+	q, c := connectQueue(t, Options{URL: p.url()})
+	if err := result(t, start(c, "first", limit)); err != nil {
+		t.Fatal(err)
+	}
+	p.cut()
+	await(t, "the cut to be seen", func() bool { return !q.Connected() })
+	noAnswer(t, result(t, start(c, "failed", time.Second)))
+	p.heal()
+	// What the client kept would be written before this call, on the same connection.
+	if err := result(t, start(c, "after", limit)); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.stored(t); n != 2 {
+		t.Errorf("%d messages stored, want 2: the first and the one after the cut", n)
+	}
+}
+
 // A queue that is not there at the start does not fail it, and a call that waits goes through when the queue comes.
 func TestTheQueueMayComeAfterTheStart(t *testing.T) {
 	srv := plainServer(t)
@@ -126,8 +148,8 @@ func TestTheQueueMayComeAfterTheStart(t *testing.T) {
 	if err := result(t, done); err != nil {
 		t.Fatal(err)
 	}
-	if n := s.stored(t); n < 1 || n > 2 {
-		t.Errorf("%d messages stored", n)
+	if n := s.stored(t); n != 1 {
+		t.Errorf("%d messages stored, want 1: not the one that failed before the queue came", n)
 	}
 }
 

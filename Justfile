@@ -115,6 +115,16 @@ shell-lint:
 workflow-lint:
     actionlint
 
+# The website from docs/ into dist/site (site/family/README.md): the scripts' tests, the build, the checks of the built pages.
+site:
+    cd site && npm ci --ignore-scripts --no-audit --no-fund
+    cd site && npm test
+    cd site && ASTRO_TELEMETRY_DISABLED=1 npm run build
+
+# The built pages in a real browser (Chrome: CHROME_PATH, else /usr/bin/google-chrome). Run `just site` first.
+site-browser-check:
+    cd site && node family/scripts/check-browser.mjs
+
 # The release (docs/release.md, record 0036). The maintainer chooses X.Y.Z, runs `release-prepare` on a branch, commits it and opens the PR, titled
 # exactly `chore: release vX.Y.Z` (release-prepare prints that title). After the rebase merge the release bot cuts the tag
 # (.github/workflows/auto-release.yaml) once the checks of the merge commit, the candidate (.github/workflows/candidate.yaml) among them, are green,

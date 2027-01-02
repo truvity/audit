@@ -1,0 +1,100 @@
+/* Starlight on the family tokens. Calm: the strong colour is the top edge, links and the current place. */
+:root {
+  --sl-font: var(--ui-font-sans);
+  --sl-font-mono: var(--ui-font-mono);
+  --sl-content-width: 44rem;
+  --sl-menu-button-size: 5rem;
+}
+:root,
+:root[data-theme='light'],
+:root[data-theme='dark'] {
+  --sl-color-accent: var(--ui-color-accent);
+  --sl-color-accent-high: var(--ui-color-accent);
+  --sl-color-accent-low: var(--ui-color-tint);
+  --sl-color-text-accent: var(--ui-color-accent);
+  --sl-color-text: var(--ui-color-text);
+  --sl-color-white: var(--ui-color-text);
+  --sl-color-black: var(--ui-color-canvas);
+  --sl-color-gray-2: var(--ui-color-text);
+  --sl-color-gray-3: var(--ui-color-text-muted);
+  --sl-color-bg: var(--ui-color-canvas);
+  --sl-color-bg-nav: var(--ui-color-canvas);
+  --sl-color-bg-sidebar: var(--ui-color-canvas);
+  --sl-color-bg-inline-code: var(--ui-color-surface);
+  --sl-color-hairline: var(--ui-color-border);
+  --sl-color-hairline-light: var(--ui-color-border);
+  --sl-color-hairline-shade: var(--ui-color-border);
+}
+:focus-visible {
+  outline: var(--ui-size-focus) solid var(--ui-color-focus);
+  outline-offset: 2px;
+}
+
+.fam-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-size-target);
+  font-family: var(--ui-font-mono);
+  font-weight: 700;
+  font-size: var(--ui-text-xl);
+  color: var(--ui-color-text);
+  text-decoration: none;
+}
+.fam-sign { flex: none; }
+.fam-sign-session { color: var(--fam-session); }
+.fam-sign-audit { color: var(--fam-audit); }
+.fam-sign-quota { color: var(--fam-quota); }
+.fam-sign-atoom { color: var(--ui-color-text); }
+
+header.header { border-top: 6px solid var(--ui-color-side); }
+
+/* the one "Menu" button of a narrow screen */
+.fam-menu-button {
+  position: fixed;
+  top: calc((var(--sl-nav-height) - var(--ui-size-target)) / 2 + 3px);
+  inset-inline-end: var(--sl-nav-pad-x);
+  z-index: var(--sl-z-index-navbar);
+  width: var(--sl-menu-button-size);
+  height: var(--ui-size-target);
+  border: 1px solid var(--ui-color-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-color-canvas);
+  color: var(--ui-color-text);
+  font: 600 var(--ui-text-md) var(--ui-font-sans);
+  cursor: pointer;
+}
+.fam-menu-button:has(~ :popover-open) { background: var(--ui-color-surface); }
+@media (min-width: 50rem) { .fam-menu-button { display: none; } }
+
+.sl-markdown-content :is(h2, h3) {
+  font-family: var(--ui-font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+nav.sidebar a[aria-current='page'],
+nav.sidebar a[aria-current='page']:hover {
+  background: var(--ui-color-side);
+  color: var(--ui-color-on-side);
+}
+nav.sidebar a[aria-current='page']:focus-visible { outline-offset: 2px; }
+
+/* An ordinary note is neutral. Strong colour stays for a caution or a danger. */
+.starlight-aside--note,
+.starlight-aside--tip {
+  --sl-color-asides-border: var(--ui-color-border-strong);
+  --sl-color-asides-text-accent: var(--ui-color-text);
+  background: var(--ui-color-surface);
+  border-radius: 0 var(--ui-radius-md) var(--ui-radius-md) 0;
+}
+.starlight-aside--note code,
+.starlight-aside--tip code { background: var(--ui-color-canvas); }
+
+/* A table scrolls in its own box, never the page. */
+.sl-markdown-content table { font-size: var(--ui-text-sm); }
+/* A word in a cell does not break in the middle: the table gets wider and its box scrolls instead. */
+.sl-markdown-content table, .sl-markdown-content table * { overflow-wrap: normal; word-break: normal; }
+
+/* the key hint is not part of the search button's name */
+site-search button kbd { display: none !important; }

@@ -1,0 +1,40 @@
+---
+// A page's title keeps the id that the heading has on GitHub and had on the site before, not Starlight's "_top". The list of
+// contents still leads to "_top", so that stays as a mark above it. Every page with a title also gets the diagram script here.
+import { slug } from 'github-slugger';
+
+const { title } = Astro.locals.starlightRoute.entry.data;
+---
+
+<span id="_top"></span>
+<h1 id={slug(title)}>{title}</h1>
+
+<script>
+  import '../scripts/diagrams.client.js';
+</script>
+
+<style>
+  h1 {
+    margin-top: 1rem;
+    font-family: var(--ui-font-display);
+    font-size: clamp(2rem, 5vw, 2.75rem);
+    line-height: var(--sl-line-height-headings);
+    letter-spacing: -0.015em;
+    font-weight: 800;
+    color: var(--ui-color-text);
+    overflow-wrap: anywhere;
+  }
+</style>
+
+<style is:global>
+  /* The box of a wide table (scripts/lib/scroll.mjs): the box scrolls, and the table in it stays a table. */
+  .fam-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .sl-markdown-content .fam-scroll > table {
+    display: table;
+    overflow: visible;
+    margin: 0;
+  }
+</style>

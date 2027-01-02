@@ -1,0 +1,6 @@
+---
+// A box of code that scrolls by keyboard, with the name a screen reader says for it.
+interface Props { label: string; text: string }
+const { label, text } = Astro.props;
+---
+<pre class="fam-code" tabindex="0" role="region" aria-label={label}><code>{text}</code></pre>

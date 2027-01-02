@@ -14,7 +14,8 @@
     "golangci-lint": "2.15.0",
     "govulncheck": "1.9.0",
     "syft": "1.55.0",
-    "nfpm": "2.48.0"
+    "nfpm": "2.48.0",
+    "nodejs": "24.11.1"
   },
   "env": {
     "RUSTUP_AUTO_INSTALL": "0"

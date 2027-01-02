@@ -1,0 +1,52 @@
+---
+// A front page made of every part of the family, with made-up words. check-family.mjs builds it for the sister projects;
+// it is no page of a site. A project's own front page (src/pages/index.astro) starts from it.
+import FrontPage from '../../family/components/FrontPage.astro';
+import FrontHero from '../../family/components/FrontHero.astro';
+import Split from '../../family/components/Split.astro';
+import Proofs from '../../family/components/Proofs.astro';
+import Fit from '../../family/components/Fit.astro';
+import Example from '../../family/components/Example.astro';
+import Code from '../../family/components/Code.astro';
+import Where from '../../family/components/Where.astro';
+import FrontFooter from '../../family/components/FrontFooter.astro';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+<FrontPage>
+  <FrontHero shapes={[{ text: 'The first shape', kind: 'released' }, { text: 'The second shape', kind: 'test' }, { text: 'The third shape', kind: 'planned' }]}>
+    <p>Two or three sentences that say what it does.</p>
+  </FrontHero>
+  <Split open="The open side says one thing." full="The full side keeps the rest.">
+    <svg slot="wide" viewBox="0 0 1152 200" role="img" aria-label="The open side asks the full side.">
+      <rect x="392" y="0" width="508" height="200" class="f-side" />
+      <rect x="2" y="40" width="196" height="100" rx="16" class="o-ink" />
+      <text x="100" y="96" class="t-ink t-b" text-anchor="middle">Open</text>
+      <line x1="200" y1="90" x2="380" y2="90" class="l-ink w" />
+      <rect x="480" y="40" width="300" height="100" rx="16" class="f-paper" />
+      <text x="630" y="102" class="t-side t-big" text-anchor="middle">Full</text>
+    </svg>
+    <svg slot="tall" viewBox="0 0 342 240" role="img" aria-label="The open side asks the full side.">
+      <rect x="1" y="2" width="340" height="80" rx="14" class="o-ink" />
+      <text x="171" y="48" class="t-ink t-b" text-anchor="middle">Open</text>
+      <rect x="0" y="100" width="342" height="140" class="f-side" />
+      <rect x="40" y="124" width="262" height="92" rx="14" class="f-paper" />
+      <text x="171" y="185" class="t-side t-big" text-anchor="middle">Full</text>
+    </svg>
+    What the drawing does not show.
+  </Split>
+  <Proofs title="Three things you can rely on" items={[{ claim: 'The first claim.', proof: 'a test.' }, { claim: 'The second claim.', proof: 'a test.' }, { claim: 'The third claim.', proof: 'a test.' }]}>
+    <p>A sentence after them.</p>
+  </Proofs>
+  <Fit>
+    <ul slot="yes"><li>The first reason, with <code>a-setting</code>.</li></ul>
+    <ul slot="no"><li>The first reason against.</li></ul>
+    <p slot="after">Or <a href={base}>something else</a>.</p>
+  </Fit>
+  <Example install={{ label: 'Install', href: base }} more={{ label: 'More examples', href: base }}>
+    <p>What goes in, and what comes out.</p>
+    <Code slot="in" label="What goes in" text={'key: value\n'} />
+    <Code slot="out" label="What comes out" text={'answer: yes, with a line that is long enough to scroll sideways in its own box on a narrow screen of a phone\n'} />
+  </Example>
+  <Where><p>A closing sentence.</p></Where>
+  <FrontFooter written="written in Go, under the MIT licence"><p>One more sentence.</p></FrontFooter>
+</FrontPage>

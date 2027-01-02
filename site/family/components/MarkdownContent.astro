@@ -1,0 +1,7 @@
+---
+// On the front page Starlight's rules for running text must not move the parts of the page.
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+import { isFront } from '../front.mjs';
+const front = isFront(Astro.locals.starlightRoute);
+---
+{front ? <div class="fam-front"><slot /></div> : <Default><slot /></Default>}

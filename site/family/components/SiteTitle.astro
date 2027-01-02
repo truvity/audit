@@ -1,0 +1,6 @@
+---
+import site from 'virtual:family/site';
+import Sign from './Sign.astro';
+const { siteTitleHref } = Astro.locals.starlightRoute;
+---
+<a href={siteTitleHref} class="fam-wordmark"><Sign sign={site.project.sign} size={26} /><span translate="no">{site.project.name}</span></a>

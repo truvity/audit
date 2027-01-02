@@ -1,0 +1,25 @@
+---
+// Starlight's header everywhere: the same search, source link and light/dark/system switch. The front page has no side
+// menu on a wide screen, so there the same menu stands in a row under it.
+import Default from '@astrojs/starlight/components/Header.astro';
+import { isFront } from '../front.mjs';
+
+const { sidebar } = Astro.locals.starlightRoute;
+const front = isFront(Astro.locals.starlightRoute);
+// A group is shown by its label and leads to its first page.
+const first = (item: (typeof sidebar)[number]): { href: string; current: boolean } | undefined =>
+  item.type === 'link' ? { href: item.href, current: item.isCurrent } : first(item.entries[0]);
+const menu = front ? sidebar.map((item) => ({ label: item.label, ...first(item)! })) : [];
+---
+{front ? (
+  <div class="fam-front-header">
+    <div class="fam-front-top"><Default /></div>
+    <nav class="fam-menu" aria-label="Main">
+      <ul>
+        {menu.map((item) => (<li><a href={item.href} aria-current={item.current ? 'page' : undefined}>{item.label}</a></li>))}
+      </ul>
+    </nav>
+  </div>
+) : (
+  <Default />
+)}

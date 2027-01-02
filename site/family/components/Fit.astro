@@ -1,0 +1,13 @@
+---
+// (5) is it for you. Slots: yes, no (lists), after.
+interface Props { title?: string; noId?: string }
+const { title = 'Is it for you?', noId } = Astro.props;
+---
+<section class="fam-wrap fam-section">
+  <h2 class="fam-title">{title}</h2>
+  <div class="fam-fit">
+    <div class="fam-yes"><h3>Yes, when</h3><slot name="yes" /></div>
+    <div class="fam-no" id={noId}><h3>No, when</h3><slot name="no" /></div>
+  </div>
+  <div class="fam-after"><slot name="after" /></div>
+</section>

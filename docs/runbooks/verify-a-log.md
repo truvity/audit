@@ -124,6 +124,12 @@ The key ID is the first four octets of the SHA-256 of the DER `SubjectPublicKeyI
 
    To investigate: stop and follow [Investigate a failed verification](investigate-a-failed-verification.md). Do not repair anything. A line without `refused:` and with exit status 1 is a failure to read, such as a directory that is not there.
 
+## What `ok` does not tell
+
+- **That the copy is the newest state.** A log that was cut back to an older checkpoint verifies, because that state was signed too. Compare the number of entries with the line of an earlier run, and with the records you expect. Witnesses are the planned answer.
+- **That every older file is there and unchanged.** The command reads the tiles and bundles that the newest checkpoint needs. Smaller partial ones of earlier batches are not read, and a `checkpoints/<size>` that was removed only makes the number of checkpoints smaller.
+- **That a record can be opened.** Nothing is opened here.
+
 ## Afterwards
 
 - Keep the line of a good run with the date. A later run of the same log must show at least as many entries.

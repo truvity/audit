@@ -78,7 +78,7 @@ A refusal is a Connect error with the `atoom.common.v1alpha1.Refusal` detail: a 
 
 | Code | Reason | When |
 |---|---|---|
-| `invalid_argument` | `unknown_field` | the request holds, at any depth, a field that the serving process does not know, or in JSON a word that an enum of it does not have. The path names the nearest declared parent, such as `event` or `event.usage.uses[1]`, is empty at the top of the request, and ends with `*` for what is in a value of a map. It never holds the unknown name or number. It comes before the host's rules, and nothing is sent or counted |
+| `invalid_argument` | `unknown_field` | the request holds, at any depth, a field that the serving process does not know, or a word or number that an enum of it does not have. The path names the nearest declared parent, such as `event` or `event.usage.uses[1]`, is empty at the top of the request, and ends with `*` for what is in a value of a map. It never holds the unknown name or number. It comes before the host's rules, and nothing is sent or counted |
 | `permission_denied` | `rule` | the host's rules refused the call, or, with [many callers](#many-callers), what it carries is not the caller's own |
 | `permission_denied` | `caller` | with [many callers](#many-callers), there is no emitter for the caller |
 | `failed_precondition` | `message_id` | with `RequireMessageID`, a usage part comes without a `message_id` |

@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"atoom.id/common/call"
 	"atoom.id/common/codec"
 	"atoom.id/common/observe"
 	"atoom.id/common/refusal"
@@ -329,6 +330,31 @@ func TestAHostCannotTurnTheRefusalOff(t *testing.T) {
 	defer stop()
 	err := sendJSON(hc, baseURL, "json", emitterv1alpha1connect.EmitterServiceEmitRequiredProcedure, `{"`+strangeName+`":1}`)
 	wantUnknown(t, err, "")
+	nothingHappened(t, sink, asked)
+
+	// atoom's switch leaves unknown names aside on other services; not here, and a request that holds none is still served.
+	lenient, stopLenient := socket.InProcess(b.Handler(codec.IgnoreUnknown()))
+	defer stopLenient()
+	c := emitterv1alpha1connect.NewEmitterServiceClient(lenient, baseURL, call.ClientOptions()...)
+	strange := &pb.EmitRequiredRequest{Event: known()}
+	strange.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, strangeNumber, protowire.VarintType), 1))
+	_, err = c.EmitRequired(context.Background(), connect.NewRequest(strange))
+	wantUnknown(t, err, "")
+	nothingHappened(t, sink, asked)
+	if _, err := c.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: known()})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An enum number that the enum does not have is refused as an unknown field is, and not with atoom's reason.
+func TestAnUnknownEnumNumberIsRefused(t *testing.T) {
+	b, sink, asked := counted(t)
+	c, stop := b.InProcess()
+	defer stop()
+	ev := known()
+	ev.Status = pb.Status(99)
+	_, err := c.EmitRequired(context.Background(), connect.NewRequest(&pb.EmitRequiredRequest{Event: ev}))
+	wantUnknown(t, err, "event")
 	nothingHappened(t, sink, asked)
 }
 

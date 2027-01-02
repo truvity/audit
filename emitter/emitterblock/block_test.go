@@ -120,7 +120,7 @@ func TestABlockWithoutAKeyHostTakesAReadyPseudonym(t *testing.T) {
 // verifies: REQ-AUDIT-354
 func TestKitFailsAServiceThatDropsJSONNames(t *testing.T) {
 	b, sink := kitBlock(t, conformance.Rules())
-	opts := codec.HandlerOptions(connect.WithInterceptors(emitterblock.RefuseUnknown()))
+	opts := codec.HandlerOptions(codec.IgnoreUnknown(), connect.WithInterceptors(emitterblock.RefuseUnknown()...))
 	hc, stop := socket.InProcess(emitterv1alpha1connect.NewEmitterServiceHandler(b, opts...))
 	defer stop()
 	client := emitterv1alpha1connect.NewEmitterServiceClient(hc, "http://audit-emitter", call.ClientOptions()...)

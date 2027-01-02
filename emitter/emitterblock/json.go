@@ -15,8 +15,9 @@ import (
 
 // jsonCodecs are the block's JSON codecs, one under each name connect-go answers JSON with. They come after every other option of the
 // handler, so that they are the ones in use.
-func jsonCodecs() []connect.HandlerOption {
+func codecs() []connect.HandlerOption {
 	return []connect.HandlerOption{
+		connect.WithCodec(binaryCodec{}),
 		connect.WithCodec(jsonCodec{"json"}),
 		connect.WithCodec(jsonCodec{"json; charset=utf-8"}),
 	}
@@ -145,3 +146,39 @@ func invalid(err error) error {
 }
 
 func notProto(message any) error { return fmt.Errorf("%T doesn't implement proto.Message", message) }
+
+// binaryCodec is the binary codec of connect-go, which does not export it. It is registered after the host's options, so that a codec
+// of theirs, such as the one of codec.IgnoreUnknown, which writes a note of its own into the unknown fields, does not replace it.
+type binaryCodec struct{}
+
+func (binaryCodec) Name() string   { return "proto" }
+func (binaryCodec) IsBinary() bool { return true }
+
+func (c binaryCodec) Marshal(message any) ([]byte, error) { return c.MarshalAppend(nil, message) }
+
+func (binaryCodec) MarshalAppend(dst []byte, message any) ([]byte, error) {
+	m, ok := message.(proto.Message)
+	if !ok {
+		return nil, notProto(message)
+	}
+	return proto.MarshalOptions{}.MarshalAppend(dst, m)
+}
+
+func (binaryCodec) MarshalStable(message any) ([]byte, error) {
+	m, ok := message.(proto.Message)
+	if !ok {
+		return nil, notProto(message)
+	}
+	return proto.MarshalOptions{Deterministic: true}.Marshal(m)
+}
+
+func (binaryCodec) Unmarshal(data []byte, message any) error {
+	m, ok := message.(proto.Message)
+	if !ok {
+		return notProto(message)
+	}
+	if err := proto.Unmarshal(data, m); err != nil {
+		return fmt.Errorf("unmarshal into %T: %w", message, invalid(err))
+	}
+	return nil
+}

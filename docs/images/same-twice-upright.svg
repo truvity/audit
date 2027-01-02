@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="dg-same-twice-upright" viewBox="0 0 360 940" width="360" height="940" role="img" aria-labelledby="dg-same-twice-upright-title">
+<title id="dg-same-twice-upright-title">The same message comes twice</title>
+<style data-standalone>
+#dg-same-twice-upright{color-scheme:light dark}
+#dg-same-twice-upright{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
+@media (prefers-color-scheme:dark){
+#dg-same-twice-upright{--dg-page:#19171c;--dg-text:#f3f0f6;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#1a3a94;--dg-strong-text:#ffffff;--dg-neighbour:#e0a800;--dg-neighbour-text:#17141a;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c;}
+}
+</style>
+<style>
+#dg-same-twice-upright text{fill:var(--dg-text);font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-same-twice-upright .dg-h{font-weight:800;font-size:16px}
+#dg-same-twice-upright .dg-l{font-size:13px}
+#dg-same-twice-upright .dg-bg{fill:var(--dg-page)}
+#dg-same-twice-upright .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
+#dg-same-twice-upright .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-same-twice-upright .dg-strong{fill:var(--dg-strong)}
+#dg-same-twice-upright .dg-neighbour{fill:var(--dg-neighbour)}
+#dg-same-twice-upright .dg-driver{fill:var(--dg-driver)}
+#dg-same-twice-upright .dg-on-strong{fill:var(--dg-strong-text)}
+#dg-same-twice-upright .dg-on-neighbour{fill:var(--dg-neighbour-text)}
+#dg-same-twice-upright .dg-on-driver{fill:var(--dg-driver-text)}
+#dg-same-twice-upright .dg-e{fill:none;stroke:var(--dg-line);stroke-width:2}
+#dg-same-twice-upright .dg-e.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-same-twice-upright .dg-head{fill:var(--dg-line)}
+#dg-same-twice-upright .dg-head.dg-dash{fill:var(--dg-planned-line)}
+#dg-same-twice-upright .dg-hot .dg-e{stroke-width:4.5}
+#dg-same-twice-upright .dg-dim{opacity:0.7}
+#dg-same-twice-upright .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
+#dg-same-twice-upright .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:13px;text-anchor:middle}
+</style>
+<rect class="dg-bg" y="0" width="360" height="940"/>
+<g class="dg-dim"><path class="dg-e dg-dash" d="M260 155V196"/><path class="dg-head dg-dash" d="M260 196L254 185L266 185Z"/><text x="284" y="182" class="dg-l">report</text></g>
+<g class="dg-dim"><path class="dg-e dg-dash" d="M230 300V340H120V386"/><path class="dg-head dg-dash" d="M120 386L114 375L126 375Z"/><text x="242" y="330" class="dg-l">send</text></g>
+<g class="dg-dim"><path class="dg-e" d="M160 625H196"/><path class="dg-head" d="M196 625L185 619L185 631Z"/><path class="dg-head" d="M160 625L171 631L171 619Z"/></g>
+<g class="dg-dim"><path class="dg-e" d="M275 670V706"/><path class="dg-head" d="M275 706L269 695L281 695Z"/><path class="dg-head" d="M275 670L281 681L269 681Z"/></g>
+<g class="dg-dim"><path class="dg-e" d="M160 100H165V555H275V576"/><path class="dg-head" d="M275 576L269 565L281 565Z"/></g>
+<g class="dg-dim"><path class="dg-e" d="M320 300V576"/><path class="dg-head" d="M320 576L314 565L326 565Z"/><text x="232" y="470" class="dg-l">hide a name</text></g>
+<g class="dg-hot"><path class="dg-e" d="M80 155V386"/><path class="dg-head" d="M80 386L74 375L86 375Z"/><text x="92" y="284" class="dg-l">send</text></g>
+<g class="dg-hot"><path class="dg-e" d="M80 530V576"/><path class="dg-head" d="M80 576L74 565L86 565Z"/><text x="102" y="558" class="dg-l">take</text></g>
+<g class="dg-hot"><path class="dg-e" d="M80 730V776"/><path class="dg-head" d="M80 776L74 765L86 765Z"/><text x="102" y="758" class="dg-l">write</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="30" width="150" height="125"/><text x="22" y="57" class="dg-h">Product in</text><text x="22" y="77" class="dg-h">Go or Rust</text><rect class="dg-strong" x="20" y="86" width="130" height="26"/><text x="27" y="104" class="dg-l dg-on-strong">audit library</text><rect class="dg-driver" x="20" y="117" width="130" height="26"/><text x="27" y="135" class="dg-l dg-on-driver">driver: NATS</text></g>
+<g class="dg-dim"><rect class="dg-box" x="170" y="30" width="180" height="125"/><text x="182" y="57" class="dg-h">Product</text><rect class="dg-strong" x="180" y="66" width="160" height="26"/><text x="187" y="84" class="dg-l dg-on-strong">small client: planned</text><text x="182" y="110">its own database:</text><text x="182" y="130">uses not sent yet</text></g>
+<g class="dg-dim"><rect class="dg-box" x="185" y="830" width="165" height="90"/><text x="197" y="857" class="dg-h">A person</text><text x="197" y="879">repairs a late use</text><text x="197" y="899">through the product</text></g>
+<g class="dg-dim"><rect class="dg-box dg-dash" x="170" y="200" width="180" height="100"/><rect class="dg-strong" x="172" y="202" width="176" height="96"/><text x="182" y="227" class="dg-h dg-on-strong">audit-receiver</text><text x="182" y="249" class="dg-on-strong">planned: checks</text><text x="182" y="269" class="dg-on-strong">who calls, builds</text><text x="182" y="289" class="dg-on-strong">the record</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="390" width="140" height="140"/><text x="22" y="417" class="dg-h">Queue</text><text x="22" y="439">NATS</text><text x="22" y="459">keeps each</text><text x="22" y="479">message until</text><text x="22" y="499">the writer</text><text x="22" y="519">says done</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="580" width="150" height="150"/><rect class="dg-strong" x="12" y="582" width="146" height="146"/><text x="22" y="607" class="dg-h dg-on-strong">audit-writer</text><text x="22" y="629" class="dg-on-strong">checks,</text><text x="22" y="649" class="dg-on-strong">drops repeats</text><rect class="dg-driver" x="20" y="656" width="130" height="26"/><text x="27" y="674" class="dg-l dg-on-driver">queue, store</text><rect class="dg-driver" x="20" y="687" width="130" height="26"/><text x="27" y="705" class="dg-l dg-on-driver">bucket: S3</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="780" width="150" height="145"/><text x="22" y="807" class="dg-h">Log (bucket)</text><text x="22" y="829">usage log</text><text x="22" y="849">audit log</text><text x="22" y="869">signed points</text><text x="22" y="889">quarantine</text><text x="22" y="909">writer&#x27;s state</text></g>
+<g class="dg-dim"><rect class="dg-box" x="200" y="580" width="150" height="90"/><rect class="dg-strong" x="202" y="582" width="146" height="86"/><text x="212" y="607" class="dg-h dg-on-strong">audit-seal</text><text x="212" y="629" class="dg-on-strong">seals, signs,</text><text x="212" y="649" class="dg-on-strong">pseudonyms</text></g>
+<g class="dg-dim"><rect class="dg-box" x="200" y="710" width="150" height="70"/><text x="212" y="737" class="dg-h">Keys</text><text x="212" y="759">AWS KMS</text></g>
+<g class="dg-bd" transform="translate(146 30)"><circle r="13"/><text y="5">1</text></g>
+<g class="dg-bd" transform="translate(80 320)"><circle r="13"/><text y="5">2</text></g>
+<g class="dg-bd" transform="translate(146 580)"><circle r="13"/><text y="5">3</text></g>
+<g class="dg-bd" transform="translate(146 780)"><circle r="13"/><text y="5">4</text></g>
+</svg>

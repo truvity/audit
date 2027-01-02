@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="dg-customer-leaves-upright" viewBox="0 0 360 670" width="360" height="670" role="img" aria-labelledby="dg-customer-leaves-upright-title">
+<title id="dg-customer-leaves-upright-title">A customer leaves</title>
+<style data-standalone>
+#dg-customer-leaves-upright{color-scheme:light dark}
+#dg-customer-leaves-upright{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
+@media (prefers-color-scheme:dark){
+#dg-customer-leaves-upright{--dg-page:#19171c;--dg-text:#f3f0f6;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#1a3a94;--dg-strong-text:#ffffff;--dg-neighbour:#e0a800;--dg-neighbour-text:#17141a;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c;}
+}
+</style>
+<style>
+#dg-customer-leaves-upright text{fill:var(--dg-text);font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-customer-leaves-upright .dg-h{font-weight:800;font-size:16px}
+#dg-customer-leaves-upright .dg-l{font-size:13px}
+#dg-customer-leaves-upright .dg-bg{fill:var(--dg-page)}
+#dg-customer-leaves-upright .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
+#dg-customer-leaves-upright .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-customer-leaves-upright .dg-strong{fill:var(--dg-strong)}
+#dg-customer-leaves-upright .dg-neighbour{fill:var(--dg-neighbour)}
+#dg-customer-leaves-upright .dg-driver{fill:var(--dg-driver)}
+#dg-customer-leaves-upright .dg-on-strong{fill:var(--dg-strong-text)}
+#dg-customer-leaves-upright .dg-on-neighbour{fill:var(--dg-neighbour-text)}
+#dg-customer-leaves-upright .dg-on-driver{fill:var(--dg-driver-text)}
+#dg-customer-leaves-upright .dg-e{fill:none;stroke:var(--dg-line);stroke-width:2}
+#dg-customer-leaves-upright .dg-e.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-customer-leaves-upright .dg-head{fill:var(--dg-line)}
+#dg-customer-leaves-upright .dg-head.dg-dash{fill:var(--dg-planned-line)}
+#dg-customer-leaves-upright .dg-hot .dg-e{stroke-width:4.5}
+#dg-customer-leaves-upright .dg-dim{opacity:0.7}
+#dg-customer-leaves-upright .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
+#dg-customer-leaves-upright .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:13px;text-anchor:middle}
+</style>
+<rect class="dg-bg" y="0" width="360" height="670"/>
+<g class="dg-hot"><path class="dg-e" d="M90 105V161"/><path class="dg-head" d="M90 161L84 150L96 150Z"/><text x="112" y="138" class="dg-l">read</text></g>
+<g class="dg-hot"><path class="dg-e dg-dash" d="M90 250V306"/><path class="dg-head dg-dash" d="M90 306L84 295L96 295Z"/><text x="112" y="283" class="dg-l">delete</text></g>
+<g class="dg-hot"><path class="dg-e" d="M90 510V566"/><path class="dg-head" d="M90 566L84 555L96 555Z"/><text x="112" y="543" class="dg-l">write</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="20" width="220" height="85"/><text x="22" y="47" class="dg-h">Reviewed list</text><text x="22" y="69">names the customer</text><text x="22" y="89">who left</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="165" width="220" height="85"/><rect class="dg-strong" x="12" y="167" width="216" height="81"/><text x="22" y="192" class="dg-h dg-on-strong">audit-seal</text><text x="22" y="214" class="dg-on-strong">refuses that</text><text x="22" y="234" class="dg-on-strong">customer&#x27;s keys</text></g>
+<g class="dg-lit"><rect class="dg-box dg-dash" x="10" y="310" width="220" height="85"/><text x="22" y="337" class="dg-h">Store of keys</text><text x="22" y="359">planned: the keys</text><text x="22" y="379">are deleted</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="440" width="220" height="70"/><rect class="dg-strong" x="12" y="442" width="216" height="66"/><text x="22" y="467" class="dg-h dg-on-strong">audit-writer</text><text x="22" y="489" class="dg-on-strong">writes the log</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="570" width="220" height="85"/><text x="22" y="597" class="dg-h">Log (bucket)</text><text x="22" y="619">stays whole and</text><text x="22" y="639">can be checked</text></g>
+<g class="dg-bd" transform="translate(90 132)"><circle r="13"/><text y="5">1</text></g>
+<g class="dg-bd" transform="translate(90 277)"><circle r="13"/><text y="5">2</text></g>
+<g class="dg-bd" transform="translate(90 537)"><circle r="13"/><text y="5">3</text></g>
+</svg>

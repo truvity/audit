@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="dg-limited-and-billed-upright" viewBox="0 0 360 750" width="360" height="750" role="img" aria-labelledby="dg-limited-and-billed-upright-title">
+<title id="dg-limited-and-billed-upright-title">Limited and billed</title>
+<style data-standalone>
+#dg-limited-and-billed-upright{color-scheme:light dark}
+#dg-limited-and-billed-upright{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
+@media (prefers-color-scheme:dark){
+#dg-limited-and-billed-upright{--dg-page:#19171c;--dg-text:#f3f0f6;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#1a3a94;--dg-strong-text:#ffffff;--dg-neighbour:#e0a800;--dg-neighbour-text:#17141a;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c;}
+}
+</style>
+<style>
+#dg-limited-and-billed-upright text{fill:var(--dg-text);font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-limited-and-billed-upright .dg-h{font-weight:800;font-size:16px}
+#dg-limited-and-billed-upright .dg-l{font-size:13px}
+#dg-limited-and-billed-upright .dg-bg{fill:var(--dg-page)}
+#dg-limited-and-billed-upright .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
+#dg-limited-and-billed-upright .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-limited-and-billed-upright .dg-strong{fill:var(--dg-strong)}
+#dg-limited-and-billed-upright .dg-neighbour{fill:var(--dg-neighbour)}
+#dg-limited-and-billed-upright .dg-driver{fill:var(--dg-driver)}
+#dg-limited-and-billed-upright .dg-on-strong{fill:var(--dg-strong-text)}
+#dg-limited-and-billed-upright .dg-on-neighbour{fill:var(--dg-neighbour-text)}
+#dg-limited-and-billed-upright .dg-on-driver{fill:var(--dg-driver-text)}
+#dg-limited-and-billed-upright .dg-e{fill:none;stroke:var(--dg-line);stroke-width:2}
+#dg-limited-and-billed-upright .dg-e.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-limited-and-billed-upright .dg-head{fill:var(--dg-line)}
+#dg-limited-and-billed-upright .dg-head.dg-dash{fill:var(--dg-planned-line)}
+#dg-limited-and-billed-upright .dg-hot .dg-e{stroke-width:4.5}
+#dg-limited-and-billed-upright .dg-dim{opacity:0.7}
+#dg-limited-and-billed-upright .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
+#dg-limited-and-billed-upright .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:13px;text-anchor:middle}
+</style>
+<rect class="dg-bg" y="0" width="360" height="750"/>
+<g class="dg-hot"><path class="dg-e" d="M120 165V221"/><path class="dg-head" d="M120 221L114 210L126 210Z"/><path class="dg-head" d="M120 165L126 176L114 176Z"/></g>
+<g class="dg-hot"><path class="dg-e" d="M240 100H300V346"/><path class="dg-head" d="M300 346L294 335L306 335Z"/><text x="308" y="220" class="dg-l">send</text></g>
+<g class="dg-hot"><path class="dg-e" d="M90 450V496"/><path class="dg-head" d="M90 496L84 485L96 485Z"/><text x="112" y="478" class="dg-l">take</text></g>
+<g class="dg-hot"><path class="dg-e" d="M90 590V636"/><path class="dg-head" d="M90 636L84 625L96 625Z"/><text x="112" y="618" class="dg-l">write</text></g>
+<g class="dg-hot"><path class="dg-e" d="M170 545H196"/><path class="dg-head" d="M196 545L185 539L185 551Z"/><path class="dg-head" d="M170 545L181 551L181 539Z"/></g>
+<g class="dg-hot"><path class="dg-e" d="M275 590V636"/><path class="dg-head" d="M275 636L269 625L281 625Z"/><path class="dg-head" d="M275 590L281 601L269 601Z"/></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="30" width="230" height="135"/><text x="22" y="57" class="dg-h">Product in Go</text><rect class="dg-neighbour" x="20" y="66" width="210" height="26"/><text x="27" y="84" class="dg-l dg-on-neighbour">quota library</text><rect class="dg-strong" x="20" y="97" width="210" height="26"/><text x="27" y="115" class="dg-l dg-on-strong">audit library</text><rect class="dg-driver" x="20" y="128" width="210" height="26"/><text x="27" y="146" class="dg-l dg-on-driver">drivers: any store, NATS</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="225" width="230" height="80"/><text x="22" y="252" class="dg-h">Counters (quota)</text><text x="22" y="274">used this period,</text><text x="22" y="294">in the product&#x27;s store</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="350" width="340" height="100"/><text x="22" y="377" class="dg-h">Queue</text><text x="22" y="399">NATS</text><text x="22" y="419">keeps each message until the</text><text x="22" y="439">writer says done</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="500" width="160" height="90"/><rect class="dg-strong" x="12" y="502" width="156" height="86"/><text x="22" y="527" class="dg-h dg-on-strong">audit-writer</text><text x="22" y="549" class="dg-on-strong">checks,</text><text x="22" y="569" class="dg-on-strong">drops repeats</text></g>
+<g class="dg-lit"><rect class="dg-box" x="200" y="500" width="150" height="90"/><rect class="dg-strong" x="202" y="502" width="146" height="86"/><text x="212" y="527" class="dg-h dg-on-strong">audit-seal</text><text x="212" y="549" class="dg-on-strong">seals and</text><text x="212" y="569" class="dg-on-strong">signs</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="640" width="160" height="100"/><text x="22" y="667" class="dg-h">Log (bucket)</text><text x="22" y="689">usage log</text><text x="22" y="709">audit log</text><text x="22" y="729">signed points</text></g>
+<g class="dg-lit"><rect class="dg-box" x="200" y="640" width="150" height="70"/><text x="212" y="667" class="dg-h">Keys</text><text x="212" y="689">AWS KMS</text></g>
+<g class="dg-bd" transform="translate(226 30)"><circle r="13"/><text y="5">1</text></g>
+<g class="dg-bd" transform="translate(150 193)"><circle r="13"/><text y="5">2</text></g>
+<g class="dg-bd" transform="translate(197 30)"><circle r="13"/><text y="5">3</text></g>
+<g class="dg-bd" transform="translate(300 260)"><circle r="13"/><text y="5">4</text></g>
+<g class="dg-bd" transform="translate(90 472)"><circle r="13"/><text y="5">5</text></g>
+<g class="dg-bd" transform="translate(336 500)"><circle r="13"/><text y="5">6</text></g>
+<g class="dg-bd" transform="translate(90 612)"><circle r="13"/><text y="5">7</text></g>
+</svg>

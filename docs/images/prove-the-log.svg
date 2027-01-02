@@ -1,34 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-labelledby="t d">
-<title id="t">Prove that the log was not changed</title>
-<desc id="d">audit-writer verify checks a copy of the log with its public key. A witness, which is planned, would sign the same points.</desc>
-<style>
-svg{color-scheme:light dark}
-text{font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
-.h{font-weight:800;font-size:17px}.l{font-size:14px}
-.box{stroke-width:2}.dash{stroke-dasharray:7 5}.dim{opacity:0.7}
-.e{fill:none;stroke-width:2}.hot .e{stroke-width:4.5}
-.bd circle{stroke-width:2}.bd text{font-weight:800;font-size:15px;text-anchor:middle}
-text{fill:#17141a}.bg{fill:#ffffff}.box{fill:#ffffff;stroke:#17141a}.audit{fill:#1d45ad}.on-audit{fill:#ffffff}.quota{fill:#f2b400}.on-quota{fill:#17141a}.atom{fill:#cdebd9}.on-atom{fill:#17141a}.e{stroke:#17141a}.head{fill:#17141a}.bd circle{fill:#17141a;stroke:#ffffff}.bd text{fill:#ffffff}
+<svg xmlns="http://www.w3.org/2000/svg" id="dg-prove-the-log" viewBox="0 0 900 390" width="900" height="390" role="img" aria-labelledby="dg-prove-the-log-title">
+<title id="dg-prove-the-log-title">Prove that the log was not changed</title>
+<style data-standalone>
+#dg-prove-the-log{color-scheme:light dark}
+#dg-prove-the-log{--dg-page:#ffffff;--dg-text:#17141a;--dg-line:#17141a;--dg-box:#ffffff;--dg-box-line:#17141a;--dg-planned-line:#17141a;--dg-strong:#1d45ad;--dg-strong-text:#ffffff;--dg-neighbour:#f2b400;--dg-neighbour-text:#17141a;--dg-driver:#cdebd9;--dg-driver-text:#17141a;--dg-step:#17141a;--dg-step-text:#ffffff;--dg-step-ring:#ffffff;}
 @media (prefers-color-scheme:dark){
-text{fill:#f3f0f6}.bg{fill:#19171c}.box{fill:#19171c;stroke:#f3f0f6}.audit{fill:#1a3a94}.on-audit{fill:#ffffff}.quota{fill:#e0a800}.on-quota{fill:#17141a}.atom{fill:#1f4d3a}.on-atom{fill:#f3f0f6}.e{stroke:#f3f0f6}.head{fill:#f3f0f6}.bd circle{fill:#f3f0f6;stroke:#19171c}.bd text{fill:#19171c}
+#dg-prove-the-log{--dg-page:#19171c;--dg-text:#f3f0f6;--dg-line:#f3f0f6;--dg-box:#19171c;--dg-box-line:#f3f0f6;--dg-planned-line:#f3f0f6;--dg-strong:#1a3a94;--dg-strong-text:#ffffff;--dg-neighbour:#e0a800;--dg-neighbour-text:#17141a;--dg-driver:#1f4d3a;--dg-driver-text:#f3f0f6;--dg-step:#f3f0f6;--dg-step-text:#19171c;--dg-step-ring:#19171c;}
 }
 </style>
-<rect class="bg" y="0" width="900" height="390"/>
-<g class="hot"><path class="e" d="M190 90H256"/><path class="head" d="M256 90L245 84L245 96Z"/><text x="200" y="80" class="l">write</text></g>
-<g class="hot"><path class="e" d="M100 220V144"/><path class="head" d="M100 144L106 155L94 155Z"/><text x="110" y="185" class="l">sign</text></g>
-<g class="hot"><path class="e" d="M440 90H516"/><path class="head" d="M516 90L505 84L505 96Z"/><text x="460" y="80" class="l">copy</text></g>
-<g class="hot"><path class="e" d="M670 90H696"/><path class="head" d="M696 90L685 84L685 96Z"/></g>
-<g class="hot"><path class="e" d="M795 220V144"/><path class="head" d="M795 144L801 155L789 155Z"/></g>
-<g class="hot"><path class="e dash" d="M350 260V194"/><path class="head" d="M350 194L356 205L344 205Z"/></g>
-<g class="lit"><rect class="box" x="10" y="40" width="180" height="100"/><rect class="audit" x="12" y="42" width="176" height="96"/><text x="22" y="67" class="h on-audit">audit-writer</text><text x="22" y="89" class="on-audit">writes the log</text></g>
-<g class="lit"><rect class="box" x="10" y="220" width="180" height="100"/><rect class="audit" x="12" y="222" width="176" height="96"/><text x="22" y="247" class="h on-audit">audit-seal</text><text x="22" y="269" class="on-audit">signs the log</text></g>
-<g class="lit"><rect class="box" x="260" y="40" width="180" height="150"/><text x="272" y="67" class="h">Log (bucket)</text><text x="272" y="89" class="">usage log</text><text x="272" y="109" class="">audit log</text><text x="272" y="129" class="">signed points</text></g>
-<g class="lit"><rect class="box" x="520" y="40" width="150" height="100"/><text x="532" y="67" class="h">A copy</text><text x="532" y="89" class="">the files of</text><text x="532" y="109" class="">one log</text></g>
-<g class="lit"><rect class="box" x="700" y="40" width="190" height="100"/><rect class="audit" x="702" y="42" width="186" height="96"/><text x="712" y="67" class="h on-audit">Your computer</text><text x="712" y="89" class="on-audit">audit-writer</text><text x="712" y="109" class="on-audit">verify</text></g>
-<g class="lit"><rect class="box" x="700" y="220" width="190" height="100"/><text x="712" y="247" class="h">Public key</text><text x="712" y="269" class="">of the log, from</text><text x="712" y="289" class="">a second way</text></g>
-<g class="lit"><rect class="box dash" x="260" y="260" width="180" height="100"/><text x="272" y="287" class="h">Witness</text><text x="272" y="309" class="">planned: signs</text><text x="272" y="329" class="">the same points</text></g>
-<g class="bd" transform="translate(478 112)"><circle r="13"/><text y="5">1</text></g>
-<g class="bd" transform="translate(683 112)"><circle r="13"/><text y="5">2</text></g>
-<g class="bd" transform="translate(876 220)"><circle r="13"/><text y="5">3</text></g>
-<g class="bd" transform="translate(426 260)"><circle r="13"/><text y="5">4</text></g>
+<style>
+#dg-prove-the-log text{fill:var(--dg-text);font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+#dg-prove-the-log .dg-h{font-weight:800;font-size:17px}
+#dg-prove-the-log .dg-l{font-size:14px}
+#dg-prove-the-log .dg-bg{fill:var(--dg-page)}
+#dg-prove-the-log .dg-box{fill:var(--dg-box);stroke:var(--dg-box-line);stroke-width:2}
+#dg-prove-the-log .dg-box.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-prove-the-log .dg-strong{fill:var(--dg-strong)}
+#dg-prove-the-log .dg-neighbour{fill:var(--dg-neighbour)}
+#dg-prove-the-log .dg-driver{fill:var(--dg-driver)}
+#dg-prove-the-log .dg-on-strong{fill:var(--dg-strong-text)}
+#dg-prove-the-log .dg-on-neighbour{fill:var(--dg-neighbour-text)}
+#dg-prove-the-log .dg-on-driver{fill:var(--dg-driver-text)}
+#dg-prove-the-log .dg-e{fill:none;stroke:var(--dg-line);stroke-width:2}
+#dg-prove-the-log .dg-e.dg-dash{stroke:var(--dg-planned-line);stroke-dasharray:7 5}
+#dg-prove-the-log .dg-head{fill:var(--dg-line)}
+#dg-prove-the-log .dg-head.dg-dash{fill:var(--dg-planned-line)}
+#dg-prove-the-log .dg-hot .dg-e{stroke-width:4.5}
+#dg-prove-the-log .dg-dim{opacity:0.7}
+#dg-prove-the-log .dg-bd circle{fill:var(--dg-step);stroke:var(--dg-step-ring);stroke-width:2}
+#dg-prove-the-log .dg-bd text{fill:var(--dg-step-text);font-weight:800;font-size:14px;text-anchor:middle}
+</style>
+<rect class="dg-bg" y="0" width="900" height="390"/>
+<g class="dg-hot"><path class="dg-e" d="M190 90H256"/><path class="dg-head" d="M256 90L245 84L245 96Z"/><text x="200" y="80" class="dg-l">write</text></g>
+<g class="dg-hot"><path class="dg-e" d="M100 220V144"/><path class="dg-head" d="M100 144L106 155L94 155Z"/><text x="110" y="185" class="dg-l">sign</text></g>
+<g class="dg-hot"><path class="dg-e" d="M440 90H516"/><path class="dg-head" d="M516 90L505 84L505 96Z"/><text x="460" y="80" class="dg-l">copy</text></g>
+<g class="dg-hot"><path class="dg-e" d="M670 90H696"/><path class="dg-head" d="M696 90L685 84L685 96Z"/></g>
+<g class="dg-hot"><path class="dg-e" d="M795 220V144"/><path class="dg-head" d="M795 144L801 155L789 155Z"/></g>
+<g class="dg-hot"><path class="dg-e dg-dash" d="M350 260V194"/><path class="dg-head dg-dash" d="M350 194L356 205L344 205Z"/></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="40" width="180" height="100"/><rect class="dg-strong" x="12" y="42" width="176" height="96"/><text x="22" y="67" class="dg-h dg-on-strong">audit-writer</text><text x="22" y="89" class="dg-on-strong">writes the log</text></g>
+<g class="dg-lit"><rect class="dg-box" x="10" y="220" width="180" height="100"/><rect class="dg-strong" x="12" y="222" width="176" height="96"/><text x="22" y="247" class="dg-h dg-on-strong">audit-seal</text><text x="22" y="269" class="dg-on-strong">signs the log</text></g>
+<g class="dg-lit"><rect class="dg-box" x="260" y="40" width="180" height="150"/><text x="272" y="67" class="dg-h">Log (bucket)</text><text x="272" y="89">usage log</text><text x="272" y="109">audit log</text><text x="272" y="129">signed points</text></g>
+<g class="dg-lit"><rect class="dg-box" x="520" y="40" width="150" height="100"/><text x="532" y="67" class="dg-h">A copy</text><text x="532" y="89">the files of</text><text x="532" y="109">one log</text></g>
+<g class="dg-lit"><rect class="dg-box" x="700" y="40" width="190" height="100"/><rect class="dg-strong" x="702" y="42" width="186" height="96"/><text x="712" y="67" class="dg-h dg-on-strong">Your computer</text><text x="712" y="89" class="dg-on-strong">audit-writer</text><text x="712" y="109" class="dg-on-strong">verify</text></g>
+<g class="dg-lit"><rect class="dg-box" x="700" y="220" width="190" height="100"/><text x="712" y="247" class="dg-h">Public key</text><text x="712" y="269">of the log, from</text><text x="712" y="289">a second way</text></g>
+<g class="dg-lit"><rect class="dg-box dg-dash" x="260" y="260" width="180" height="100"/><text x="272" y="287" class="dg-h">Witness</text><text x="272" y="309">planned: signs</text><text x="272" y="329">the same points</text></g>
+<g class="dg-bd" transform="translate(478 112)"><circle r="13"/><text y="5">1</text></g>
+<g class="dg-bd" transform="translate(683 112)"><circle r="13"/><text y="5">2</text></g>
+<g class="dg-bd" transform="translate(876 220)"><circle r="13"/><text y="5">3</text></g>
+<g class="dg-bd" transform="translate(426 260)"><circle r="13"/><text y="5">4</text></g>
 </svg>

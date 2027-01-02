@@ -51,6 +51,8 @@
 //
 // What a product with stored rows does after a refusal (the row is wrong, this row waits, all rows wait, there was no answer) is
 // one line for each reason in emitter/vectors/refusal-kind-vectors.json (record 0052). A new reason is not added without its line.
+// After an answer of the kind no_answer the caller does not know whether the record is stored. What it does then is in
+// docs/reference/emitters.md, "When a call ends without an answer".
 //
 // A failure of the transport behind the emitter (the port the emitter hands the message to), or of the host of the pseudonym key, keeps
 // the code that it gave, unavailable among them, and keeps its detail when it has one; when it has none the reason is upstream, and
@@ -906,7 +908,9 @@ type Event struct {
 	Operation         string                 `protobuf:"bytes,11,opt,name=operation,proto3" json:"operation,omitempty"`                                             // api.operation of an API Activity action
 	SubjectBestEffort bool                   `protobuf:"varint,12,opt,name=subject_best_effort,json=subjectBestEffort,proto3" json:"subject_best_effort,omitempty"` // the record is written without its subject when the pseudonym cannot be made; for a refusal only
 	Usage             *Usage                 `protobuf:"bytes,13,opt,name=usage,proto3" json:"usage,omitempty"`                                                     // optional; see the calls that accept it
-	MessageId         string                 `protobuf:"bytes,14,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`                            // the id the caller chooses: a UUIDv7 in the canonical lower-case form; empty, the emitter makes one
+	// The id the caller chooses: a UUIDv7 in the canonical lower-case form; empty, the emitter makes one. A repeat of an event carries
+	// the same id and never another event's (docs/reference/emitters.md, "When a call ends without an answer").
+	MessageId string `protobuf:"bytes,14,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	// The time at which the action occurred, for an event that is built later than its action: the record's time, in whole milliseconds.
 	// Unset, the emitter takes its clock. It is valid only with message_id, whose time is then held to it; it may be 13 days behind the
 	// emitter's clock and 2 minutes ahead of it.
@@ -931,7 +935,7 @@ type Event struct {
 	// A repeat sends the same event again, caller_lost included, also when the count has grown since: the writer drops a repeat by
 	// its id without comparing the bytes, so the first one stored counts. The grown total goes with the next event.
 	// One fact can be in this count and in "lost", and may even be stored, for example when the caller's deadline passed while the
-	// serving process was sending. Both totals are upper bounds: a reader does not add them.
+	// serving process was sending. Both totals can count a fact that is stored: a reader does not add them.
 	CallerLost *CallerLost `protobuf:"bytes,18,opt,name=caller_lost,json=callerLost,proto3" json:"caller_lost,omitempty"`
 	// metadata.correlation_uid: 1 to 64 of A-Z, a-z, 0-9, '_' and '-'. Set, it wins over the id of the call that is being served (the
 	// context or the header), and one that is not of that form is refused (reason schema, path correlation_id). Empty, that id is

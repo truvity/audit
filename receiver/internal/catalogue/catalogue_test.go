@@ -179,6 +179,12 @@ func TestFollowFromNoDocumentToAgreement(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	f, logs := follow(t, dir)
+	// A follower that has not tried yet is Unread too: only the line says that the first try is over.
+	for end := time.Now().Add(5 * time.Second); lines(logs, "the catalogue is not taken") == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the first try is not logged:\n%s", logs)
+		}
+	}
 	await(t, f, Status{State: Unread})
 
 	write(t, dir, []byte(`{"kind":"AuditCatalogue","seq":1,"payload":{"default":{"`+mark+`":1}}}`))

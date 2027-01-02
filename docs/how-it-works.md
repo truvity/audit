@@ -213,7 +213,7 @@ Nothing was changed or removed. **State: Planned.**
 2. **Signed points:** must match. A changed or missing entry breaks the match.
 3. **Witness:** signs the same points from outside. Then the owner of the log cannot show two versions of it.
 
-The command is not released by audit yet, and the witness is not built. See [`audit verify`](reference/audit-verify.md).
+Today the command is `audit-writer verify`, which checks a copy of a log's files, and the witness is not built. See [`audit verify`](reference/audit-verify.md).
 
 ### A customer leaves
 

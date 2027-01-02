@@ -4024,3 +4024,43 @@ requirements:
   verification:
   - kind: integration-test
     ref: planned with audit-receiver, the health port names the scope
+- id: REQ-AUDIT-408
+  area: AUDIT
+  statement: '`audit-writer verify` MUST refuse a log with a closed reason and the path of the file at fault when a checkpoint, a hash tile or an entry bundle is missing or does not agree with the verifier key and the others.'
+  rationale: An installer and an auditor need to know that the log is intact, and where it is not.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: "a log the writer wrote verifies, and each kind of damage is refused with its reason (writer/internal/writerd/logverify_test.go, writer/internal/logverify)"
+- id: REQ-AUDIT-409
+  area: AUDIT
+  statement: '`audit-writer verify` MUST check a log from a copy of its files and the verifier key alone, opening no record and calling no service.'
+  rationale: An answer that needed the operator of the store or a key service would not be worth having.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: "the command verifies the stored log of the writer with its key file and nothing else (writer/cmd/audit-writer/verify_test.go)"
+- id: REQ-AUDIT-410
+  area: AUDIT
+  statement: '`audit-writer verify` MUST NOT print the content of a record.'
+  rationale: The person who verifies a log need not be one who may read it.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: "a refused entry names the file alone (writer/cmd/audit-writer/verify_test.go, TestVerifyRefused)"
+- id: REQ-AUDIT-411
+  area: AUDIT
+  statement: '`audit-writer verify` MUST accept a copy of a log whose checkpoints were copied before its tiles while the writer wrote.'
+  rationale: A copy of a live log must not look like a broken one.
+  level: MUST
+  status: done
+  owner: audit
+  verification:
+  - kind: integration-test
+    ref: "copies taken beside a running writer verify, and the other order is refused as a missing file (writer/internal/writerd/logverify_test.go, TestLogverifyOfACopyTakenWhileTheWriterWrites)"

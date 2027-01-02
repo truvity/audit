@@ -4,7 +4,7 @@ A signed log of what happened and what was used, which you can check for changes
 
 Early. The writer, the key host, the Go and Rust libraries that report to audit, and a check of the log are released. Reading and searching records are planned. **Keep no production records in it yet.** The [changelog](CHANGELOG.md) names the latest release.
 
-**Documentation: [docs/](docs/README.md).**
+**Documentation: https://truvity.github.io/audit** (the same pages in this repository: [docs/](docs/README.md)).
 
 - [Examples](docs/examples/a-record.md)
 - [Changelog](CHANGELOG.md)

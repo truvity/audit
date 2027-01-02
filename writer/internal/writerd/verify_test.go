@@ -235,12 +235,14 @@ func verifyLog(dir, vkey string) (string, error) {
 	return fmt.Sprintf("ok: %s\nsize %d\nroot %s\ncheckpoints %v\n", head.origin, head.size, base64.StdEncoding.EncodeToString(head.root[:]), sizes), nil
 }
 
-// mustVerify verifies the environment's log and returns the summary.
+// mustVerify verifies the environment's log and returns the summary. The verifier that `audit-writer verify` runs
+// (writer/internal/logverify) must accept what this one accepts, and read the same size and root.
 func (e *env) mustVerify(t *testing.T) string {
 	t.Helper()
 	out, err := verifyLog(e.logDir(), e.verifier())
 	if err != nil {
 		t.Fatalf("the log does not verify: %v", err)
 	}
+	sameAsLogverify(t, e.logDir(), e.verifier(), out)
 	return out
 }

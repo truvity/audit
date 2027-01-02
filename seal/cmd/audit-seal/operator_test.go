@@ -45,6 +45,7 @@ import (
 	"atoom.id/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
 	atoomsocket "atoom.id/socket"
 	storev1alpha1 "atoom.id/store/gen/atoom/store/v1alpha1"
+	"atoom.id/store/gen/atoom/store/v1alpha1/storev1alpha1connect"
 	transportv1alpha1 "atoom.id/transport/gen/atoom/transport/v1alpha1"
 	"atoom.id/transport/gen/atoom/transport/v1alpha1/transportv1alpha1connect"
 
@@ -637,6 +638,53 @@ func TestRewrapRefusals(t *testing.T) {
 
 	w.settings["recipient"] = "typed"
 	refuse("an unknown member of the settings", "unknown field")
+}
+
+// While an import of wrapped keys is not finished, rewrap says so and changes nothing: it shows no plan and stores no record. A
+// marker that appears after that look is met by the seal block, whose reads and conditions pass through the command's view.
+func TestRewrapStopsWhileAnImportIsUnfinished(t *testing.T) {
+	w := newWorld(t)
+	w.record("default", 0, "t1")
+	delete(w.settings, "no_recovery_key")
+	w.settings["recovery_keys"] = []string{w.recoveryFile}
+	marker := func() {
+		w.store.mu.Lock()
+		defer w.store.mu.Unlock()
+		w.store.items[importMarker] = &storev1alpha1.DriverItem{Key: []byte(importMarker), Version: 1, Value: []byte("x")}
+	}
+	marker()
+	before := w.snapshot()
+	for _, args := range [][]string{nil, withWhy("--yes")} {
+		code, out, stderr := w.run("rewrap", args...)
+		if code != 1 || !strings.Contains(stderr, "an import of wrapped keys into the store is not finished") || strings.Contains(out, "wraps to write") {
+			t.Fatalf("exit %d\n%s%s", code, out, stderr)
+		}
+		w.untouched(before)
+		if n := len(w.queue.records(t)); n != 0 {
+			t.Fatalf("%d records", n)
+		}
+	}
+
+	w.store.mu.Lock()
+	delete(w.store.items, importMarker)
+	w.store.mu.Unlock()
+	wraps := w.wraps("", w.recovery)
+	old := blockStore
+	blockStore = func(s storev1alpha1connect.ItemServiceClient) storev1alpha1connect.ItemServiceClient {
+		marker() // the import begins between the command's look and the block's pass
+		return s
+	}
+	t.Cleanup(func() { blockStore = old })
+	code, out, stderr := w.run("rewrap", withWhy("--yes")...)
+	if code != 1 || !strings.Contains(out, "written: 0, removed: 0") || !strings.Contains(stderr, "importing") {
+		t.Fatalf("exit %d\n%s%s", code, out, stderr)
+	}
+	if n := w.wraps("", w.recovery); n != wraps {
+		t.Fatalf("%d wraps of the recovery key, %d before", n, wraps)
+	}
+	if r := w.queue.records(t); len(r) != 2 || object(r[1])["outcome"] != outcomeFailed {
+		t.Fatalf("records: %v", r)
+	}
 }
 
 // Of two recipients that the configuration no longer names, the one that --remove names goes, and the other stays.

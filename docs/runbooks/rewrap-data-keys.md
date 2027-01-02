@@ -8,7 +8,8 @@ Give the data keys that exist the recipients of the reviewed settings: after a r
 
 ## Preconditions
 
-- The role for rewrapping ([two roles](../../seal/README.md#two-roles)), and no more.
+- The role for rewrapping ([two roles](../../seal/README.md#two-roles)), and no more. Over DynamoDB it has `dynamodb:ConditionCheckItem` on the table of the wraps.
+- No import of wrapped keys into the store is unfinished: `rewrap` stops, says so and changes nothing while one is.
 - The [settings file](../../seal/README.md#the-settings-file) names the recipients as they are to be: review that change as you review the seal host's flags, and give the seal host the same recovery keys first, or it goes on making data keys without them.
 - A ticket that says why.
 - The settings file, the recovery key files and the erasure directory are root's and not writable by others, as the administrator installed them.

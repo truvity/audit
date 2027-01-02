@@ -409,6 +409,23 @@ func rewrapCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 	return 0
 }
 
+// importMarker is the item that stands in the store while an import of wrapped keys is not finished, as the seal block documents it
+// ("While a store is imported"). The block refuses to write while it is there; the command asks too, so that it says why before it
+// shows or records anything.
+const importMarker = atoomseal.DefaultKeyPrefix + "import"
+
+func importUnfinished(ctx context.Context, items storev1alpha1connect.ItemServiceClient) error {
+	_, err := items.Get(ctx, connect.NewRequest(&storev1alpha1.ItemGetRequest{Key: []byte(importMarker), Linearizable: true}))
+	switch {
+	case err == nil:
+		return errors.New("an import of wrapped keys into the store is not finished, and nothing was changed: end the import or take " +
+			"it back, then run rewrap again")
+	case connect.CodeOf(err) == connect.CodeNotFound:
+		return nil
+	}
+	return fmt.Errorf("whether an import of wrapped keys into the store is unfinished cannot be read: %w", err)
+}
+
 func rewrap(ctx context.Context, f rewrapFlags, stdout io.Writer) (err error) {
 	s, err := readSettings(f.config)
 	if err != nil {
@@ -437,6 +454,10 @@ func rewrap(ctx context.Context, f rewrapFlags, stdout io.Writer) (err error) {
 		case slices.Contains(listed, r):
 			return errors.New("--remove names a recipient of the configuration: take it out of the reviewed configuration first")
 		}
+	}
+	// Before the plan: the wraps of a half-imported store are not what the store will hold.
+	if err := importUnfinished(ctx, o.items); err != nil {
+		return err
 	}
 	plan, err := planRewrap(ctx, o.items, o.erased, own, listed, f.remove)
 	if err != nil {

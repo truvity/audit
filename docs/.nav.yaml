@@ -1,0 +1,48 @@
+# The navigation of the website. Every page of the site has a line here.
+# The label is the short name in the menu; the title of the page is its own first heading.
+#
+# Left off the site, on purpose (they stay in the repository):
+#   decisions/ (how-it-works.md links the folder once), requirements/, plan.md, release.md,
+#   reference/reader-api.md (the reader is planned), runbooks/README.md,
+#   runbooks/rebuild-the-index.md (there is no index yet),
+#   runbooks/open-an-entry.md and runbooks/rewrap-data-keys.md (their commands come with the next release).
+nav:
+  - Start: README.md
+  - Examples:
+      - A record: examples/a-record.md
+      - A log: examples/a-log.md
+  - Guides:
+      - Install: guides/install.md
+      - Configure: guides/configure.md
+      - Connect a product: guides/connect-a-product.md
+      - Keys and recovery: guides/keys-and-recovery.md
+      - Verify a log: runbooks/verify-a-log.md
+      - When a check fails: runbooks/investigate-a-failed-verification.md
+      - Refused messages: runbooks/handle-quarantine.md
+      - Writer or queue down: runbooks/writer-or-witness-outage.md
+      - A customer leaves: guides/a-customer-leaves.md
+      - Upgrade: guides/upgrade.md
+      - Legal hold: runbooks/legal-hold.md
+      - Restore: guides/restore.md
+  - How it works:
+      - In pictures: how-it-works.md
+      - What is protected: what-is-protected.md
+  - Reference:
+      - Overview: reference/README.md
+      - Commands and flags: reference/commands.md
+      - Configuration: reference/config-kinds.md
+      - Libraries, Go and Rust: reference/emitters.md
+      - Emitter service: reference/emitter-block.md
+      - Actions and catalogue: reference/action-table-and-catalogue.md
+      - Record format: reference/record-format.md
+      - Usage event: reference/usage-event.md
+      - Log layout: reference/log-layout.md
+      - audit verify: reference/audit-verify.md
+      - Writer state: reference/writer-state.md
+      - Telemetry and alerts: reference/telemetry-and-alerts.md
+      - Threat model: reference/threat-model.md
+      - Compliance profiles: reference/compliance-profiles.md
+      - Glossary: reference/glossary.md
+  - When not to use it: when-not-to-use-it.md
+  # Made from CHANGELOG.md at the root of the repository when the site is built.
+  - Changelog: changelog.md

@@ -15,6 +15,10 @@ import { family } from '../family.mjs';
 const here = fileURLToPath(new URL('../../', import.meta.url));
 const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(family).filter((n) => family[n].colours && n !== project.name);
 let failed = 0;
+if (!names.length) {
+  console.log('check-family: no sister project to build: nothing was checked');
+  failed++;
+}
 
 for (const name of names) {
   await mkdir(join(here, '.family-check'), { recursive: true });

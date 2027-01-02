@@ -45,6 +45,14 @@ test('a right site passes', () => {
   assert.equal(errorsOf(), '');
 });
 
+test('a check with nothing to check fails: an empty site, an empty list of old addresses', () => {
+  const empty = mkdtempSync(join(tmpdir(), 'dist-'));
+  made.push(empty);
+  assert.match(checkDist({ dist: empty, ...where }).errors.join('\n'), /nothing was built/);
+  writeFileSync(join(empty, 'old.json'), '{}');
+  assert.match(checkSite({ siteDir: empty, project: { addresses: 'old.json' }, dist: empty }).errors[0], /names no address/);
+});
+
 test('broken links and fragments fail', () => {
   const errors = errorsOf({ 'install/index.html': page('<h2 id="how">x</h2><a href="gone/">x</a><a href="/other/">x</a><a href="../#gone">x</a>') });
   assert.match(errors, /'gone\/' leads to nothing/);

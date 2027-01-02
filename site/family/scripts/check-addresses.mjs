@@ -58,6 +58,7 @@ export function checkSite({ siteDir, project, dist }) {
   const file = join(siteDir, project.addresses);
   if (!existsSync(file)) return { errors: [`project.mjs names ${project.addresses}, which does not exist`], summary: '' };
   const list = JSON.parse(readFileSync(file, 'utf8'));
+  if (!Object.keys(list).length) return { errors: [`${project.addresses} names no address: make it again or take it out of project.mjs`], summary: '' };
   const errors = checkAddresses({ dist, list, forwards: project.forwards, exceptions: project.addressExceptions });
   const ids = Object.values(list).reduce((n, v) => n + v.length, 0);
   return { errors, summary: `${Object.keys(list).length} pages and ${ids} ids are all there` };

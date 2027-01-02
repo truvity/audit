@@ -8,8 +8,13 @@ pre.diagram-source,
   border: 1px solid var(--sl-color-hairline);
   border-radius: 0.25rem;
 }
-/* A drawing of docs/images/ in the page: the upright form on a narrow screen, where there is one. The colours are --dg-* of
+/* A drawing of docs/images/ in the page: the upright form where its box is too narrow for the wide one, when there is one
+   (scripts/drawings.client.js measures the words; without scripts the box's width decides). The colours are --dg-* of
    tokens.css. */
+.dg {
+  container-type: inline-size;
+  overflow-x: auto;
+}
 .dg svg {
   display: block;
   max-width: 100%;
@@ -19,13 +24,21 @@ pre.diagram-source,
 .dg svg.dg-upright {
   display: none;
 }
-@media (max-width: 40rem) {
+@container (max-width: 40rem) {
   .dg-both svg.dg-wide {
     display: none;
   }
   .dg-both svg.dg-upright {
     display: block;
   }
+}
+.dg[data-form='wide'] svg.dg-wide,
+.dg[data-form='upright'] svg.dg-upright {
+  display: block;
+}
+.dg[data-form='wide'] svg.dg-upright,
+.dg[data-form='upright'] svg.dg-wide {
+  display: none;
 }
 .diagram svg {
   display: block;

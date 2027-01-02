@@ -1,0 +1,11 @@
+---
+// Starlight's footer (edit link, previous and next) and the licences of what the site sends to a browser. The front page
+// has the link in its own footer (FrontFooter).
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { isFront } from '../front.mjs';
+
+const licences = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}assets/third-party.txt`;
+const front = isFront(Astro.locals.starlightRoute);
+---
+<Default><slot /></Default>
+{!front && <p class="fam-licences sl-flex"><a href={licences}>Licences</a></p>}

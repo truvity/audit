@@ -35,7 +35,7 @@ export const family = {
   },
   atoom: {
     name: 'atoom',
-    sentence: 'The building blocks for keys, encryption and storage.',
+    sentence: 'A public library of building blocks for keys, encryption and storage.',
     sign: 'atoom',
     url: 'https://atoom.id',
     colours: null,

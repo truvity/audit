@@ -129,7 +129,7 @@ const proofs = [
   <Example
     title="Examples"
     install={{ label: 'Install', href: base + 'guides/install/' }}
-    more={{ label: 'A log that is checked', href: base + 'examples/a-log/' }}
+    links={[{ label: 'A log that is checked', href: base + 'examples/a-log/' }]}
   >
     <p>See a record that is accepted and one that is refused, and a log that passes the check and one that does not after one changed bit.</p>
     <p><code>try_action</code> is a small shell function of the page <a href={base + 'examples/a-record/'}>A record</a>. It builds one record and gives it to <code>audit-writer try</code>, which stores nothing.</p>
@@ -151,14 +151,13 @@ const proofs = [
   </FrontFooter>
 </FrontPage>
 
+<script>
+  // Shows the upright drawing as soon as the wide one would have words under 12 px.
+  import '../../family/scripts/drawings.client.js';
+</script>
+
 <style>
   .fam-proofs p + p { margin-top: var(--ui-space-2); }
   /* The answers of the example are long lines: they wrap, so that a reader sees each whole. */
   :global(.fam-front .fam-code) { white-space: pre-wrap; }
-  /* The wide drawing is 990 wide: below about 52rem its words fall under 12 px, so the upright form takes its place there
-     (the shared rule does so only below 40rem). */
-  @media (max-width: 51.99rem) {
-    :global(.fam-front .dg-both svg.dg-wide) { display: none; }
-    :global(.fam-front .dg-both svg.dg-upright) { display: block; }
-  }
 </style>

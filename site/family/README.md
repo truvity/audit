@@ -53,7 +53,7 @@ copied; nothing here is the text of one project.
 
 `FrontPage` is the frame (the header, search, theme switch and menu of every page). Inside it, in this order:
 `FrontHero` (sentence, what it does, state; the version comes from the changelog), `Split` (two headings and the drawing),
-`Proofs` (three claims with what proves each), `Fit` (yes, when; no, when), `Example` (what goes in and comes out, then
+`Proofs` (three claims with what tests each, after the word "Tested:"; `label` changes it), `Fit` (yes, when; no, when), `Example` (what goes in and comes out, then
 install), `Where` (the family, one line each) and `FrontFooter`. `ids` and `id` props keep the anchors of an old start page.
 
 The state words are `released`, `in test` and `planned`, each with a line of its own form, so that colour is not needed.
@@ -88,4 +88,10 @@ its place on a narrow screen. The words in `[]` are required: they are what a re
 - `node family/scripts/social.mjs`: the picture of a shared link. `check-dist.mjs` fails when it is missing.
 - `node family/scripts/shots.mjs [--out DIR] [PATH ...]`: pictures, wide and phone, light and dark.
 
-The packages that this folder needs are those of `package.json`.
+The packages that this folder needs are those of `package.json`. Its `overrides` give svgo `css-select` 7.0.0 and `css-what`
+8.1.0, because svgo's own pins bring known faults (css-what: GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff;
+domutils under css-select: GHSA-42h4-gpjh-8xhf, GHSA-5pwf-qwq7-cwxj, GHSA-67qx-9g9r-35qr, GHSA-f3vc-4w2g-4762,
+GHSA-pvqx-4ghw-x6gp, GHSA-qx47-vpjg-465w; osv-scanner, January 2027). Drop them when `osv-scanner` is clean without them.
+
+The build writes `assets/third-party.txt`, the licences of what the site sends to a browser (`licences.mjs`), and the footer
+links it. A package with no licence file stops the build. Mermaid's ELK layout is left out (`elk-absent.mjs`).

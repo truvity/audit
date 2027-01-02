@@ -1,7 +1,7 @@
 ---
-// (4) three things, each with what proves it. Slot: a sentence after them.
-interface Props { id?: string; title: string; items: { claim: string; proof: string }[] }
-const { id, title, items } = Astro.props;
+// (4) three things, each with what tests it. Slot: a sentence after them. `label` is the word before each `proof`.
+interface Props { id?: string; title: string; label?: string; items: { claim: string; proof: string }[] }
+const { id, title, label = 'Tested', items } = Astro.props;
 ---
 <section class="fam-wrap fam-section" id={id}>
   <h2 class="fam-title">{title}</h2>
@@ -9,7 +9,7 @@ const { id, title, items } = Astro.props;
     {items.map((item) => (
       <li>
         <h3>{item.claim}</h3>
-        <p><b>Proof:</b> {item.proof}</p>
+        <p><b>{label}:</b> {item.proof}</p>
       </li>
     ))}
   </ul>

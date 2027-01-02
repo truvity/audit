@@ -9,7 +9,7 @@ const repo = site.project.repository;
   {ids.map((id) => (<span class="fam-anchor" id={id} />))}
   <div class="fam-wrap">
     <slot />
-    <p><span translate="no">{site.project.name}</span> is {written}: <a href={repo}>{repo.replace('https://github.com/', '')}</a>.</p>
+    <p><span translate="no">{site.project.name}</span> is {written}: <a href={repo}>{repo.replace('https://github.com/', '')}</a>. <a href={`${import.meta.env.BASE_URL.replace(/\/?$/, '/')}assets/third-party.txt`}>Licences</a> of what this site sends to your browser.</p>
     <p>A security problem: report it in private with GitHub’s <a href={`${repo}/security/advisories/new`}>Report a vulnerability</a>, not in an issue.</p>
   </div>
 </div>

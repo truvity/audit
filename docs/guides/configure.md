@@ -79,7 +79,7 @@ Run this form in the review of every change of an `AuditErasure`.
 
 Put the documents where the programs read them:
 
-- `--config-dir DIR`: a directory with the files above.
+- `--config-dir DIR`: a directory with the files above, readable by the users of both programs. For example `sudo install -m 0644 config/*.json /etc/audit/config/` ([Install](install.md#3-create-the-configuration)).
 - `--source-appconfig APP/ENV`: AWS AppConfig, with one configuration profile for each kind, named as the file without `.json`.
 
 Each program takes exactly one of the two flags.

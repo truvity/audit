@@ -8,6 +8,7 @@ Where to start:
 
 - [How audit works](how-it-works.md): one picture for each case.
 - [Examples](examples/a-record.md): a record that is accepted and one that is refused, and [a log that is checked](examples/a-log.md).
+- [A test installation on one machine](examples/one-machine.md), with no cloud account, only for looking.
 - [Install](guides/install.md).
 - [What is protected and what is not](what-is-protected.md).
 - [When not to use it](when-not-to-use-it.md).

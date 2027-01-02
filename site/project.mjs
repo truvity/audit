@@ -31,6 +31,7 @@ export default {
     descriptions: {
       'changelog.md': 'What each release of audit changed. One version covers every Go library and Rust crate.',
       'examples/a-record.md': 'Check a record as the writer would: the answer for an action that the catalogue lists, and for one that it does not list.',
+      'examples/one-machine.md': 'Run the released programs in containers with local servers, send one record and check the log. Only for looking at audit.',
       'guides/a-customer-leaves.md': 'Stop every use of the keys of a customer (a tenant) who leaves. The log stays whole.',
       'guides/install.md': 'Get and check the released programs, create what they need in your storage, and start a writer and a seal host.',
       'guides/keys-and-recovery.md': 'Set up the key that wraps the data keys, the key that signs the log and a recovery key, before the first record.',

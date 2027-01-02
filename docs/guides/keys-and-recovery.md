@@ -50,6 +50,13 @@ Use a passphrase or a hardware token as your own rules require. audit does not c
 
 ## 3. Start the seal host with it
 
+Copy `recovery.pem`, and only this file, to the seal host, and put it in place:
+
+```sh
+sudo install -d -m 0755 /etc/audit
+sudo install -m 0644 recovery.pem /etc/audit/recovery.pem
+```
+
 Add `--recovery-key /etc/audit/recovery.pem` to `audit-seal serve`, once for each recovery key ([Install](install.md#4-start-audit-seal)). A start needs one of `--recovery-key` and `--no-recovery-key`. `--no-recovery-key` is only for a test installation whose records you may throw away.
 
 Check it: the log names each key by its fingerprint.

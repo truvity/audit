@@ -101,7 +101,7 @@ A product that stores rows and sends them later decides by the reason of a refus
 |---|---|---|
 | `row_wrong` | `bound`, `envelope`, `message_id`, `too_old`, `original_id`, `erased`, `occurred_at` with the path `occurred_at.past`, and `schema` with any path but `action` and `release` | marks the row, raises an alert, goes on with the others |
 | `row_waits` | `unknown_field`, `meter`, `schema` with the path `action` or `release`, `occurred_at` otherwise, `keys` with any code but `unavailable`, `call`, `rule`, and every reason that it does not know | keeps the row unsent, raises an alert at once, goes on with the others, tries this one again every hour |
-| `all_rows_wait` | `token`, `caller`, `keys` with `unavailable`; without a reason, every code but the five of `no_answer` | stops sending, raises an alert at once, tries one row again every 5 minutes |
+| `all_rows_wait` | `token`, `caller`, `importing`, `keys` with `unavailable`; without a reason, every code but the five of `no_answer` | stops sending, raises an alert at once, tries one row again every 5 minutes |
 | `no_answer` | `upstream`, `deadline`, `canceled`, `internal`, `schema` with the code `internal`; without a reason, `unavailable`, `deadline_exceeded`, `unknown`, `canceled` and `internal` | sends the same row again, soon, and raises an alert when that goes on |
 
 An error without a reason is not an answer of the service. `unknown` may be a broken connection, an HTTP 500 or a wrong address, so the row is repeated and an alert is raised when it goes on. `canceled` and `internal` are among them because a client can give them for a broken connection: connect-go gives `canceled` for a connection that was reset, and `internal` for an HTTP/2 stream that was reset.

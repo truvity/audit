@@ -638,6 +638,26 @@ func TestWithoutASealNothingIsWrittenOrAcknowledged(t *testing.T) {
 	e.mustVerify(t)
 }
 
+// The seal host has an unfinished import of wraps (unavailable, importing): nothing is wrong with a message, so none is
+// put into the quarantine or acknowledged, and it is sealed once the import has ended.
+func TestWhileTheSealHostImportsTheWriterWaitsAndQuarantinesNothing(t *testing.T) {
+	e := newEnv(t)
+	em := emitterOf(t, e)
+	e.key.setFailSeal(refusal.New(connect.CodeUnavailable, "importing", ""))
+	e.start()
+	e.push(newMessage(t, em, "key.sign", "acme"))
+	wait(t, "the seal port to be asked twice", func() bool { return len(e.key.sealCalls()) > 1 })
+	if e.tr.ackedCount() != 0 || quarantined(t, e) != 0 {
+		t.Fatalf("acknowledged %d, quarantined %d, while the seal host imports", e.tr.ackedCount(), quarantined(t, e))
+	}
+	e.key.setFailSeal(nil)
+	wait(t, "the message to be sealed after the import", func() bool { return e.tr.ackedCount() == 1 })
+	if n := quarantined(t, e); n != 0 {
+		t.Fatalf("quarantined %d", n)
+	}
+	e.mustVerify(t)
+}
+
 // verifies: REQ-AUDIT-007, REQ-AUDIT-050, REQ-ISO-022
 func TestASecondWriterCannotFork(t *testing.T) {
 	ctx := context.Background()

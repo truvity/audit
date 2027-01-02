@@ -58,7 +58,8 @@ pub fn refusal_kind(err: &ConnectError) -> RefusalKind {
         "schema" => RefusalKind::RowWrong,
         "occurred_at" if path == "occurred_at.past" => RefusalKind::RowWrong,
         "keys" if err.code == ErrorCode::Unavailable => RefusalKind::AllRowsWait,
-        "token" | "caller" => RefusalKind::AllRowsWait,
+        // importing: the seal host of the pseudonym key has an unfinished import, so no row can be sent until it ends.
+        "token" | "caller" | "importing" => RefusalKind::AllRowsWait,
         "upstream" | "deadline" | "canceled" | "internal" => RefusalKind::NoAnswer,
         // unknown_field, meter, call, rule, any other occurred_at or keys, and every reason of a newer version.
         _ => RefusalKind::RowWaits,

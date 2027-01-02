@@ -143,6 +143,7 @@ func TestEachAnswerOfTheSealHost(t *testing.T) {
 		"calls":                    {answer{connect.CodeResourceExhausted, "calls"}, upstream("ERROR")},
 		"erased":                   {answer{connect.CodePermissionDenied, "erased"}, want{connect.CodePermissionDenied, "erased", emitter.KindRowWrong, ""}},
 		"rule":                     {answer{connect.CodePermissionDenied, "rule"}, want{connect.CodePermissionDenied, "rule", emitter.KindRowWaits, "WARN"}},
+		"importing":                {answer{connect.CodeUnavailable, "importing"}, want{connect.CodeUnavailable, "keys", emitter.KindAllRowsWait, "WARN"}},
 		"the store":                {answer{connect.CodeUnavailable, "store"}, upstream("WARN")},
 		"the keys of the host":     {answer{connect.CodeUnavailable, "keys"}, upstream("WARN")},
 		"a fault of the host":      {answer{connect.CodeInternal, "wrap"}, upstream("WARN")},

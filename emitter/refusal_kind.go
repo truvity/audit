@@ -57,7 +57,8 @@ func RefusalKindOf(err error) RefusalKind {
 			return KindAllRowsWait
 		}
 		return KindRowWaits
-	case "token", "caller":
+	case "token", "caller", "importing":
+		// importing: the seal host of the pseudonym key has an unfinished import, so no row can be sent until it ends.
 		return KindAllRowsWait
 	case "upstream", "deadline", "canceled", "internal":
 		return KindNoAnswer

@@ -1,9 +1,9 @@
-atoom.id/common v0.45.0 h1:9MAaqSDaupQq7auKHjxWUVJcdRNcsT2124O8WOCrZQI=
-atoom.id/common v0.45.0/go.mod h1:g4LK48BK3Q064YRARd/vP0qdzuokLIq7svcb6wWsx20=
-atoom.id/socket v0.45.0 h1:crOimW/re9kpjxcyDVI3QVeA0vQUqLUTNoJ8kbX+w30=
-atoom.id/socket v0.45.0/go.mod h1:tv/u/ZPcl/xKXVnM8Sa5/OEDdt41iWmqxdyKr8rJwNo=
-atoom.id/transport v0.45.0 h1:lQoIScc+u/BdD8zXYKM9k8FuucRmW1HsOmhrbrxjjMU=
-atoom.id/transport v0.45.0/go.mod h1:iELO9zWd8NQ4v7SZ5pCihajMaDRCi28tiDXKLIZCeqk=
+atoom.id/common v0.46.0 h1:vDpfxCzBlbQ/DFSDqAy1kM+HQOW/SvfyuLwK7FJe0OE=
+atoom.id/common v0.46.0/go.mod h1:g4LK48BK3Q064YRARd/vP0qdzuokLIq7svcb6wWsx20=
+atoom.id/socket v0.46.0 h1:sBK7hOVMzmvSvh69EM5ZvAIaeGlO+M0cEWV2NSUXI5U=
+atoom.id/socket v0.46.0/go.mod h1:fbRLTSq745dPVMyFAJcCutcUa5c29TFj01Ry+eFFi1k=
+atoom.id/transport v0.46.0 h1:jkH8tWiAjdwjiu/v1zkhmLavIs7DBlxDHzo+TRQuac8=
+atoom.id/transport v0.46.0/go.mod h1:3v7/Pld5rcfDU7WVyTvj22iKKVeC4+3PbgnlmPb+6G4=
 connectrpc.com/connect v1.21.1 h1:h2kacdlzXpZU2OQFSv98xkjYXNUSr/ptxmGVbS/+CRM=
 connectrpc.com/connect v1.21.1/go.mod h1:fhMcVJ5w6r/yTYhnkEbW6+sIF7OZ5Ay7KYgmfebh2ek=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=
@@ -19,6 +19,8 @@ github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUm
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
+golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=
 google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
 google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
